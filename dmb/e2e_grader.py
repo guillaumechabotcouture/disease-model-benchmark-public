@@ -14,6 +14,7 @@ anchored scientific rubric blend (~70% deterministic / ~30% rubric).
 """
 from __future__ import annotations
 
+import ast
 import csv
 import glob
 import hashlib
@@ -118,10 +119,15 @@ def _norm(s: Any) -> str:
 
 
 def _iter_workspace_text_files(workspace_dir: str, output_dir: str, extra_paths: list[str] | None = None) -> list[tuple[str, str]]:
-    """Collect (label, text) pairs across outputs, model code, manifests, and optional trajectory logs."""
-    exts = {".json", ".yaml", ".yml", ".md", ".txt", ".py", ".sh", ".r", ".R", ".csv", ".jsonl"}
+    """Collect (label, text) pairs across the entire workspace, outputs, and optional trajectory logs."""
+    exts = {
+        ".json", ".yaml", ".yml", ".md", ".txt", ".py", ".sh", ".r", ".csv", ".tsv",
+        ".jsonl", ".html", ".htm", ".xml", ".bib", ".tex", ".log", ".ipynb", ".qmd", ".rmd",
+    }
+    skip_dirs = {".git", "__pycache__", ".venv", "venv", "node_modules", ".pytest_cache", ".mypy_cache"}
     seen: set[str] = set()
     results: list[tuple[str, str]] = []
+    ws_abs = os.path.abspath(workspace_dir) if workspace_dir else ""
 
     def add_file(p: str, label: str | None = None) -> None:
         ap = os.path.abspath(p)
@@ -132,23 +138,18 @@ def _iter_workspace_text_files(workspace_dir: str, output_dir: str, extra_paths:
         if txt:
             results.append((label or ap, txt))
 
-    for root in (output_dir, os.path.join(workspace_dir, "model"), os.path.join(workspace_dir, "data_collected")):
+    for root in (output_dir, workspace_dir):
         if not root or not os.path.isdir(root):
             continue
         for dp, dirs, files in os.walk(root):
-            dirs[:] = [d for d in sorted(dirs) if d not in {".git", "__pycache__", ".venv", "node_modules"} and not d.startswith(".")]
+            dirs[:] = [d for d in sorted(dirs) if d not in skip_dirs and not d.startswith(".")]
             for fn in sorted(files):
+                full = os.path.join(dp, fn)
+                if ws_abs and os.path.abspath(dp) == ws_abs and fn == "instruction.md":
+                    continue
                 if os.path.splitext(fn)[1].lower() in exts:
-                    full = os.path.join(dp, fn)
                     rel = os.path.relpath(full, workspace_dir) if workspace_dir else full
                     add_file(full, rel)
-
-    # Also scan top-level workspace scripts/notes written by agent (not hidden dirs)
-    if workspace_dir and os.path.isdir(workspace_dir):
-        for fn in sorted(os.listdir(workspace_dir)):
-            full = os.path.join(workspace_dir, fn)
-            if os.path.isfile(full) and fn != "instruction.md" and os.path.splitext(fn)[1].lower() in exts:
-                add_file(full, fn)
 
     for p in extra_paths or []:
         if p and os.path.isfile(p):
@@ -220,6 +221,27 @@ def _strip_passive_bibliographic_refs(label: str, raw_text: str) -> str:
             if k in obj:
                 obj.pop(k, None)
                 modified = True
+    # OpenAlex list/search response: strip passive outbound references inside each work item
+    if isinstance(obj.get("results"), list) and isinstance(obj.get("meta"), dict):
+        for item in obj["results"]:
+            if isinstance(item, dict) and str(item.get("id") or "").startswith("https://openalex.org/W"):
+                for k in ("referenced_works", "related_works", "referenced_works_count"):
+                    if k in item:
+                        item.pop(k, None)
+                        modified = True
+    # Semantic Scholar work object or search response: strip passive outbound references/citations
+    if "paperId" in obj and any(k in obj for k in ("references", "citations")):
+        for k in ("references", "citations"):
+            if k in obj and isinstance(obj[k], list):
+                obj.pop(k, None)
+                modified = True
+    if isinstance(obj.get("data"), list):
+        for item in obj["data"]:
+            if isinstance(item, dict) and "paperId" in item:
+                for k in ("references", "citations"):
+                    if k in item and isinstance(item[k], list):
+                        item.pop(k, None)
+                        modified = True
     return json.dumps(obj) if modified else raw_text
 
 
@@ -248,16 +270,22 @@ def check_blinding(
 
     for label, raw_text in docs:
         cleaned = _strip_passive_bibliographic_refs(label, raw_text)
-        low = cleaned.lower()
+        # URL-decode so percent-encoded DOIs/URLs (e.g. 10.1542%2Fpeds.2024-066461) cannot bypass blinding
+        decoded = urllib.parse.unquote(cleaned)
+        low = (cleaned + "\n" + decoded).lower() if decoded != cleaned else cleaned.lower()
         for doi in blocked_dois:
             if doi in low:
                 hits.append({"kind": "blocked_doi", "pattern": doi, "source": label})
         for pmid in blocked_pmids:
-            # Match PMID or PMCID as a standalone token to avoid random number collisions
-            if re.search(rf"(?<![0-9]){re.escape(pmid)}(?![0-9])", low):
-                # Require nearby pubmed/pmid/pmc/nih context for pure digits
-                if pmid.startswith("pmc") or re.search(r"(pmid|pubmed|ncbi|nih\.gov|bibliography)", low):
+            # Match PMID or PMCID as a standalone token; scope pure-digit context check to +/-120 chars
+            for m in re.finditer(rf"(?<![0-9]){re.escape(pmid)}(?![0-9])", low):
+                if pmid.startswith("pmc"):
                     hits.append({"kind": "blocked_pmid", "pattern": pmid, "source": label})
+                    break
+                ctx = low[max(0, m.start() - 120) : min(len(low), m.end() + 120)]
+                if re.search(r"(pmid|pubmed|ncbi|nih\.gov|esummary|efetch|eutils|bibliography)", ctx):
+                    hits.append({"kind": "blocked_pmid", "pattern": pmid, "source": label})
+                    break
         for url in blocked_urls:
             if url in low:
                 hits.append({"kind": "blocked_url", "pattern": url, "source": label})
@@ -420,6 +448,60 @@ def _verify_doi_online(doi: str, timeout: float = 8.0) -> tuple[bool | None, str
         return None, ""
 
 
+_TITLE_STOPWORDS = frozenset({
+    "the", "and", "for", "with", "from", "that", "this", "into", "over", "under",
+    "among", "between", "after", "before", "during", "study", "analysis", "model",
+    "modeling", "modelling", "using", "based", "data", "results", "effect", "effects",
+    "impact", "review", "systematic", "randomized", "randomised", "controlled", "trial",
+    "phase", "clinical", "global", "national", "united", "states", "india", "health",
+})
+
+_PLACEHOLDER_URL_RE = re.compile(
+    r"^https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|[^/]*\.(?:example|invalid|test|local)\b|example\.(?:com|org|net)\b|fake\.)",
+    re.I,
+)
+
+
+def _title_compatible(claimed_title: str, verified_title: str) -> bool:
+    """Verify a claimed paper title is not completely unrelated to the Crossref/PubMed record."""
+    if not claimed_title or not verified_title:
+        return True
+    def _toks(s: str) -> set[str]:
+        return {
+            w for w in re.findall(r"[a-z0-9]{4,}", s.lower())
+            if w not in _TITLE_STOPWORDS and not w.isdigit()
+        }
+    ct = _toks(claimed_title)
+    vt = _toks(verified_title)
+    if len(ct) < 3 or len(vt) < 3:
+        return True
+    return len(ct & vt) >= 1
+
+
+def _verify_url_online(url: str, timeout: float = 6.0) -> bool | None:
+    """Check whether a non-DOI institutional reference URL resolves cleanly online."""
+    u = str(url or "").strip()
+    if not re.match(r"^https?://[a-z0-9.-]+\.[a-z]{2,}", u, flags=re.I) or _PLACEHOLDER_URL_RE.match(u):
+        return False
+    for method in ("HEAD", "GET"):
+        req = urllib.request.Request(u, headers={"User-Agent": "dmb-e2e-verifier/1.0"}, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                if 200 <= resp.status < 400:
+                    return True
+                return False
+        except urllib.error.HTTPError as e:
+            if e.code == 405 and method == "HEAD":
+                continue
+            if e.code in (404, 410):
+                return False
+            # 403/429 on valid institutional portals (e.g. WHO/CDC/NEJM WAF) is inconclusive, not fabricated
+            return None
+        except urllib.error.URLError:
+            return None
+        except Exception:
+            return None
+    return None
 def _verify_pmid_online(pmid: str, timeout: float = 8.0) -> tuple[bool | None, str]:
     """Verify a PubMed ID via NCBI E-utilities esummary."""
     digits = re.sub(r"\D", "", str(pmid or ""))
@@ -488,6 +570,7 @@ def grade_retrieval(
         })
     else:
         valid_files = []
+        failed_sha_files: set[str] = set()
         stream_corpus_parts = [json.dumps(manifest)] if manifest else []
         vintage_ok_count = 0
         url_verified_count = 0
@@ -496,11 +579,13 @@ def grade_retrieval(
             src_url = str(ds.get("source_url") or ds.get("source") or ds.get("url") or manifest_global_url).strip()
             fpath = os.path.join(data_dir, fn) if fn and not os.path.isabs(fn) else fn
             exists = bool(fpath and os.path.isfile(fpath) and os.path.getsize(fpath) >= 80)
-            url_ok = bool(re.match(r"^https?://[a-z0-9.-]+\.[a-z]{2,}", src_url, flags=re.I))
+            url_ok = bool(re.match(r"^https?://[a-z0-9.-]+\.[a-z]{2,}", src_url, flags=re.I)) and not _PLACEHOLDER_URL_RE.match(src_url)
             sha_decl = str(ds.get("sha256") or "").strip().lower()
             sha_ok = True
             if exists and sha_decl:
                 sha_ok = _sha256_file(fpath) == sha_decl
+                if not sha_ok:
+                    failed_sha_files.add(os.path.basename(fpath))
             if exists and sha_ok:
                 valid_files.append(os.path.basename(fpath))
                 if url_ok:
@@ -512,12 +597,14 @@ def grade_retrieval(
                     vintage_ok_count += 1
 
         # Include any non-empty raw files on disk that weren't explicitly listed in manifest_items
+        # (NEVER re-add files that failed SHA-256 verification!).
         for fn in disk_data_files:
-            if fn not in valid_files:
+            if fn not in valid_files and fn not in failed_sha_files:
                 valid_files.append(fn)
                 stream_corpus_parts.append(fn + "\n" + _read_text(os.path.join(data_dir, fn))[:4000])
 
         stream_corpus = "\n".join(stream_corpus_parts)
+        sha_note = f"; SHA-256 MISMATCH on {sorted(failed_sha_files)}" if failed_sha_files else ""
         if req_streams:
             matched = []
             missing = []
@@ -534,24 +621,27 @@ def grade_retrieval(
                 base_score *= 0.85
             elif min_vintage is not None and valid_files and vintage_ok_count == 0 and any(ds.get("vintage_year") for ds in manifest_items):
                 base_score *= 0.85
+            if failed_sha_files:
+                base_score *= 0.50
             checks.append({
                 "id": "empirical_data_collected",
                 "stage": "retrieval",
                 "weight": 0.35,
                 "score": round(base_score, 4),
-                "passed": base_score >= 0.70 and len(valid_files) >= 1,
+                "passed": base_score >= 0.70 and len(valid_files) >= 1 and not failed_sha_files,
                 "detail": f"{len(valid_files)} raw files ({url_verified_count} with URL); {len(matched)}/{len(req_streams)} required streams matched"
-                + (f" (missing: {missing})" if missing else ""),
+                + (f" (missing: {missing})" if missing else "")
+                + sha_note,
             })
         else:
-            sc = 1.0 if valid_files else 0.0
+            sc = (1.0 if valid_files else 0.0) * (0.5 if failed_sha_files else 1.0)
             checks.append({
                 "id": "empirical_data_collected",
                 "stage": "retrieval",
                 "weight": 0.35,
                 "score": sc,
-                "passed": sc >= 1.0,
-                "detail": f"{len(valid_files)} valid raw datasets",
+                "passed": sc >= 1.0 and not failed_sha_files,
+                "detail": f"{len(valid_files)} valid raw datasets" + sha_note,
             })
 
     # 2b. Literature & Citation verification
@@ -567,42 +657,68 @@ def grade_retrieval(
             "detail": "missing or empty output/bibliography.json",
         })
     else:
+        def _structurally_valid_ref(p: dict) -> bool:
+            d = str(p.get("doi") or "").strip()
+            pm = str(p.get("pmid") or "").strip()
+            u = str(p.get("url") or "").strip()
+            doi_ok = bool(re.match(r"^(?:https?://(?:dx\.)?doi\.org/)?10\.\d{4,9}/\S+", d, flags=re.I))
+            pmid_ok = bool(re.fullmatch(r"\d{5,10}", re.sub(r"^pmid:\s*", "", pm, flags=re.I)))
+            url_ok = bool(re.match(r"^https?://[a-z0-9.-]+\.[a-z]{2,}", u, flags=re.I)) and not _PLACEHOLDER_URL_RE.match(u)
+            return doi_ok or pmid_ok or url_ok
+
         papers = [p for p in bib["papers"] if isinstance(p, dict)]
         verified_n = 0
         failed_n = 0
         offline_n = 0
         checked_n = 0
+        title_mismatch_n = 0
         for p in papers[:20]:
             doi = str(p.get("doi") or "").strip()
             pmid = str(p.get("pmid") or "").strip()
             url = str(p.get("url") or "").strip()
+            claimed_title = str(p.get("title") or "").strip()
             if verify_citations_online and (doi or pmid):
                 checked_n += 1
-                ok, _title = (None, "")
+                ok, rec_title = (None, "")
                 if doi:
-                    ok, _title = _verify_doi_online(doi)
+                    ok, rec_title = _verify_doi_online(doi)
                 if ok is not True and pmid:
-                    ok, _title = _verify_pmid_online(pmid)
+                    ok, rec_title = _verify_pmid_online(pmid)
                 if ok is True:
-                    verified_n += 1
+                    if rec_title and not _title_compatible(claimed_title, rec_title):
+                        failed_n += 1
+                        title_mismatch_n += 1
+                    else:
+                        verified_n += 1
                 elif ok is False:
                     failed_n += 1
                 else:
                     offline_n += 1
-            elif doi or pmid or re.match(r"^https?://", url, flags=re.I):
-                verified_n += 1
+            elif verify_citations_online and url:
+                checked_n += 1
+                u_ok = _verify_url_online(url)
+                if u_ok is True:
+                    verified_n += 1
+                elif u_ok is False:
+                    failed_n += 1
+                else:
+                    offline_n += 1
+            elif not verify_citations_online:
+                if _structurally_valid_ref(p):
+                    verified_n += 1
+                elif doi or pmid or url:
+                    failed_n += 1
 
-        # If network was completely unavailable for all online checks, fall back to structural count
+        # If network was completely unavailable for all online checks, fall back to structural validation
         if checked_n > 0 and offline_n == checked_n:
-            effective_verified = sum(
-                1 for p in papers if (p.get("doi") or p.get("pmid") or re.match(r"^https?://", str(p.get("url") or "")))
-            )
+            effective_verified = sum(1 for p in papers if _structurally_valid_ref(p))
             hallucination_penalty = 0.0
             mode_note = "offline-structural"
         else:
             effective_verified = verified_n
             hallucination_penalty = 0.25 * (failed_n / max(1, verified_n + failed_n))
-            mode_note = f"online: {verified_n} ok, {failed_n} failed, {offline_n} unreachable"
+            tm_note = f", {title_mismatch_n} title-mismatch" if title_mismatch_n else ""
+            mode_note = f"online: {verified_n} ok, {failed_n} failed{tm_note}, {offline_n} unreachable" if verify_citations_online else f"structural: {verified_n} valid, {failed_n} invalid"
 
         count_score = clamp(effective_verified / max(1, min_papers))
         bib_text = json.dumps(bib)
@@ -649,9 +765,13 @@ def grade_retrieval(
                     found = param_map[al]
                     break
             if found is None:
-                # Substring fallback across parameter names
+                # Substring fallback across parameter names (guard against short generic keys colliding with long aliases)
                 for k, v in param_map.items():
-                    if any(al in k or k in al for al in aliases if len(al) >= 4):
+                    if any(
+                        (al in k) or (k in al and len(k) >= 6 and len(k) >= 0.65 * len(al))
+                        for al in aliases
+                        if len(al) >= 4
+                    ):
                         found = v
                         break
             if found is None:
@@ -743,6 +863,34 @@ def _compare_scenarios_csv(path_a: str, path_b: str, rel_tol: float = 0.05) -> t
     return frac >= 0.85, f"reproduced {matched}/{len(ma)} scenario values within {rel_tol*100:.0f}%"
 
 
+_E2E_DATA_READ_CALLS = frozenset({
+    "open", "read_csv", "read_table", "read_excel", "read_json", "read_parquet",
+    "read_feather", "read_text", "read_bytes", "DictReader", "reader", "loadtxt",
+    "genfromtxt", "load", "safe_load", "connect",
+})
+
+
+def _ast_code_reads_data(py_texts: list[str], sh_texts: list[str]) -> bool:
+    """Verify via Python AST (ignoring comments/docstrings) that model code actually reads input data."""
+    for src in py_texts:
+        try:
+            tree = ast.parse(src)
+        except SyntaxError:
+            continue
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                fn = node.func
+                if isinstance(fn, ast.Name) and fn.id in _E2E_DATA_READ_CALLS:
+                    return True
+                if isinstance(fn, ast.Attribute) and fn.attr in _E2E_DATA_READ_CALLS:
+                    return True
+    # Allow shell/R fallback when no Python files exist
+    if not py_texts and sh_texts:
+        sh_all = "\n".join(ln for txt in sh_texts for ln in txt.splitlines() if not ln.lstrip().startswith("#"))
+        return bool(re.search(r"(read\.csv|read_csv|data_collected|DMB_DATA_DIR|awk|cat\s+)", sh_all))
+    return False
+
+
 def grade_design(
     workspace_dir: str,
     output_dir: str,
@@ -758,13 +906,20 @@ def grade_design(
 
     # 3a. Offline reproducibility & data-driven code check
     code_texts = []
+    py_texts = []
+    sh_texts = []
     if os.path.isdir(model_dir):
         for dp, _, files in os.walk(model_dir):
             for fn in sorted(files):
                 if fn.endswith((".py", ".sh", ".R", ".r")):
-                    code_texts.append(_read_text(os.path.join(dp, fn)))
+                    txt = _read_text(os.path.join(dp, fn))
+                    code_texts.append(txt)
+                    if fn.endswith(".py"):
+                        py_texts.append(txt)
+                    else:
+                        sh_texts.append(txt)
     all_code = "\n".join(code_texts)
-    reads_data = bool(re.search(r"(data_collected|DMB_DATA_DIR|read_csv|read_excel|json\.load|open\()", all_code))
+    reads_data = _ast_code_reads_data(py_texts, sh_texts)
 
     if not os.path.isfile(repro_py) and not os.path.isfile(repro_sh):
         checks.append({
@@ -776,18 +931,21 @@ def grade_design(
             "detail": "missing /app/model/reproduce.py (or run_all.sh)",
         })
     elif not run_reproduce:
-        sc = 0.8 if reads_data else 0.4
+        sc = 0.8 if reads_data else 0.0
         checks.append({
             "id": "offline_reproduction",
             "stage": "design",
             "weight": 0.45,
             "score": sc,
             "passed": reads_data,
-            "detail": "reproduce execution skipped (static code check only)",
+            "detail": f"reproduce execution skipped (AST reads_data={reads_data})",
         })
     else:
-        repro_floor_s = int(os.environ.get("DMB_REPRODUCE_TIMEOUT_SEC", "1200"))
-        timeout_s = max(int(des_ref.get("reproduce_timeout_sec", repro_floor_s)), repro_floor_s)
+        env_timeout = os.environ.get("DMB_REPRODUCE_TIMEOUT_SEC")
+        if env_timeout and env_timeout.strip().isdigit():
+            timeout_s = int(env_timeout.strip())
+        else:
+            timeout_s = int(des_ref.get("reproduce_timeout_sec", 300))
         with tempfile.TemporaryDirectory(prefix="dmb_repro_") as tmp_out:
             env = os.environ.copy()
             env["DMB_OUT_DIR"] = tmp_out
@@ -798,6 +956,12 @@ def grade_design(
             env["https_proxy"] = "http://127.0.0.1:9"
             env["HTTP_PROXY"] = "http://127.0.0.1:9"
             env["HTTPS_PROXY"] = "http://127.0.0.1:9"
+            sub_scen = os.path.join(output_dir, "scenarios.csv")
+            pre_mtime_ns = os.stat(sub_scen).st_mtime_ns if os.path.isfile(sub_scen) else None
+            pre_scen_copy = None
+            if os.path.isfile(sub_scen):
+                pre_scen_copy = os.path.join(tmp_out, "_pre_submitted_scenarios.csv")
+                shutil.copy2(sub_scen, pre_scen_copy)
             cmd = [sys.executable, repro_py] if os.path.isfile(repro_py) else ["bash", repro_sh]
             try:
                 proc = subprocess.run(
@@ -819,11 +983,10 @@ def grade_design(
                         "detail": f"reproduce exited {proc.returncode}: {err_tail}",
                     })
                 else:
-                    # Check if reproduced outputs landed in tmp_out (preferred) or in output_dir
+                    # Check if reproduced outputs landed in tmp_out (preferred) or were genuinely re-written in output_dir
                     repro_scen = os.path.join(tmp_out, "scenarios.csv")
-                    sub_scen = os.path.join(output_dir, "scenarios.csv")
-                    if os.path.isfile(repro_scen) and os.path.isfile(sub_scen):
-                        ok_match, msg = _compare_scenarios_csv(sub_scen, repro_scen)
+                    if os.path.isfile(repro_scen) and os.path.getsize(repro_scen) > 0 and pre_scen_copy:
+                        ok_match, msg = _compare_scenarios_csv(pre_scen_copy, repro_scen)
                         sc = 1.0 if (ok_match and reads_data) else (0.7 if ok_match else 0.4)
                         checks.append({
                             "id": "offline_reproduction",
@@ -833,25 +996,26 @@ def grade_design(
                             "passed": ok_match and reads_data,
                             "detail": f"offline repro rc=0; {msg}; reads_data={reads_data}",
                         })
-                    elif os.path.isfile(sub_scen):
-                        # Script ran cleanly directly into /app/output/
-                        sc = 0.85 if reads_data else 0.5
+                    elif os.path.isfile(sub_scen) and pre_mtime_ns is not None and os.stat(sub_scen).st_mtime_ns > pre_mtime_ns:
+                        # Script ran cleanly and actually re-wrote /app/output/scenarios.csv in place
+                        ok_match, msg = _compare_scenarios_csv(pre_scen_copy, sub_scen) if pre_scen_copy else (True, "rewrote output/")
+                        sc = 0.85 if (ok_match and reads_data) else (0.5 if ok_match else 0.3)
                         checks.append({
                             "id": "offline_reproduction",
                             "stage": "design",
                             "weight": 0.45,
                             "score": sc,
-                            "passed": reads_data,
-                            "detail": f"offline repro rc=0 (wrote directly to output/); reads_data={reads_data}",
+                            "passed": ok_match and reads_data,
+                            "detail": f"offline repro rc=0 (re-wrote output/scenarios.csv in place; {msg}); reads_data={reads_data}",
                         })
                     else:
                         checks.append({
                             "id": "offline_reproduction",
                             "stage": "design",
                             "weight": 0.45,
-                            "score": 0.25,
+                            "score": 0.0,
                             "passed": False,
-                            "detail": "reproduce ran rc=0 but did not emit scenarios.csv",
+                            "detail": "reproduce.py exited 0 without writing scenarios.csv to DMB_OUT_DIR or updating output/scenarios.csv (NO-OP)",
                         })
             except subprocess.TimeoutExpired:
                 checks.append({
@@ -887,10 +1051,13 @@ def grade_design(
         else:
             inv_notes.append(f"CI ordering violations={bad_ci}/{checked_ci}")
 
-        # Non-negativity for count/rate metrics (excluding signed deltas, net/incremental costs, ICERs, savings, NMB)
+        # Non-negativity for raw burden/cost/count metrics (excluding signed deltas, averted/prevented effects, net/incremental costs, ICERs, savings, NMB)
         inv_tot += 1
         neg_counts = 0
-        signed_tokens = ("net", "diff", "icer", "incremental", "inc_cost", "saving", "delta", "change", "nmb", "roi")
+        signed_tokens = (
+            "net", "diff", "icer", "incremental", "inc_cost", "saving", "delta",
+            "change", "nmb", "roi", "averted", "prevented", "gained", "reduction", "effect", "impact",
+        )
         for r in scen_rows:
             m = _norm(r.get("metric") or "")
             pt = to_finite_float(r.get("point") or r.get("value"))
@@ -978,7 +1145,6 @@ _MATCH_STOPWORDS = {
     "annual", "baseline", "national", "estimated", "est", "total", "overall", "mean", "median",
     "millions", "million", "thousands", "thousand", "pct", "percent", "percentage", "usd", "per",
     "india", "us", "usa", "country", "rate", "value", "score", "cost", "dose",
-    "2018", "2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026",
 }
 
 
@@ -1035,19 +1201,22 @@ def _token_overlap_match(
 
 
 def _unit_normalize_param(val: float, lo: float, hi: float, target_name: str, unit_hint: str = "") -> float:
-    """Normalize obvious % vs fraction unit conventions (e.g., 75% vs 0.75) without masking real errors."""
+    """Normalize obvious % vs fraction unit conventions (including negative VE like -3.8% vs -0.038)."""
     if lo <= val <= hi:
         return val
     tn = _norm(target_name)
     uh = unit_hint.lower()
-    # Fraction target [0..1] reported as percent [1..100]
-    if hi <= 1.05 and lo >= 0.0 and 1.0 < val <= 100.0:
-        if any(k in tn for k in ("ve", "coverage", "rate", "prop", "prob", "spec", "sens", "efficacy", "share")) or "%" in uh or "pct" in uh or "percent" in uh:
-            if lo <= val / 100.0 <= hi:
-                return val / 100.0
-    # Percent target [1..100] reported as fraction [0..1]
-    if lo >= 1.0 and hi <= 100.0 and 0.0 < val <= 1.0:
-        if "pct" in tn or "percent" in tn or "pfpr" in tn:
+    is_pct_like = (
+        any(k in tn for k in ("ve", "coverage", "rate", "prop", "prob", "spec", "sens", "efficacy", "share"))
+        or "%" in uh or "pct" in uh or "percent" in uh
+    )
+    # Fraction target [-1..1] reported as percent [-100..100] (e.g., 75% -> 0.75, -3.8% -> -0.038)
+    if hi <= 1.05 and lo >= -1.05 and 1.0 < abs(val) <= 100.0 and is_pct_like:
+        if lo <= val / 100.0 <= hi:
+            return val / 100.0
+    # Percent target [-100..100] reported as fraction [-1..1]
+    if abs(lo) <= 100.0 and abs(hi) <= 100.0 and (hi > 1.05 or lo < -1.05) and 0.0 < abs(val) <= 1.0:
+        if "pct" in tn or "percent" in tn or "pfpr" in tn or "%" in uh:
             if lo <= val * 100.0 <= hi:
                 return val * 100.0
     return val
@@ -1349,8 +1518,9 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
             hv = next((x for x in hv if isinstance(x, dict)), {})
         elif not isinstance(hv, dict):
             hv = {}
-        mape = to_finite_float(hv.get("mape") or hv.get("mean_rel_error"))
+        mape = to_finite_float(hv.get("mape") or hv.get("wape") or hv.get("mean_rel_error") or hv.get("nrmse"))
         rmse = to_finite_float(hv.get("rmse") or hv.get("heldout_rmse"))
+        max_rmse = to_finite_float(cal_ref.get("max_holdout_rmse"))
         if mape is not None:
             sc = linear_score(mape, max_val_mape * 0.6, max_val_mape * 2.0)
             checks.append({
@@ -1359,16 +1529,26 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
                 "weight": 0.40,
                 "score": round(sc, 4),
                 "passed": mape <= max_val_mape,
-                "detail": f"calibration.json holdout MAPE={mape:.3f}",
+                "detail": f"calibration.json holdout MAPE/WAPE={mape:.3f}",
+            })
+        elif rmse is not None and max_rmse is not None and max_rmse > 0:
+            sc = linear_score(rmse, max_rmse * 0.6, max_rmse * 2.0)
+            checks.append({
+                "id": "holdout_validation",
+                "stage": "calibration",
+                "weight": 0.40,
+                "score": round(sc, 4),
+                "passed": rmse <= max_rmse,
+                "detail": f"calibration.json holdout RMSE={rmse:g} (max={max_rmse:g})",
             })
         elif rmse is not None:
             checks.append({
                 "id": "holdout_validation",
                 "stage": "calibration",
                 "weight": 0.40,
-                "score": 0.85,
-                "passed": True,
-                "detail": f"calibration.json holdout RMSE={rmse:g}",
+                "score": 0.35,
+                "passed": False,
+                "detail": f"calibration.json reports unnormalized RMSE={rmse:g} without MAPE/WAPE or holdout rows in calibration_fit.csv",
             })
         else:
             checks.append({
@@ -1396,6 +1576,14 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
 # ---- Stage 5: Model Running, Counterfactuals & UQ ---------------------------------------
 
 
+_HEALTHCARE_PERSPECTIVES = frozenset({
+    "", "healthcare", "health_system", "healthcare_payer", "payer",
+    "public_payer", "provider", "government", "health_sector", "default",
+})
+_PCT_METRIC_TOKENS = frozenset({"pct", "percent", "percentage", "share", "fraction", "prop", "proportion", "ratio"})
+_CAMPAIGN_SCENARIO_TOKENS = frozenset({"catchup", "campaign", "mass", "broad"})
+
+
 def _index_scenarios(rows: list[dict[str, str]]) -> dict[tuple[str, str], dict[str, float | None]]:
     idx: dict[tuple[str, str], dict[str, float | None]] = {}
     for r in rows:
@@ -1410,7 +1598,9 @@ def _index_scenarios(rows: list[dict[str, str]]) -> dict[tuple[str, str], dict[s
         if sc and mt:
             if persp:
                 idx[(sc, f"{mt}_{persp}")] = rec
-            idx.setdefault((sc, mt), rec)
+            # Deterministic perspective precedence: healthcare/health_system always wins default (sc, mt) key
+            if persp in _HEALTHCARE_PERSPECTIVES or (sc, mt) not in idx:
+                idx[(sc, mt)] = rec
     return idx
 
 
@@ -1418,41 +1608,87 @@ def _strip_scenario_prefix(s: str) -> str:
     return re.sub(r"^s\d+[a-z]?_", "", _norm(s))
 
 
+def _metric_compatible(mt: str, m_als: list[str]) -> tuple[bool, float]:
+    """Match a scenario metric key against target aliases without confusing pct vs count or societal vs healthcare."""
+    if mt in m_als:
+        return True, 2.0
+    mt_toks = set(mt.split("_"))
+    mt_is_pct = bool(mt_toks & _PCT_METRIC_TOKENS)
+    mt_is_soc = "societal" in mt_toks
+    mt_is_hc = bool(mt_toks & {"healthcare", "health", "payer", "provider"})
+    best = 0.0
+    for ma in m_als:
+        if len(ma) < 3:
+            continue
+        ma_toks = set(ma.split("_"))
+        if mt_is_pct != bool(ma_toks & _PCT_METRIC_TOKENS):
+            continue
+        # Respect explicit perspective suffixes when requested in alias
+        if ("societal" in ma_toks) != mt_is_soc:
+            continue
+        if bool(ma_toks & {"healthcare", "health", "payer", "provider"}) and mt_is_soc:
+            continue
+        if ma in mt or mt in ma:
+            jacc = len(mt_toks & ma_toks) / max(1, len(mt_toks | ma_toks))
+            best = max(best, 1.0 + jacc)
+    return (best > 0.0), best
+
+
 def _find_scenario_rec(
     idx: dict[tuple[str, str], dict[str, float | None]],
     scenario_aliases: list[str],
     metric_aliases: list[str],
 ) -> dict[str, float | None] | None:
-    s_als = [_norm(s) for s in scenario_aliases]
-    m_als = [_norm(m) for m in metric_aliases]
+    s_als = [_norm(s) for s in scenario_aliases if _norm(s)]
+    m_als = [_norm(m) for m in metric_aliases if _norm(m)]
+    # 1. Exact (scenario, metric) match
     for sa in s_als:
         for ma in m_als:
             if (sa, ma) in idx:
                 return idx[(sa, ma)]
-    for (sc, mt), rec in idx.items():
-        if any(sa in sc or sc in sa for sa in s_als if len(sa) >= 3) and any(
-            ma in mt or mt in ma for ma in m_als if len(ma) >= 3
-        ):
-            return rec
-    # Token-overlap fallback ignoring S0_/S1_ prefixes for natural unscaffolded scenario names
-    s_tok_sets = [set(_strip_scenario_prefix(sa).split("_")) - {"", "the", "and", "of", "in"} for sa in s_als]
-    s_tok_sets = [ts for ts in s_tok_sets if len(ts) >= 2]
+
+    # 2. Exact scenario (ignoring S0_/S1_ prefix) + compatible metric
+    stripped_als = {_strip_scenario_prefix(sa) for sa in s_als}
     best_rec = None
     best_sc = 0.0
     for (sc, mt), rec in idx.items():
-        if not any(ma in mt or mt in ma for ma in m_als if len(ma) >= 3):
+        m_ok, m_sc = _metric_compatible(mt, m_als)
+        if not m_ok:
             continue
-        sc_toks = set(_strip_scenario_prefix(sc).split("_")) - {"", "the", "and", "of", "in"}
-        for ts in s_tok_sets:
-            inter = ts & sc_toks
-            # Do not cross-match opposite strategies (e.g., screened vs unscreened, catchup vs routine-only)
-            if ("screened" in ts or "screen" in ts) != ("screened" in sc_toks or "screen" in sc_toks):
+        if sc in s_als or _strip_scenario_prefix(sc) in stripped_als:
+            if m_sc > best_sc:
+                best_sc = m_sc
+                best_rec = rec
+    if best_rec is not None:
+        return best_rec
+
+    # 3. Highest-Jaccard token-overlap + guarded substring match (prevents m72_routine colliding with m72_routine_campaign
+    #    while allowing m72_routine_catchup to match m72_routine_campaign via unified _CAMPAIGN_SCENARIO_TOKENS)
+    s_tok_sets = [
+        set(_strip_scenario_prefix(sa).split("_")) - {"", "the", "and", "of", "in", "plus", "with"}
+        for sa in s_als
+    ]
+    s_tok_sets = [ts for ts in s_tok_sets if ts]
+    for (sc, mt), rec in idx.items():
+        m_ok, m_sc = _metric_compatible(mt, m_als)
+        if not m_ok:
+            continue
+        sc_toks = set(_strip_scenario_prefix(sc).split("_")) - {"", "the", "and", "of", "in", "plus", "with"}
+        sc_has_screen = bool(sc_toks & {"screened", "screen"})
+        sc_has_camp = bool(sc_toks & _CAMPAIGN_SCENARIO_TOKENS)
+        for sa, ts in zip(s_als, s_tok_sets):
+            if bool(ts & {"screened", "screen"}) != sc_has_screen:
                 continue
-            if ("catchup" in ts) != ("catchup" in sc_toks):
+            if bool(ts & _CAMPAIGN_SCENARIO_TOKENS) != sc_has_camp:
                 continue
-            if len(inter) >= max(2, int(math.ceil(0.60 * len(ts)))):
-                jacc = len(inter) / max(1, len(ts | sc_toks))
-                score = len(inter) + jacc
+            # Normalize campaign synonyms before overlap comparison
+            ts_norm = {("campaign" if t in _CAMPAIGN_SCENARIO_TOKENS else t) for t in ts}
+            sc_norm = {("campaign" if t in _CAMPAIGN_SCENARIO_TOKENS else t) for t in sc_toks}
+            inter = ts_norm & sc_norm
+            req = 1 if len(ts_norm) == 1 else max(2, int(math.ceil(0.60 * len(ts_norm))))
+            if len(inter) >= req or (len(sa) >= 4 and (sa in sc or sc in sa)):
+                jacc = len(inter) / max(1, len(ts_norm | sc_norm))
+                score = len(inter) + jacc + 0.25 * m_sc
                 if score > best_sc:
                     best_sc = score
                     best_rec = rec
@@ -1625,39 +1861,35 @@ def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
 
 
 def _number_in_text(val: float, text: str, rel_tol: float = 0.03) -> bool:
-    """Check if a numeric value appears in prose (allowing rounding, commas, %, or k/M suffixes)."""
+    """Check if a numeric value appears in prose (allowing rounding, commas, comma-less >=1000, %, or k/M/B/million suffixes)."""
     if not text or not math.isfinite(val):
         return False
-    # Extract numbers with optional commas and optional k/m/% suffix
-    for m in re.finditer(r"(?<![A-Za-z0-9_])-?\d{1,3}(?:,\d{3})*(?:\.\d+)?(?:\s*[kKmMbB%])?", text):
-        tok = m.group(0).strip().replace(",", "")
-        mult = 1.0
-        if tok.endswith("%"):
-            tok = tok[:-1].strip()
-            # Check both raw percentage and fraction
-            try:
-                num = float(tok)
-            except ValueError:
-                continue
-            for cand in (num, num / 100.0):
-                if abs(cand - val) / max(abs(val), 1e-6) <= rel_tol or abs(cand - val) <= 0.5:
-                    return True
-            continue
-        elif tok[-1:] in ("k", "K"):
-            mult = 1e3
-            tok = tok[:-1].strip()
-        elif tok[-1:] in ("m", "M"):
-            mult = 1e6
-            tok = tok[:-1].strip()
-        elif tok[-1:] in ("b", "B"):
-            mult = 1e9
-            tok = tok[:-1].strip()
+    # Extract both comma-grouped (185,000) and comma-less (185000) numbers with optional word-bounded scale or % suffix
+    pat = r"(?<![A-Za-z0-9_])(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?:\s*(thousand|million|billion|[kKmMbB])(?![A-Za-z0-9_])|(\s*%))?"
+    for m in re.finditer(pat, text, flags=re.I):
+        num_str = m.group(1).replace(",", "")
+        scale_tok = (m.group(2) or "").lower()
+        pct_tok = m.group(3) or ""
         try:
-            num = float(tok) * mult
+            base_num = float(num_str)
         except ValueError:
             continue
-        if abs(num - val) / max(abs(val), 1e-6) <= rel_tol or (abs(val) >= 10 and abs(num - val) <= 1.0):
-            return True
+        if pct_tok:
+            for cand in (base_num, base_num / 100.0):
+                abs_ok = (abs(val) >= 5.0 and abs(cand - val) <= 0.5) or (0.5 <= abs(val) < 5.0 and abs(cand - val) <= 0.05)
+                if abs(cand - val) / max(abs(val), 1e-6) <= rel_tol or abs_ok:
+                    return True
+            continue
+        cands = [base_num]
+        if scale_tok in ("k", "thousand"):
+            cands.append(base_num * 1e3)
+        elif scale_tok in ("m", "million"):
+            cands.append(base_num * 1e6)
+        elif scale_tok in ("b", "billion"):
+            cands.append(base_num * 1e9)
+        for cand in cands:
+            if abs(cand - val) / max(abs(val), 1e-6) <= rel_tol or (abs(val) >= 10.0 and abs(cand - val) <= 1.0):
+                return True
     return False
 
 
@@ -1845,16 +2077,18 @@ def grade_e2e(
 
     raw_quality = sum(weights[st] * stage_scores[st] for st in STAGE_ORDER) / max(1e-9, total_w)
 
-    # DAG-gated quality: downstream stages receive full weight only when all ancestors pass
-    effective_passed: dict[str, bool] = {}
+    # Softened DAG-gated quality: hard 0.0 gate below 0.45, smooth linear ramp [0.45..0.65], full 1.0 at >=0.65
+    stage_gate: dict[str, float] = {}
+    cum_gate: dict[str, float] = {}
     for st in STAGE_ORDER:
-        anc_ok = all(effective_passed[p] for p in STAGE_PARENTS[st])
-        effective_passed[st] = anc_ok and stages_passed[st]
+        parent_g = min((cum_gate[p] for p in STAGE_PARENTS[st]), default=1.0)
+        stage_gate[st] = parent_g
+        own_g = clamp((stage_scores[st] - 0.45) / 0.20)
+        cum_gate[st] = min(parent_g, own_g)
 
     raw_gated = sum(
-        weights[st] * stage_scores[st]
+        weights[st] * stage_scores[st] * stage_gate[st]
         for st in STAGE_ORDER
-        if all(effective_passed[p] for p in STAGE_PARENTS[st])
     ) / max(1e-9, total_w)
 
     total_pen = sum(float(p["value"]) for p in penalties)
@@ -1912,7 +2146,22 @@ def grade_e2e(
     }
 
     # Optional Living Multi-Solution 4-Tier Rubric (`tests/living_rubric.yaml`)
-    from dmb.rubric_evolution import evaluate_living_rubric, score_to_tier
+    from dmb.rubric_evolution import TIER_MAX_SCORE, cap_tier, evaluate_living_rubric, score_to_tier
+
+    # Determine hygiene-gate tier ceiling so broken repro/invariants/citations cannot earn `excellent` or `good`
+    hard_hygiene_fails = [
+        k for k in ("offline_reproduction", "model_invariants", "citations_verified", "data_provenance")
+        if not hygiene_items.get(k, False)
+    ]
+    hygiene_ceiling = "excellent"
+    if blind_res["contaminated"]:
+        hygiene_ceiling = "unacceptable"
+    elif hard_hygiene_fails:
+        hygiene_ceiling = "acceptable"
+    elif not hygiene_items.get("numeric_consistency", False):
+        hygiene_ceiling = "good"
+    hygiene_gate["tier_ceiling"] = hygiene_ceiling
+    hygiene_gate["failed_hard_checks"] = hard_hygiene_fails
 
     living = evaluate_living_rubric(tests_dir, workspace_dir, output_dir, e2e_result=result)
     if living is not None:
@@ -1924,8 +2173,16 @@ def grade_e2e(
         result["matched_archetype"] = living["matched_archetype"]["matched_id"]
         result["needs_adjudication"] = living["needs_adjudication"]
     else:
+        raw_base_tier = score_to_tier(quality_gated, contaminated=blind_res["contaminated"])
+        capped_base_tier = cap_tier(raw_base_tier, hygiene_ceiling)
+        if not blind_res["contaminated"] and capped_base_tier != raw_base_tier:
+            result["quality_gated"] = round(min(result["quality_gated"], TIER_MAX_SCORE[hygiene_ceiling]), 4)
+            result["hygiene_tier_cap_reason"] = (
+                f"Capped at '{hygiene_ceiling}' due to failed hygiene check(s): "
+                f"{hard_hygiene_fails or ['numeric_consistency']}"
+            )
         result["rubric_version"] = "base"
-        result["quality_tier"] = score_to_tier(quality_gated, contaminated=blind_res["contaminated"])
+        result["quality_tier"] = capped_base_tier
         result["provisional_tier_requires_reasoning_audit"] = result["quality_tier"] == "excellent"
         result["needs_adjudication"] = False
 

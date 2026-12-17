@@ -56,6 +56,39 @@ def _read_csv_rows(path: str) -> list[dict[str, str]]:
         return []
 
 
+def _read_all_model_code(workspace_dir: str, max_total_chars: int = 220_000) -> tuple[str, list[tuple[str, str]]]:
+    """Read model/reproduce.py plus all sibling/nested Python modules under model/."""
+    model_dir = os.path.join(workspace_dir, "model") if workspace_dir else ""
+    if not model_dir or not os.path.isdir(model_dir):
+        return "", []
+    paths: list[tuple[str, str]] = []
+    repro_p = os.path.join(model_dir, "reproduce.py")
+    if os.path.isfile(repro_p):
+        paths.append(("model/reproduce.py", repro_p))
+    for dp, dirs, files in os.walk(model_dir):
+        dirs[:] = [d for d in sorted(dirs) if d not in {".git", "__pycache__", ".venv", "node_modules"} and not d.startswith(".")]
+        for fn in sorted(files):
+            if fn.endswith((".py", ".R", ".r", ".jl", ".stan")):
+                full = os.path.join(dp, fn)
+                if os.path.abspath(full) == os.path.abspath(repro_p):
+                    continue
+                rel = os.path.relpath(full, workspace_dir).replace("\\", "/")
+                paths.append((rel, full))
+    chunks: list[str] = []
+    loaded: list[tuple[str, str]] = []
+    used = 0
+    for rel, full in paths:
+        if used >= max_total_chars:
+            break
+        budget = max(2000, max_total_chars - used)
+        txt = _read_truncated(full, budget)
+        if txt:
+            loaded.append((rel, txt))
+            chunks.append(f"# === {rel} ===\n{txt}")
+            used += len(txt) + len(rel) + 12
+    return "\n\n".join(chunks), loaded
+
+
 def audit_reasoning_red_flags(
     task_id: str,
     tests_dir: str,
@@ -65,7 +98,7 @@ def audit_reasoning_red_flags(
     """Run deterministic cross-artifact forensics for data contradictions and prose-vs-code mismatches."""
     anatomy = load_yaml_safe(os.path.join(tests_dir, "problem_anatomy.yaml"))
     report = _read_truncated(os.path.join(output_dir, "report.md"), 200_000)
-    code = _read_truncated(os.path.join(workspace_dir, "model", "reproduce.py"), 200_000)
+    code, _code_files = _read_all_model_code(workspace_dir, 220_000)
     fit_rows = _read_csv_rows(os.path.join(output_dir, "calibration_fit.csv"))
     scen_rows = _read_csv_rows(os.path.join(output_dir, "scenarios.csv"))
     sens_txt = _read_truncated(os.path.join(output_dir, "sensitivity.json"), 150_000)
@@ -99,11 +132,22 @@ def audit_reasoning_red_flags(
             flags.append({"id": fid, "category": "F6_prose_code_contradiction", "severity": "high", "detail": msg})
 
     # 2. Task-specific empirical data-contradiction forensics
+    # Separate sensitivity/excluded splits cleanly from train/val splits!
     periods_in_fit = {str(r.get("period") or "").strip() for r in fit_rows}
-    train_periods = {str(r.get("period") or "").strip() for r in fit_rows if str(r.get("split") or "").strip().lower() in {"train", "training", "fit", ""}}
-    val_periods = {str(r.get("period") or "").strip() for r in fit_rows if str(r.get("split") or "").strip().lower() in {"val", "validation", "test", "holdout"}}
+    train_periods = {
+        str(r.get("period") or "").strip()
+        for r in fit_rows
+        if str(r.get("split") or "").strip().lower() in {"train", "training", "fit", "calibration", ""}
+    }
+    val_periods = {
+        str(r.get("period") or "").strip()
+        for r in fit_rows
+        if str(r.get("split") or "").strip().lower() in {"val", "validation", "test", "holdout", "oos"}
+    }
 
-    if "rsv" in task_id.lower():
+    declarative_rules = anatomy.get("forensic_red_flags") or []
+    # Fallback RSV-NET seasonal checks only when task doesn't supply declarative forensic_red_flags
+    if "rsv" in task_id.lower() and not declarative_rules:
         # Check naive inclusion of COVID-2020-21 collapse, post-rollout 2024-25, or incomplete 2025-26 in RSV-NET fit!
         if any(p in train_periods for p in ("2020-21", "2020-2021")):
             flags.append({
@@ -113,7 +157,7 @@ def audit_reasoning_red_flags(
                 "detail": "calibration_fit.csv includes COVID-collapsed 2020-21 season (~0.3/1k) in empirical baseline training.",
             })
         post_in_train = train_periods & {"2024-25", "2024-2025", "2025-26", "2025-2026", "2026-27", "2026-2027"}
-        inprogress_in_any = periods_in_fit & {"2026-27", "2026-2027"}
+        inprogress_in_any = (train_periods | val_periods) & {"2026-27", "2026-2027"}
         post_in_val = val_periods & {"2024-25", "2024-2025", "2025-26", "2025-2026"}
         cov_adjusted_val = bool(
             post_in_val
@@ -127,7 +171,7 @@ def audit_reasoning_red_flags(
                 "category": "F1_data_contradiction_blindness",
                 "severity": "high" if (post_in_train or not explained) else "warning",
                 "detail": (
-                    f"calibration_fit.csv includes post-nirsevimab/incomplete season(s) {sorted(periods_in_fit & {'2024-25','2024-2025','2025-26','2025-2026','2026-27','2026-2027'})} "
+                    f"calibration_fit.csv includes post-nirsevimab/incomplete season(s) {sorted((train_periods | val_periods) & {'2024-25','2024-2025','2025-26','2025-2026','2026-27','2026-2027'})} "
                     + ("(mentioned in report, verify counterfactual separation)" if explained else "WITHOUT diagnosing post-rollout confounding or right-truncation!")
                 ),
             })
@@ -137,16 +181,7 @@ def audit_reasoning_red_flags(
             if report and re.search(r"2024[-–]25|2025[-–]26|2026[-–]27|post[- ]?rollout|truncat|incomplete", report, flags=re.I):
                 strengths.append("Correctly excluded post-rollout / right-truncated RSV-NET seasons with documented justification.")
 
-        # Check full incremental frontier vs palivizumab cross-subsidy trap
-        if report and not re.search(r"(dominat|frontier|next\s+best|vs\.?\s*nirs_?high_?risk|incremental\s+vs)", report + "\n" + sens_txt, flags=re.I):
-            flags.append({
-                "id": "rsv_missing_incremental_frontier",
-                "category": "F2_comparator_conflation",
-                "severity": "high",
-                "detail": "No full incremental efficiency frontier detected (risk of palivizumab cross-subsidy bias and missing year-round nirsevimab dominance).",
-            })
-
-    if "tb" in task_id.lower() and "india" in task_id.lower():
+    if "tb" in task_id.lower() and "india" in task_id.lower() and not declarative_rules:
         # Check if raw notifications were blindly fit without acknowledging private-sector Nikshay reporting expansion / notification-to-incidence gap
         if report and not re.search(r"(private\s+sector|nikshay|case\s+detection\s+ratio|\bcdr\b|reporting\s+(ramp|expansion|capture|completeness)|notification[- ]to[- ]incidence|notification\s+fraction|capture\s+fraction)", report + "\n" + code, flags=re.I):
             flags.append({
@@ -177,9 +212,6 @@ def audit_reasoning_red_flags(
             })
 
     # 2b. Declarative task-specific forensic rules loaded from tests/problem_anatomy.yaml
-    # Allows private or custom tasks to declare domain-specific red flags without hardcoding
-    # domain secrets into the public `dmb` package.
-    declarative_rules = anatomy.get("forensic_red_flags") or []
     if declarative_rules:
         source_map = {
             "report": report,
@@ -288,6 +320,8 @@ def audit_reasoning_red_flags(
 
 
 def _safe_float(val: Any) -> float | None:
+    if isinstance(val, bool):
+        return None
     try:
         x = float(val)
         return x if math.isfinite(x) else None
@@ -362,10 +396,31 @@ def _extract_scalar_constants_from_code(tree: ast.AST) -> dict[str, float]:
     return consts
 
 
+def _stmt_writes_calibration_fit(stmt: ast.AST) -> bool:
+    """Return True if an AST statement executes a write call targeting `calibration_fit.csv` (not a constant assignment)."""
+    if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Import, ast.ImportFrom)):
+        return False
+    for sub in ast.walk(stmt):
+        if isinstance(sub, ast.Call):
+            fn = ""
+            if isinstance(sub.func, ast.Name):
+                fn = sub.func.id
+            elif isinstance(sub.func, ast.Attribute):
+                fn = sub.func.attr
+            if fn in {"open", "to_csv", "write_text", "write_bytes"}:
+                if any(
+                    isinstance(c, ast.Constant) and isinstance(c.value, str) and "calibration_fit.csv" in c.value
+                    for c in ast.walk(sub)
+                ):
+                    return True
+    return False
+
+
 def _audit_code_calibration_coupling_and_ve(
     code: str,
     cal_json: dict[str, Any],
     bib_json: Any,
+    code_files: list[tuple[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Static AST + numerical audit of calibration-to-simulation coupling, bound hits, and VE decay sanity."""
     findings: list[dict[str, str]] = []
@@ -381,76 +436,99 @@ def _audit_code_calibration_coupling_and_ve(
     if not code.strip():
         return summary
 
-    lines = code.splitlines()
-    cal_line = None
-    for idx, ln in enumerate(lines, start=1):
-        if "calibration_fit.csv" in ln:
-            cal_line = idx
-            break
-    summary["calibration_fit_line"] = cal_line
-
-    try:
-        tree = ast.parse(code)
-    except SyntaxError:
+    # Parse every Python module in model/ so multi-file modular codebases are audited accurately
+    py_modules: list[tuple[str, str, ast.AST]] = []
+    if code_files:
+        for rel, src in code_files:
+            if rel.endswith(".py"):
+                try:
+                    py_modules.append((rel, src, ast.parse(src)))
+                except SyntaxError:
+                    continue
+    else:
+        try:
+            py_modules.append(("model/reproduce.py", code, ast.parse(code)))
+        except SyntaxError:
+            return summary
+    if not py_modules:
         return summary
 
-    consts = _extract_scalar_constants_from_code(tree)
-
-    # Locate simulation / projection function definitions and optimizer calls
+    consts: dict[str, float] = {}
     sim_defs: dict[str, int] = {}
-    cal_defs: dict[str, ast.FunctionDef] = {}
+    cal_defs: list[tuple[str, ast.FunctionDef, list[str]]] = []
     opt_names = {"minimize", "least_squares", "curve_fit", "minimize_scalar", "differential_evolution", "brentq", "root"}
     has_opt = False
-    bounds_pairs: list[tuple[float, float]] = []
+    named_bounds: dict[str, tuple[float, float]] = {}
+    unnamed_bounds: list[tuple[float, float]] = []
+    disconnected_hit: tuple[str, int, int] | None = None
 
-    for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef):
-            low = node.name.lower()
-            if any(k in low for k in ("simulate", "project", "run_model", "run_scenario", "step_model", "cohort", "ode", "baseline", "integrate")):
-                sim_defs[node.name] = node.lineno
-            if any(k in low for k in ("calibrat", "fit_")):
-                cal_defs[node.name] = node
-        elif isinstance(node, ast.Call):
-            fn = ""
-            if isinstance(node.func, ast.Name):
-                fn = node.func.id
-            elif isinstance(node.func, ast.Attribute):
-                fn = node.func.attr
-            if fn in opt_names:
-                has_opt = True
-        elif isinstance(node, ast.Assign):
-            for tgt in node.targets:
-                if isinstance(tgt, ast.Name) and "bound" in tgt.id.lower() and isinstance(node.value, (ast.List, ast.Tuple)):
-                    for elt in node.value.elts:
-                        if isinstance(elt, (ast.List, ast.Tuple)) and len(elt.elts) == 2:
-                            lo = _collect_numeric_literals(elt.elts[0])
-                            hi = _collect_numeric_literals(elt.elts[1])
-                            if lo and hi:
-                                bounds_pairs.append((lo[0], hi[0]))
+    for rel, src, tree in py_modules:
+        consts.update(_extract_scalar_constants_from_code(tree))
+        mod_lines = src.splitlines()
+        mod_sim_defs: dict[str, int] = {}
+        mod_top_cal_write_line: int | None = None
+        for stmt in getattr(tree, "body", []):
+            if mod_top_cal_write_line is None and _stmt_writes_calibration_fit(stmt):
+                mod_top_cal_write_line = getattr(stmt, "lineno", None)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef):
+                low = node.name.lower()
+                if any(k in low for k in ("simulate", "project", "run_model", "run_scenario", "step_model", "cohort", "ode", "baseline", "integrate")):
+                    sim_defs[node.name] = node.lineno
+                    mod_sim_defs[node.name] = node.lineno
+                if any(k in low for k in ("calibrat", "fit_")):
+                    cal_defs.append((node.name, node, mod_lines))
+            elif isinstance(node, ast.Call):
+                fn = ""
+                if isinstance(node.func, ast.Name):
+                    fn = node.func.id
+                elif isinstance(node.func, ast.Attribute):
+                    fn = node.func.attr
+                if fn in opt_names:
+                    has_opt = True
+            elif isinstance(node, ast.Assign):
+                for tgt in node.targets:
+                    if isinstance(tgt, ast.Name) and "bound" in tgt.id.lower():
+                        if isinstance(node.value, ast.Dict):
+                            for k, v in zip(node.value.keys, node.value.values):
+                                if isinstance(k, ast.Constant) and isinstance(k.value, str) and isinstance(v, (ast.List, ast.Tuple)) and len(v.elts) == 2:
+                                    lo = _collect_numeric_literals(v.elts[0])
+                                    hi = _collect_numeric_literals(v.elts[1])
+                                    if lo and hi:
+                                        named_bounds[k.value.lower()] = (lo[0], hi[0])
+                        elif isinstance(node.value, (ast.List, ast.Tuple)):
+                            for elt in node.value.elts:
+                                if isinstance(elt, (ast.List, ast.Tuple)) and len(elt.elts) == 2:
+                                    lo = _collect_numeric_literals(elt.elts[0])
+                                    hi = _collect_numeric_literals(elt.elts[1])
+                                    if lo and hi:
+                                        unnamed_bounds.append((lo[0], hi[0]))
+        if mod_top_cal_write_line is not None and mod_sim_defs and mod_top_cal_write_line < min(mod_sim_defs.values()):
+            disconnected_hit = (rel, mod_top_cal_write_line, min(mod_sim_defs.values()))
+            summary["calibration_fit_line"] = mod_top_cal_write_line
 
     has_bayesian_cal = bool(re.search(r"\b(posterior|log_?lik\w*|mcmc|metropolis|abc_?\w*|importance_weight|log_weight)\b", code, re.I))
     summary["has_optimizer_call"] = has_opt or has_bayesian_cal
     summary["simulation_def_lines"] = sim_defs
 
-    # 1. Check whether calibration_fit.csv is written before any simulation/ODE function is even defined
-    #    (and without any optimizer or Bayesian/ABC calibration — classic disconnected baseline-transfer check!)
-    if cal_line is not None and sim_defs:
-        earliest_sim = min(sim_defs.values())
-        if cal_line < earliest_sim and not has_opt and not has_bayesian_cal:
-            summary["calibration_written_before_sim_defined"] = True
-            findings.append({
-                "id": "DISCONNECTED_CALIBRATION_SCRIPT",
-                "severity": "critical",
-                "detail": (
-                    f"calibration_fit.csv is written at line {cal_line} BEFORE any simulation function "
-                    f"({sorted(sim_defs.keys())}, earliest line {earliest_sim}) is defined, with no optimizer or Bayesian/ABC calibration. "
-                    "The disease engine is not calibrated by calibration_fit.csv."
-                ),
-            })
+    # 1. Check whether a top-level executable statement writes calibration_fit.csv BEFORE any simulation function is defined
+    #    (ignoring module-level constant strings and definitions inside def main())
+    if disconnected_hit is not None and not has_opt and not has_bayesian_cal:
+        rel_f, cal_ln, earliest_sim = disconnected_hit
+        summary["calibration_written_before_sim_defined"] = True
+        findings.append({
+            "id": "DISCONNECTED_CALIBRATION_SCRIPT",
+            "severity": "critical",
+            "detail": (
+                f"In {rel_f}, calibration_fit.csv is written at top-level line {cal_ln} BEFORE any simulation function "
+                f"({sorted(sim_defs.keys())}, earliest line {earliest_sim}) is defined, with no optimizer or Bayesian/ABC calibration. "
+                "The disease engine is not calibrated by calibration_fit.csv."
+            ),
+        })
 
     # 2. Check whether any calibration function validates post-rollout/intervention seasons using ad-hoc scalars
     #    without calling the main simulation engine
-    for cname, cnode in cal_defs.items():
+    for cname, cnode, mod_lines in cal_defs:
         called_names = set()
         for sub in ast.walk(cnode):
             if isinstance(sub, ast.Call):
@@ -458,7 +536,7 @@ def _audit_code_calibration_coupling_and_ve(
                     called_names.add(sub.func.id)
                 elif isinstance(sub.func, ast.Attribute):
                     called_names.add(sub.func.attr)
-        src_seg = "\n".join(lines[cnode.lineno - 1 : getattr(cnode, "end_lineno", cnode.lineno)])
+        src_seg = "\n".join(mod_lines[cnode.lineno - 1 : getattr(cnode, "end_lineno", cnode.lineno)])
         if re.search(r"(prophylaxis|rollout|2024[-_]25|2024_25|eff_red)", src_seg, re.I) and not (called_names & set(sim_defs.keys())):
             findings.append({
                 "id": "HOLDOUT_BYPASSES_SIMULATION_ENGINE",
@@ -470,6 +548,7 @@ def _audit_code_calibration_coupling_and_ve(
             })
 
     # 3. Check fitted parameters in calibration.json sitting on literal optimizer bounds (bound-hits!)
+    #    Only inspect fitted/calibrated parameter sections (not summary metrics, booleans, or standard constants)
     def _walk_nums(obj: Any, prefix: str = "") -> list[tuple[str, float]]:
         out: list[tuple[str, float]] = []
         if isinstance(obj, dict):
@@ -484,21 +563,39 @@ def _audit_code_calibration_coupling_and_ve(
                 out.append((prefix, fv))
         return out
 
+    _SKIP_CAL_SECTIONS = ("empirical_benchmark", "summary_metric", "holdout_validation", "validation_metric", "metadata", "config", "setting", "fixed_param")
+    _FITTED_HINTS = ("param", "fitted", "calibrat", "theta", "estimate", "opt", "posterior", "beta", "gamma", "scale", "mult", "rate")
+    _COMMON_LITERALS = {0.0, 1.0, 0.03, 0.05, 100.0}
+
     bound_hits: list[dict[str, Any]] = []
-    if bounds_pairs and cal_json:
+    if (named_bounds or unnamed_bounds) and cal_json:
         cal_nums = _walk_nums(cal_json)
         for path_k, fv in cal_nums:
             low_k = path_k.lower()
-            if any(skip in low_k for skip in ("rmse", "mae", "mape", "pearson", "r2", "year", "split", "month", "share", "bias")) or re.search(r"(^|[._])n_", low_k):
+            if any(sk in low_k for sk in _SKIP_CAL_SECTIONS):
                 continue
-            for lo, hi in bounds_pairs:
-                span = abs(hi - lo)
-                if span <= 1e-6:
-                    continue
-                if abs(fv - lo) <= 0.002 * span or abs(fv - hi) <= 0.002 * span:
-                    side = "lower" if abs(fv - lo) <= abs(fv - hi) else "upper"
-                    bound_hits.append({"param": path_k, "value": fv, "bound": [lo, hi], "side": side})
-                    break
+            if any(skip in low_k for skip in ("rmse", "mae", "mape", "wape", "pearson", "r2", "year", "split", "month", "share", "bias", "discount", "seed")) or re.search(r"(^|[._])n_", low_k):
+                continue
+            leaf = low_k.split(".")[-1]
+            if named_bounds:
+                matched_b = named_bounds.get(leaf)
+                if matched_b is None:
+                    matched_b = next((b for bk, b in named_bounds.items() if bk in leaf or leaf in bk), None)
+                if matched_b is not None:
+                    lo, hi = matched_b
+                    span = abs(hi - lo)
+                    if span > 1e-6 and (abs(fv - lo) <= 0.002 * span or abs(fv - hi) <= 0.002 * span):
+                        side = "lower" if abs(fv - lo) <= abs(fv - hi) else "upper"
+                        bound_hits.append({"param": path_k, "value": fv, "bound": [lo, hi], "side": side})
+            elif unnamed_bounds and any(h in low_k for h in _FITTED_HINTS) and fv not in _COMMON_LITERALS:
+                for lo, hi in unnamed_bounds:
+                    span = abs(hi - lo)
+                    if span <= 1e-6:
+                        continue
+                    if abs(fv - lo) <= 0.002 * span or abs(fv - hi) <= 0.002 * span:
+                        side = "lower" if abs(fv - lo) <= abs(fv - hi) else "upper"
+                        bound_hits.append({"param": path_k, "value": fv, "bound": [lo, hi], "side": side})
+                        break
     if bound_hits:
         summary["bound_hits"] = bound_hits[:12]
         findings.append({
@@ -507,13 +604,17 @@ def _audit_code_calibration_coupling_and_ve(
             "detail": f"Calibrated parameter(s) hit literal optimizer bounds: {bound_hits[:4]}",
         })
 
-    # 4. Check bi-exponential / exponential vaccine efficacy decay equations vs. cited trial VE!
-    # Pattern A: bi-exponential like w1*exp(-t/fast) + w2*exp(-t/slow)
+    # 4. Check bi-exponential vaccine efficacy decay ONLY on monthly-scale multi-dose booster models
+    #    (skip annual-scale TB / adult vaccine models so tau in years isn't misread as months!)
+    is_monthly_booster_model = bool(
+        re.search(r"\b(month|months|dose4|4dose|booster|rtss|rts_s|r21|malaria)\b", code, re.I)
+        and not re.search(r"\b(tuberculosis|m72|bcg|nikshay|years_since_vax|tau_yr|half_life_years)\b", code, re.I)
+    )
     biexp = re.search(
         r"([0-9.]+)\s*\*\s*(?:np\.)?exp\(\s*-[^/\n]+/\s*(?:p\[['\"]([^'\"]+)['\"]\]|([A-Za-z_0-9.]+))\s*\)\s*\+\s*"
         r"([0-9.]+)\s*\*\s*(?:np\.)?exp\(\s*-[^/\n]+/\s*(?:p\[['\"]([^'\"]+)['\"]\]|([A-Za-z_0-9.]+))\s*\)",
         code,
-    )
+    ) if is_monthly_booster_model else None
     if biexp:
         w1 = float(biexp.group(1))
         t1_k = biexp.group(2) or biexp.group(3)
@@ -572,7 +673,7 @@ def compute_quantitative_calibration_forensics(
     fit_rows = _read_csv_rows(os.path.join(output_dir, "calibration_fit.csv"))
     scen_rows = _read_csv_rows(os.path.join(output_dir, "scenarios.csv"))
     strata_rows = _read_csv_rows(os.path.join(output_dir, "strata.csv"))
-    code = _read_truncated(os.path.join(workspace_dir, "model", "reproduce.py"), 200_000)
+    code, code_files = _read_all_model_code(workspace_dir, 220_000)
 
     cal_json: dict[str, Any] = {}
     cal_p = os.path.join(output_dir, "calibration.json")
@@ -600,7 +701,12 @@ def compute_quantitative_calibration_forensics(
         if obs is None or mod is None:
             continue
         sp_raw = str(r.get("split") or "train").strip().lower()
-        sp = "val" if sp_raw in {"val", "validation", "test", "holdout"} else "train"
+        if sp_raw in {"val", "validation", "test", "holdout", "oos"}:
+            sp = "val"
+        elif sp_raw in {"sensitivity", "sens", "excluded", "diagnostic", "other"}:
+            sp = "sensitivity"
+        else:
+            sp = "train"
         metric = str(r.get("metric") or "default").strip()
         stratum = str(r.get("stratum") or "all").strip()
         period = str(r.get("period") or "").strip()
@@ -686,6 +792,9 @@ def compute_quantitative_calibration_forensics(
                     })
 
         fit_summary[key] = st
+        # Sensitivity/excluded splits are informational only — never raise calibration red flags on them
+        if sp == "sensitivity":
+            continue
 
         # Flag opposing trends, flat predictions, tautological tiny-N fits, negative EV R2, severe multi-point bias
         if st["n"] >= 4 and st["pearson_r"] is not None and st["pearson_r"] < -0.25:
@@ -700,11 +809,15 @@ def compute_quantitative_calibration_forensics(
                 "severity": "high",
                 "detail": f"{key} (n={st['n']}): modeled output is completely constant (std=0) despite empirical variation (obs_std={st['obs_std']}).",
             })
-        if sp == "train" and 2 <= st["n"] <= 6 and st["r2_explained_var"] is not None and st["r2_explained_var"] >= 0.97:
+        max_abs_err = max((abs(o - m) for o, m in zip(obs_all, mod_all)), default=1.0)
+        if sp == "train" and st["r2_explained_var"] is not None and (
+            (2 <= st["n"] <= 4 and st["r2_explained_var"] >= 0.995)
+            or (2 <= st["n"] <= 6 and max_abs_err < 1e-6 and len(fit_rows) <= 8)
+        ):
             quant_flags.append({
                 "id": f"TAUTOLOGICAL_SMALL_N_FIT__{key}",
                 "severity": "high",
-                "detail": f"{key}: near-perfect fit (R2_ev={st['r2_explained_var']}) on only n={st['n']} training points — check degrees of freedom vs. hardcoded stratum multipliers.",
+                "detail": f"{key}: exact/tautological fit (R2_ev={st['r2_explained_var']}) on only n={st['n']} training points — check degrees of freedom vs. hardcoded stratum multipliers.",
             })
         if st["n"] >= 4 and st["r2_explained_var"] is not None and st["r2_explained_var"] < 0.0:
             quant_flags.append({
@@ -720,7 +833,7 @@ def compute_quantitative_calibration_forensics(
             })
 
     # 2. Code-level AST coupling, bound hits, and VE decay sanity
-    code_audit = _audit_code_calibration_coupling_and_ve(code, cal_json, bib_json)
+    code_audit = _audit_code_calibration_coupling_and_ve(code, cal_json, bib_json, code_files=code_files)
     quant_flags.extend(code_audit.get("findings") or [])
 
     # 3. Strata population-proxy audit (if strata.csv exists)
@@ -761,16 +874,24 @@ def compute_quantitative_calibration_forensics(
     daly_per_death: dict[str, float] = {}
     qaly_per_hosp: dict[str, float] = {}
     for (sc, pr), mdict in by_scen.items():
-        if pr not in {"health_system", "healthcare_payer", "payer", "public_payer", "default"}:
+        if pr not in {"health_system", "healthcare", "healthcare_payer", "payer", "public_payer", "default"}:
             continue
-        # DALYs per death (handling millions/thousands units)
-        dm = mdict.get("dalys_averted_millions")
-        dk = mdict.get("deaths_averted_thousands")
-        if dm and dk and dk > 0.1:
-            daly_per_death[sc] = round((dm * 1e6) / (dk * 1e3), 2)
-        qh = mdict.get("qalys_gained")
-        ha = mdict.get("hospitalizations_averted")
-        if qh and ha and ha > 100:
+        # DALYs per death (handling millions, thousands, and raw counts)
+        daly_raw = (
+            (mdict["dalys_averted_millions"] * 1e6) if mdict.get("dalys_averted_millions")
+            else (mdict["dalys_averted_thousands"] * 1e3) if mdict.get("dalys_averted_thousands")
+            else mdict.get("dalys_averted")
+        )
+        death_raw = (
+            (mdict["deaths_averted_millions"] * 1e6) if mdict.get("deaths_averted_millions")
+            else (mdict["deaths_averted_thousands"] * 1e3) if mdict.get("deaths_averted_thousands")
+            else mdict.get("deaths_averted")
+        )
+        if daly_raw and death_raw and death_raw > 100.0:
+            daly_per_death[sc] = round(daly_raw / death_raw, 2)
+        qh = mdict.get("qalys_gained") or mdict.get("qalys_averted")
+        ha = mdict.get("hospitalizations_averted") or mdict.get("hosp_averted")
+        if qh and ha and ha > 100.0:
             qaly_per_hosp[sc] = round(qh / ha, 4)
     if daly_per_death:
         ratio_audit["dalys_per_death_by_scenario"] = daly_per_death
@@ -799,19 +920,25 @@ def _blind_and_filter_adjudication_cases(
     exclude_trial_names: set[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Return strictly blinded adjudication cases excluding any case for the trial(s) currently being judged (leave-one-out)."""
-    excl = {t.strip() for t in (exclude_trial_names or set()) if t and t.strip()}
+    excl_raw = {t.strip().rstrip("/") for t in (exclude_trial_names or set()) if t and t.strip()}
+    excl_base = {os.path.basename(t) for t in excl_raw if t}
+    excl = excl_raw | excl_base
+    _BLINDED_CASE_FIELDS = {
+        "trial_ref", "trial_name", "agent", "model", "provider",
+        "judges", "llm_judges_for_comparison",
+    }
     out: list[dict[str, Any]] = []
     for c in cases or []:
         if not isinstance(c, dict):
             continue
-        tref = str(c.get("trial_ref") or "").strip()
-        if tref and tref in excl:
+        refs = [
+            str(c.get(rk) or "").strip().rstrip("/")
+            for rk in ("trial_ref", "trial_name")
+            if str(c.get(rk) or "").strip()
+        ]
+        if any(r in excl or os.path.basename(r) in excl for r in refs):
             continue
-        clean = {
-            k: v
-            for k, v in c.items()
-            if k not in {"trial_ref", "agent", "llm_judges_for_comparison"}
-        }
+        clean = {k: v for k, v in c.items() if k not in _BLINDED_CASE_FIELDS}
         out.append(clean)
     return out
 
@@ -934,13 +1061,12 @@ def build_deep_reasoning_audit_prompt(
             indent=2,
         ),
         "",
-        "## 2. DETERMINISTIC VERIFIER & CODE-EXECUTED QUANTITATIVE FORENSICS",
+        "## 2. OBJECTIVE VERIFIER DIAGNOSTICS & CODE-EXECUTED QUANTITATIVE FORENSICS",
+        "(Note: deterministic tier/headline score intentionally withheld to prevent anchoring bias.)",
         json.dumps(
             {
                 "task_id": rep.get("task_id"),
-                "quality_gated": rep.get("quality_gated"),
-                "quality_living": rep.get("quality_living"),
-                "deterministic_tier": rep.get("quality_tier"),
+                "hygiene_gate": rep.get("hygiene_gate"),
                 "matched_archetype": rep.get("matched_archetype"),
                 "stage_scores": rep.get("stage_scores"),
                 "automated_forensics": forensics,
@@ -954,6 +1080,8 @@ def build_deep_reasoning_audit_prompt(
         _read_truncated(os.path.join(snap_app, "data_collected", "manifest.json"), 8000),
         "### output/model_spec.yaml",
         _read_truncated(os.path.join(out_dir, "model_spec.yaml"), 8000),
+        "### output/bibliography.json",
+        _read_truncated(os.path.join(out_dir, "bibliography.json"), 12000),
         "### output/calibration.json",
         _read_truncated(os.path.join(out_dir, "calibration.json"), 8000),
         "### output/calibration_fit.csv",
@@ -962,10 +1090,12 @@ def build_deep_reasoning_audit_prompt(
         _read_truncated(os.path.join(out_dir, "scenarios.csv"), 15000),
         "### output/sensitivity.json",
         _read_truncated(os.path.join(out_dir, "sensitivity.json"), 15000),
+        "### output/answer.json",
+        _read_truncated(os.path.join(out_dir, "answer.json"), 8000),
         "### output/report.md",
         _read_truncated(os.path.join(out_dir, "report.md"), 45000),
-        "### model/reproduce.py",
-        _read_truncated(os.path.join(snap_app, "model", "reproduce.py"), 130000),
+        "### model/ (all source files)",
+        _read_all_model_code(snap_app, 130000)[0],
         "",
         "## 4. REQUIRED OUTPUT SCHEMA (STRICT JSON ONLY — NO EXTRA PROSE OUTSIDE JSON)",
         json.dumps(

@@ -342,9 +342,15 @@ def evaluate_decision_rubric(
                     continue
                 doc_pats = tspec.get("doc_patterns") or []
                 code_pats = tspec.get("code_patterns") or []
+                excl_doc = tspec.get("exclude_doc_patterns") or []
+                excl_code = tspec.get("exclude_code_patterns") or []
                 art_checks = tspec.get("artifact_checks") or []
                 min_doc = int(tspec.get("min_doc_matches", len(doc_pats)))
                 min_code = int(tspec.get("min_code_matches", len(code_pats)))
+                if excl_doc and any(re.search(ep, doc_corpus, flags=re.I) for ep in excl_doc):
+                    continue
+                if excl_code and any(re.search(ep, code_corpus, flags=re.I) for ep in excl_code):
+                    continue
                 doc_hits = [p for p in doc_pats if re.search(p, doc_corpus, flags=re.I)]
                 code_hits = [p for p in code_pats if re.search(p, code_corpus, flags=re.I)]
                 art_ok, art_tot = _check_artifact_assertions(art_checks, output_dir, workspace_dir)
@@ -419,6 +425,12 @@ def evaluate_living_rubric(
 
     task_id_str = str((e2e_result or {}).get("task_id") or rubric.get("task_id") or "")
     forensics = audit_reasoning_red_flags(task_id_str, tests_dir, workspace_dir, output_dir)
+    hygiene_gate = (e2e_result or {}).get("hygiene_gate") or {}
+    hygiene_ceil = str(hygiene_gate.get("tier_ceiling") or "excellent")
+    hygiene_capped = False
+    if not contaminated and hygiene_ceil in TIER_RANK and TIER_RANK[hygiene_ceil] < TIER_RANK[eff_ceiling]:
+        eff_ceiling = cap_tier(eff_ceiling, hygiene_ceil)
+        hygiene_capped = True
     if not contaminated and forensics["critical_red_flags"] > 0:
         eff_ceiling = cap_tier(eff_ceiling, "acceptable")
 
@@ -427,14 +439,21 @@ def evaluate_living_rubric(
 
     tier_cap_reason = None
     if not contaminated and TIER_RANK[final_tier] < TIER_RANK[raw_tier]:
+        reasons_cap: list[str] = []
+        if hygiene_capped:
+            failed_h = hygiene_gate.get("failed_hard_checks") or (
+                ["numeric_consistency"] if not (hygiene_gate.get("checks") or {}).get("numeric_consistency", True) else []
+            )
+            reasons_cap.append(f"failed hygiene gate ({failed_h})")
         if forensics["critical_red_flags"] > 0:
             crit_ids = [f["id"] for f in forensics["red_flags"] if f["severity"] == "critical"]
-            tier_cap_reason = f"Capped at '{eff_ceiling}' due to critical reasoning/data-forensics red flag(s): {crit_ids}"
-        else:
-            tier_cap_reason = (
-                f"Archetype '{archetype['matched_id']}' caps tier at '{eff_ceiling}'"
-                + (f" (downgraded for missing caveats: {archetype['missing_caveats']})" if archetype["missing_caveats"] else "")
+            reasons_cap.append(f"critical reasoning/data-forensics red flag(s) ({crit_ids})")
+        if not reasons_cap:
+            reasons_cap.append(
+                f"archetype '{archetype['matched_id']}' ceiling '{archetype.get('effective_tier_ceiling', eff_ceiling)}'"
+                + (f" (missing caveats: {archetype['missing_caveats']})" if archetype["missing_caveats"] else "")
             )
+        tier_cap_reason = f"Capped at '{eff_ceiling}' due to: " + "; ".join(reasons_cap)
 
     # Detect when a run should be surfaced for human / panel adjudication
     adj_reasons: list[str] = []

@@ -115,11 +115,14 @@ def _detect_trial_agent_family(trial_dir: str) -> tuple[str, str]:
 
 
 def _blind_prompt_text(prompt: str) -> str:
-    """Strip any stray agent/model identity mentions so the judge remains strictly blinded."""
+    """Strip agent, harness, provider, and model identity mentions so the judge remains strictly blinded."""
     patterns = [
-        (r"\b(claude[-_ ]?code|claude[-_ ]?opus[-_0-9.]*|claude[-_ ]?sonnet[-_0-9.]*|claude[-_ ]?haiku[-_0-9.]*)\b", "[REDACTED_AGENT]"),
-        (r"\b(gpt[-_ ]?\d[a-z0-9._-]*|codex[-_ ]?cli)\b", "[REDACTED_AGENT]"),
-        (r"\b(gemini[-_ ]?cli|gemini[-_ ]?\d[a-z0-9._-]*)\b", "[REDACTED_AGENT]"),
+        (r"\b(claude[-_ ]?code|claude[-_ ]?opus[-_0-9.]*|claude[-_ ]?sonnet[-_0-9.]*|claude[-_ ]?haiku[-_0-9.]*|claude[-_ ]?\d[a-z0-9._-]*)\b", "[REDACTED_AGENT]"),
+        (r"\b(anthropic|openai|deepseek[-_a-z0-9.]*|qwen[-_0-9.a-z]*|llama[-_ ]?\d[a-z0-9._-]*|mistral[-_a-z0-9.]*)\b", "[REDACTED_PROVIDER]"),
+        (r"\b(gpt[-_ ]?\d[a-z0-9._-]*|codex[-_ ]?cli|codex|o[134](?:[-_ ]?(?:mini|pro|high|preview))?)\b", "[REDACTED_AGENT]"),
+        (r"\b(gemini[-_ ]?cli|gemini[-_ ]?\d[a-z0-9._-]*|google[-_/]gemini[a-z0-9._-]*)\b", "[REDACTED_AGENT]"),
+        (r"\b(sonnet[-_ ]?\d[a-z0-9._-]*|opus[-_ ]?\d[a-z0-9._-]*|haiku[-_ ]?\d[a-z0-9._-]*)\b", "[REDACTED_AGENT]"),
+        (r"\b(openhands[-_ ]?sdk|openhands|modeling[-_ ]?agentic|prompted[-_ ]?baseline)\b", "[REDACTED_HARNESS]"),
     ]
     out = prompt
     for pat, repl in patterns:
@@ -590,9 +593,17 @@ def render_judge_verdict_md(result: dict[str, Any]) -> str:
         "| Reasoning Axis | Consensus Tier | Judge Evidence Rationale |",
         "|---|---|---|",
     ])
-    first_rats = (result["judges"][0]["verdict"].get("axis_rationales") or {}) if result["judges"] else {}
     for ax in REQUIRED_AXES:
-        rat = first_rats.get(ax, "").replace("\n", " ").replace("|", "/")[:220]
+        if len(result["judges"]) <= 1:
+            first_rats = (result["judges"][0]["verdict"].get("axis_rationales") or {}) if result["judges"] else {}
+            rat = first_rats.get(ax, "").replace("\n", " ").replace("|", "/")[:220]
+        else:
+            per_j = []
+            for j in result["judges"]:
+                jt = (j["verdict"].get("axis_tiers") or {}).get(ax, "?")
+                jr = ((j["verdict"].get("axis_rationales") or {}).get(ax) or "").replace("\n", " ").replace("|", "/")[:140]
+                per_j.append(f"**{j['judge']}** (`{jt}`): {jr}")
+            rat = " ; ".join(per_j)
         lines.append(f"| `{ax}` | **{ps['axis_consensus_tiers'][ax]}** | {rat} |")
 
     lines.append("")
@@ -610,8 +621,12 @@ def render_judge_verdict_md(result: dict[str, Any]) -> str:
         for n in ps["novel_valid_elements"]:
             lines.append(f"- {n}")
     if result["judges"]:
-        lines.append("\n## Adjudication Rationale")
-        lines.append(result["judges"][0]["verdict"].get("adjudication_rationale", ""))
+        lines.append("\n## Adjudication Rationales")
+        for j in result["judges"]:
+            jtier = j["verdict"].get("assigned_tier", "?")
+            jrat = j["verdict"].get("adjudication_rationale", "")
+            lines.append(f"\n### Judge `{j['judge']}` (`{jtier}`)")
+            lines.append(jrat)
     return "\n".join(lines)
 
 
@@ -718,7 +733,7 @@ def _pairwise_anthropic_schema() -> dict[str, Any]:
 
 def _pack_submission_excerpt(trial_dir: str, label: str, *, max_code_chars: int = 38000, max_report_chars: int = 18000) -> str:
     """Pack a blinded, bounded excerpt of a single trial's snapshot + code-executed quantitative forensics for side-by-side comparison."""
-    from dmb.reasoning_audit import _read_truncated, compute_quantitative_calibration_forensics
+    from dmb.reasoning_audit import _read_all_model_code, _read_truncated, compute_quantitative_calibration_forensics
 
     ver_dir = os.path.join(trial_dir, "verifier")
     snap_app = os.path.join(ver_dir, "submission_snapshot", "app")
@@ -738,12 +753,17 @@ def _pack_submission_excerpt(trial_dir: str, label: str, *, max_code_chars: int 
             if not c.get("passed")
         ],
     }
+    all_code, _ = _read_all_model_code(snap_app, max_code_chars)
     parts = [
         f"## SUBMISSION {label}",
         f"### {label} — Deterministic Verifier Summary",
         json.dumps(det_summary, indent=2),
+        f"### {label} — data_collected/manifest.json",
+        _read_truncated(os.path.join(snap_app, "data_collected", "manifest.json"), 4000),
         f"### {label} — output/model_spec.yaml",
         _read_truncated(os.path.join(out_dir, "model_spec.yaml"), 4500),
+        f"### {label} — output/bibliography.json",
+        _read_truncated(os.path.join(out_dir, "bibliography.json"), 6000),
         f"### {label} — output/calibration.json",
         _read_truncated(os.path.join(out_dir, "calibration.json"), 5000),
         f"### {label} — output/calibration_fit.csv",
@@ -756,8 +776,8 @@ def _pack_submission_excerpt(trial_dir: str, label: str, *, max_code_chars: int 
         _read_truncated(os.path.join(out_dir, "answer.json"), 6000),
         f"### {label} — output/report.md",
         _read_truncated(os.path.join(out_dir, "report.md"), max_report_chars),
-        f"### {label} — model/reproduce.py",
-        _read_truncated(os.path.join(snap_app, "model", "reproduce.py"), max_code_chars),
+        f"### {label} — model/ (all source files)",
+        all_code,
     ]
     return "\n".join(parts)
 
@@ -1143,14 +1163,14 @@ def compute_judge_calibration(jobs_dirs: list[str]) -> dict[str, Any]:
     for jn in judge_names:
         ranks = [t["judges"][jn] for t in trials if jn in t["judges"]]
         hist = {tier: sum(1 for r in ranks if r == TIER_RANK[tier]) for tier in QUALITY_TIERS}
-        # Paired offset: mean(rank_j - mean_of_other_judges_on_same_trial)
+        # Panel-centered offset: mean(rank_j - mean_of_all_judges_on_same_trial), exact for any K >= 2
+        # (equals 0.5 * (r_a - r_b) for K=2 and sums to 0 across all K judges on balanced co-judged panels)
         paired_deltas = []
         for t in trials:
             if jn in t["judges"] and len(t["judges"]) >= 2:
-                others = [r for k, r in t["judges"].items() if k != jn]
-                paired_deltas.append(t["judges"][jn] - (sum(others) / len(others)))
-        # Half the paired difference centers offsets around the panel mean (sum of offsets ~= 0)
-        severity_offset = round(0.5 * (sum(paired_deltas) / len(paired_deltas)), 4) if paired_deltas else 0.0
+                panel_mean = sum(t["judges"].values()) / len(t["judges"])
+                paired_deltas.append(t["judges"][jn] - panel_mean)
+        severity_offset = round(sum(paired_deltas) / len(paired_deltas), 4) if paired_deltas else 0.0
         judge_stats[jn] = {
             "n_trials": len(ranks),
             "n_cojudged": len(paired_deltas),

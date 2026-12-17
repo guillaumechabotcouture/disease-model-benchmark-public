@@ -123,6 +123,10 @@ def main(argv: list[str] | None = None) -> int:
             tests_dir=args.tests_dir,
         )
     else:
+        try:
+            snapshot_submission(args.workspace_dir, args.output_dir, args.logs_dir)
+        except Exception:
+            pass
         rubric_path = os.path.join(args.tests_dir, "rubric.yaml")
         truth_path = os.path.join(args.tests_dir, "truth.json")
         with open(rubric_path, encoding="utf-8") as f:
