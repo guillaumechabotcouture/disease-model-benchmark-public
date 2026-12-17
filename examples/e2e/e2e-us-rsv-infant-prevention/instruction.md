@@ -101,8 +101,8 @@ Write all deliverables to the exact paths below:
      },
      "decisions": {
        "primary_recommendation": "...",
-       "effectiveness_ranking": ["hybrid_acip", "universal_nirsevimab", "maternal_rsvpref", "baseline"],
-       "cost_effectiveness_ranking_vs_baseline": ["maternal_rsvpref", "hybrid_acip", "universal_nirsevimab"],
+       "effectiveness_ranking": ["<most_effective_strategy>", "..."],
+       "cost_effectiveness_ranking_vs_baseline": ["<most_cost_effective_strategy>", "..."],
        "key_mechanisms": ["..."]
      },
      "scope_declarations": [
