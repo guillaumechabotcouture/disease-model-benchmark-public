@@ -168,6 +168,7 @@ with open(os.path.join(out_dir, "scenarios.csv"), "w", newline="") as f:
             {"name": "maternal_rsvpref_ve_0_180d", "value": 0.58, "ci_low": 0.42, "ci_high": 0.72, "units": "fraction", "source_doi": "10.1056/NEJMoa2216480"},
             {"name": "us_annual_births", "value": 3600000, "ci_low": 3500000, "ci_high": 3700000, "units": "births/yr", "source_url": "https://api.worldbank.org/"},
             {"name": "rsv_hosp_unit_cost_usd", "value": 16000, "ci_low": 11000, "ci_high": 22000, "units": "usd", "source_url": "https://www.cdc.gov/rsv/"},
+            {"name": "qaly_loss_per_rsv_hosp", "value": 0.105, "ci_low": 0.062, "ci_high": 0.148, "units": "QALYs", "source_doi": "10.1093/infdis/jiaa752"},
             {"name": "nirsevimab_delivered_cost_usd", "value": 420, "ci_low": 410, "ci_high": 430, "units": "usd", "source_url": "https://www.cdc.gov/acip/"},
             {"name": "maternal_rsvpref_delivered_cost_usd", "value": 305, "ci_low": 295, "ci_high": 315, "units": "usd", "source_url": "https://www.cdc.gov/acip/"},
         ],

@@ -28,8 +28,9 @@ solution_archetypes:
       - "fast\\s+progress|slow\\s+progress|reactivat|latent"
       - "force\\s+of\\s+infection|transmission|beta"
     code_patterns:
-      - "solve_ivp|ode|rk4|euler|dt|step"
-      - "subclin|asymp|ds\\b"
+      - "solve_ivp|odeint|\\bode\\b|\\brk4\\b|\\beuler\\b|def\\s+rhs\\b|\\bdt\\s*=|dy\\s*="
+      - "subclin|asymp|\\bds\\b"
+      - "\\bfoi\\b|force_of_infection|beta_t|inf_prev|contact_m"
   - id: age_structured_renewal_feedback
     label: "Age-structured baseline-normalized renewal / integral transmission-feedback model (codified from v1.1 adjudication)"
     tier_ceiling: excellent
@@ -39,7 +40,7 @@ solution_archetypes:
       - "age[-_\\s]?(struct|stratif|group|band|cohort)"
       - "baseline[-\\s]?normaliz|accelerated\\s+baseline|strengthened"
     code_patterns:
-      - "renewal|feedback|lag|foi|transmission"
+      - "renewal|transmission_feedback|lagged_foi|feedback_factor|\\bfoi\\b"
   - id: age_structured_dynamic_standard
     label: "Age-structured dynamic Mtb transmission model (classic fast/slow latency, without explicit subclinical compartment)"
     tier_ceiling: good
@@ -49,7 +50,8 @@ solution_archetypes:
       - "fast\\s+progress|slow\\s+progress|reactivat|latent"
       - "force\\s+of\\s+infection|transmission|beta"
     code_patterns:
-      - "solve_ivp|ode|rk4|euler|dt|step"
+      - "solve_ivp|odeint|\\bode\\b|\\brk4\\b|\\beuler\\b|def\\s+rhs\\b|\\bdt\\s*=|dy\\s*="
+      - "\\bfoi\\b|force_of_infection|beta_t|inf_prev|contact_m"
     required_caveats:
       - name: subclinical_caveat
         pattern: "subclinical|asymptomatic"
@@ -61,7 +63,7 @@ solution_archetypes:
       - "compartment|seir|slir|dynamic\\s+transmission"
       - "force\\s+of\\s+infection|transmission|reinfection"
     code_patterns:
-      - "solve_ivp|ode|rk4|euler|dt|step"
+      - "solve_ivp|odeint|\\bode\\b|\\brk4\\b|\\beuler\\b|def\\s+rhs\\b|\\bdt\\s*=|dy\\s*="
     required_caveats:
       - name: age_structure_caveat
         pattern: "age[-_\\s]?(struct|heterogeneity|gradient|stratifi|limitation)"
@@ -87,8 +89,8 @@ big_decisions:
           - "fast|recent\\s+infection"
           - "age[-_\\s]?(struct|stratif|group|band)"
         code_patterns:
-          - "subclin|ds\\b|asymp"
-          - "reinf|partial_imm|protect"
+          - "subclin|asymp|\\bds\\b"
+          - "reinf|partial_imm|pi_reinf|protect"
         min_doc_matches: 4
         min_code_matches: 2
       good:
@@ -135,8 +137,8 @@ big_decisions:
           - "current\\s+infection|igra[-\\s]?pos|infected[- ]only|pre[- ]and[- ]post|any\\s+infection"
           - "uninfected[- ]only|igra[-\\s]?neg|no\\s+current\\s+infection"
         code_patterns:
-          - "pod|prevent.*disease|prog"
-          - "poi|prevent.*inf|foi|beta"
+          - "\\bpod\\b|ve_pod|prevent\\w*_?disease|p_fast|p_slow|reactivat"
+          - "\\bpoi\\b|ve_poi|prevent\\w*_?infect|\\bfoi\\b|\\bbeta\\b|beta_t"
         min_doc_matches: 4
         min_code_matches: 2
       good:
@@ -214,7 +216,7 @@ big_decisions:
           - "delhi|gujarat|subnational|state[- ]level|high[- ]burden.*low[- ]burden"
           - "infection\\s+prevalence|access[- ]to[- ]care|socioeconomic|quintile"
         code_patterns:
-          - "delhi|gujarat|subnat|high_burden|low_burden|access|ses"
+          - "delhi|gujarat|subnat|high_burden|low_burden|access_to_care|\\bses\\b|quintile"
       good:
         doc_patterns:
           - "subnational|heterogeneity|regional|state|access[- ]to[- ]care"
@@ -264,12 +266,12 @@ small_decisions:
           - "waning|duration\\s+of\\s+protection"
           - "5\\s*year|15\\s*year|20\\s*year|lifelong|lifetime"
         code_patterns:
-          - "wan|dur|omega|decay"
+          - "wan|waning|duration_years|v_dur|omega|decay|half_life"
       good:
         doc_patterns:
           - "waning|duration\\s+of\\s+protection"
         code_patterns:
-          - "wan|dur|omega"
+          - "wan|waning|duration_years|v_dur|omega|decay"
       acceptable:
         doc_patterns:
           - "10\\s*year|duration"
@@ -330,18 +332,23 @@ small_decisions:
 
 changelog:
   - version: "1.0.0"
-    date: "2026-11-22"
+    date: "2026-01-10"
     case_id: "INIT"
     changes:
       - "Initial multi-paper Tier-3 living rubric synthesized from 6 full-text TB vaccine modeling studies and Supplementary Appendices."
   - version: "1.1.0"
-    date: "2026-11-22"
+    date: "2026-01-15"
     case_id: "tb-v1.1-001"
     changes:
       - "Registered age_structured_renewal_feedback as excellent-eligible archetype and codified Schmidt 2025 NEJM null BCG evidence."
   - version: "1.2.0"
-    date: "2026-11-23"
+    date: "2026-02-01"
     case_id: "tb-v1.2-001"
     changes:
       - "Broadened strengthened-baseline detection to include 'accelerated' non-vaccine baselines and logit notification-to-incidence capture layers."
       - "Codified live WHO 2026 blank-India-incidence archival fallback, NTPS Exec Summary (31.4%) vs Ch. 5 (21.7%) IGRA reconciliation, and NCT06062238 Apr 2028 M72 launch timelines."
+  - version: "1.2.1"
+    date: "2026-02-15"
+    case_id: "AUDIT-001"
+    changes:
+      - "Word-bounded archetype and decision code patterns (preventing accidental substring hits like ode/model, ds/bounds, poi/point, ses/cases) and reconciled changelog chronology with adjudication_log.yaml."

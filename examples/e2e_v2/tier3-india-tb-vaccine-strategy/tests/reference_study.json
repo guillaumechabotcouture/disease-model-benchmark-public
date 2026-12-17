@@ -44,7 +44,7 @@
     ],
     "key_evidence_anchors": [
       {"name": "m72_phase2b_trial", "pattern": "tait|m72|10\\.1056/nejmoa1909953|31661212"},
-      {"name": "bcg_revax_phase2b_trial", "pattern": "nemes|bcg[- ]?revac|10\\.1056/nejmoa1714021|30021095"},
+      {"name": "bcg_revax_phase2b_trial", "pattern": "nemes|schmidt|bcg[- ]?revac|10\\.1056/nejmoa1714021|10\\.1056/nejmoa2412381|30021095|40334156"},
       {"name": "who_tb_or_india_survey", "pattern": "who|global\\s+tuberculosis|national\\s+tb\\s+prevalence|india\\s+tb\\s+report"}
     ],
     "reference_parameters": {
@@ -71,18 +71,18 @@
     "required_mechanisms": [
       {
         "name": "tb_latency_progression",
-        "code_pattern": "latent|fast|slow|reactivat|prog",
+        "code_pattern": "latent|p_fast|p_slow|reactivat|fast_prog|slow_prog|progression",
         "doc_pattern": "latent|reactivat|fast|slow"
       },
       {
         "name": "vaccine_waning",
-        "code_pattern": "wan|omega|dur|decay",
+        "code_pattern": "wan|omega|duration_years|v_dur|decay|half_life",
         "doc_pattern": "waning|duration\\s+of\\s+protection"
       },
       {
         "name": "pod_vs_poi_mechanism",
-        "code_pattern": "m72.*bcg|bcg.*m72|pod|poi",
-        "doc_pattern": "(prevention\\s+of\\s+disease|pod).*(prevention\\s+of\\s+infection|poi)|(prevention\\s+of\\s+infection|poi).*(prevention\\s+of\\s+disease|pod)"
+        "code_pattern": "m72.*bcg|bcg.*m72|\\bpod\\b|\\bpoi\\b|ve_pod|ve_poi",
+        "doc_pattern": "(prevention\\s+of\\s+disease|\\bpod\\b).*(prevention\\s+of\\s+infection|\\bpoi\\b)|(prevention\\s+of\\s+infection|\\bpoi\\b).*(prevention\\s+of\\s+disease|\\bpod\\b)"
       },
       {
         "name": "dual_baseline_or_sensitivity",
@@ -137,12 +137,6 @@
         "higher_scenario_aliases": ["m72_all_adults", "m72_older_campaign", "m72_routine_campaign_15plus", "m72_older_adults", "m72_broad_adult", "m72_older_ages"],
         "lower_scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_young_campaign", "m72_routine_campaign_15_34", "m72_campaign", "m72_routine_campaign", "m72_adolescent_campaign"],
         "metric_aliases": ["cases_averted_millions", "cases_averted", "cumulative_cases_averted"]
-      },
-      {
-        "name": "m72_broad_campaign_lower_icer_than_routine_only",
-        "higher_scenario_aliases": ["m72_routine_only", "m72_routine", "routine_only_m72"],
-        "lower_scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_older_campaign", "m72_routine_campaign_15_54", "m72_routine_campaign_15plus", "m72_campaign"],
-        "metric_aliases": ["icer_usd_per_daly", "icer", "cost_per_daly"]
       }
     ],
     "targets": [

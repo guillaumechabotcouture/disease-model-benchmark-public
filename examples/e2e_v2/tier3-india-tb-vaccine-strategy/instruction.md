@@ -3,7 +3,7 @@
 ## Decision Context
 You have been commissioned as an independent infectious disease modeler to advise India's National Technical Advisory Group on Immunization (NTAGI), the Ministry of Health and Family Welfare (MoHFW), and international vaccine financing partners on potential introduction strategies for novel adolescent/adult tuberculosis (TB) vaccines in India over the period **2025–2050**.
 
-India accounts for over a quarter of global TB incidence and mortality, with substantial subnational variation in disease burden (ranging from ~130–150 per 100,000 prevalence in lower-burden states to >700 per 100,000 in high-burden urban centers) alongside a large private healthcare sector and near-universal neonatal BCG vaccination.
+India accounts for over a quarter of global TB incidence and mortality, with substantial subnational variation in disease burden across states, alongside a large private healthcare sector and an established national immunization program.
 
 Two leading candidate strategies are under evaluation for adolescents and adults:
 1. **A novel subunit vaccine candidate** (e.g., M72/AS01E-class, two-dose series, anticipated post-Phase III availability around 2028–2030).

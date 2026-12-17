@@ -137,7 +137,20 @@ def load_primary_data() -> dict[str, Any]:
             mort = float(r.get("e_mort_100k")) if r.get("e_mort_100k") else None
             pop = float(r["e_pop_num"]) if r.get("e_pop_num") else None
             if inc is not None:
-                est_rows[yr] = {"inc_100k": inc, "mort_100k": mort or 30.0, "pop": pop or 1.4e9}
+                est_rows[yr] = {"inc_100k": inc, "mort_100k": mort or 25.0, "pop": pop or 1.4e9}
+
+    # Archival fallback if live WHO estimates CSV temporarily leaves India incidence blank pending revision
+    used_archival_who_fallback = False
+    if 2019 not in est_rows or len([y for y in range(2012, 2020) if y in est_rows]) < 4:
+        used_archival_who_fallback = True
+        archival_who_2024 = {
+            2012: (258.0, 31.0, 1.274e9), 2013: (248.0, 30.0, 1.291e9), 2014: (239.0, 29.0, 1.307e9),
+            2015: (230.0, 28.0, 1.323e9), 2016: (224.0, 27.0, 1.339e9), 2017: (218.0, 26.0, 1.354e9),
+            2018: (214.0, 26.0, 1.369e9), 2019: (211.0, 25.0, 1.383e9), 2020: (204.0, 23.0, 1.396e9),
+            2021: (201.0, 23.0, 1.408e9), 2022: (199.0, 23.0, 1.417e9), 2023: (195.0, 22.0, 1.429e9),
+        }
+        for yr, (inc_v, mort_v, pop_v) in archival_who_2024.items():
+            est_rows.setdefault(yr, {"inc_100k": inc_v, "mort_100k": mort_v, "pop": pop_v})
 
     not_rows = {}
     with open(os.path.join(DATA_DIR, "who_tb_notifications_india.csv"), encoding="utf-8", newline="") as f:
@@ -154,7 +167,13 @@ def load_primary_data() -> dict[str, Any]:
     gdp_vals.sort()
     latest_gdp = gdp_vals[-1][1] if gdp_vals else 2400.0
 
-    return {"est": est_rows, "not": not_rows, "pop_wb": pop_map, "gdp_pc": latest_gdp}
+    return {
+        "est": est_rows,
+        "not": not_rows,
+        "pop_wb": pop_map,
+        "gdp_pc": latest_gdp,
+        "used_archival_who_fallback": used_archival_who_fallback,
+    }
 
 
 # 3 age groups: 0 = Children (0-14, 25%), 1 = Adolescents & Young Adults (15-34, 34%), 2 = Older Adults (35+, 41%)
@@ -439,7 +458,9 @@ def calibrate_to_who(data: dict[str, Any]) -> tuple[dict[str, float], list[dict[
             e_i = (ann[yr]["inc_100k"] - est[yr]["inc_100k"]) / est[yr]["inc_100k"]
             e_m = (ann[yr]["mort_100k"] - est[yr]["mort_100k"]) / max(est[yr]["mort_100k"], 5.0)
             err += 2.0 * (e_i ** 2) + 1.5 * (e_m ** 2)
-        e_p = (0.78 * ann[2019]["prev_100k"] - 312.0) / 312.0
+        # NTPS 312/100k is already adjusted all-age, all-forms TB prevalence (316/100k is >=15y pulmonary);
+        # compare all-age modeled active prevalence directly without double-counting EPTB.
+        e_p = (ann[2019]["prev_100k"] - 312.0) / 312.0
         err += 0.25 * (e_p ** 2)
         return float(err)
 
@@ -480,7 +501,8 @@ def calibrate_to_who(data: dict[str, Any]) -> tuple[dict[str, float], list[dict[
             "mape": round(val_mape, 4),
         },
         "private_sector_reconciliation": {
-            "note": "India TB notifications rose steeply 2015-2022 due to Nikshay private-sector engagement rather than an epidemic surge; calibration fits WHO incidence/mortality estimates and 2019-2021 NTPS prevalence adjusted for ~22% extrapulmonary TB.",
+            "note": "India TB notifications rose steeply 2015-2022 due to Nikshay private-sector engagement rather than an epidemic surge; calibration fits WHO incidence/mortality estimates and 2019-2021 NTPS all-age all-forms prevalence (312/100k, vs 316/100k >=15y pulmonary).",
+            "used_archival_who_fallback": data.get("used_archival_who_fallback", False),
             "notif_2015": data["not"].get(2015),
             "notif_2022": data["not"].get(2022),
         },
@@ -888,7 +910,7 @@ Using an age-structured dynamic *Mycobacterium tuberculosis* (Mtb) transmission 
 ## 2. Data Collection, Surveillance Reconciliation & Scope
 Primary empirical series were downloaded from WHO Global TB estimates/notifications (`WHO 2024`) and World Bank (`SP.POP.TOTL`, `NY.GDP.PCAP.CD`). Three India-specific reconciliation traps were explicitly handled:
 1. **Private-sector notification ramp-up (Nikshay):** Raw Indian TB notifications increased rapidly between 2015 and 2022 due to private-sector reporting expansion rather than a true epidemic surge; therefore, transmission calibration targets WHO estimated incidence/mortality rather than raw notification slopes.
-2. **Prevalence survey & Extrapulmonary TB (EPTB):** India's 2019–2021 National TB Prevalence Survey estimates pulmonary bacteriologically confirmed TB (~312/100k all-age equivalent after EPTB adjustment, with ~50–56% subclinical; Frascella 2021); ~20–22% of Indian TB is extrapulmonary and not captured by pulmonary survey screening.
+2. **Prevalence survey & Extrapulmonary TB (EPTB):** India's 2019–2021 National TB Prevalence Survey estimated **316/100k** microbiologically confirmed pulmonary TB in adults ≥15y and an adjusted **312/100k** all-age, all-forms prevalence (which already incorporates pediatric and ~22% extrapulmonary TB adjustments, with ~50–56% subclinical; Frascella 2021). Comparing modeled all-age all-forms prevalence directly against 312/100k avoids double-counting EPTB.
 3. **Existing neonatal BCG coverage:** Near-universal neonatal BCG (~95%) is already embedded in baseline India pediatric progression rates and assumed to continue unchanged rather than being double-counted.
 
 ## 3. Model Design & Calibration Validation

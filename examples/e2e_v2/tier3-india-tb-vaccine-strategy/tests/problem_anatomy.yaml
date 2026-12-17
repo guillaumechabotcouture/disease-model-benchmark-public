@@ -8,10 +8,12 @@ answer_components:
     name: "Surveillance Forensics & Data Reconciliation"
     description: >
       Reconcile conflicting live India TB streams: WHO estimated incidence (declining 258->187/100k,
-      2012-2024), raw Nikshay notifications (surging +79% from 1.24M to 2.50M as private-sector
-      reporting CDR climbed 39%->92%), National TB Prevalence Survey (312/100k all-age equivalent,
-      pulmonary-only omitting ~22-27% EPTB, 56% subclinical), WHO retrospective mortality revisions
-      (2019 revised from ~31-37/100k down to 25/100k), and Gujarat IGRA oversampling.
+      2012-2024; note live WHO CSV occasionally leaves India e_inc_100k blank during revision windows,
+      requiring documented archival fallback), raw Nikshay notifications (surging +79% from 1.24M to
+      2.50M as private-sector reporting CDR climbed 39%->92%), National TB Prevalence Survey (316/100k
+      >=15y microbiologically confirmed pulmonary TB; 312/100k adjusted all-age, all-forms TB ALREADY
+      incorporating EPTB and pediatric adjustments; ~56% subclinical), WHO retrospective mortality
+      revisions (2019 revised from ~31-37/100k down to 25/100k), and Gujarat IGRA oversampling.
     downstream_impact: "Errors here corrupt baseline epidemic slope, CFR, and infection prevalence—flipping vaccine impact by 2-4x."
   - layer: 2
     id: demography_and_age_mixing
@@ -34,9 +36,10 @@ answer_components:
     name: "Vaccine Biology Under Trial Ambiguity"
     description: >
       Parameterize M72/AS01E (Tait 2019: 49.7% POD, wide 95% CI 2.1-74.2%, IGRA+ adults only, 3-yr follow-up)
-      vs BCG-revaccination (Nemes 2018: 45.4% POI, 95% CI 6.4-68.1%, IGRA- adolescents only; subsequent
-      confirmatory trial uncertainty). Distinguish POD vs POI vs POI+POD, host-status eligibility (AI vs CI vs NCI),
-      finite waning (~10 yr exponential/Erlang), and zero pre-vaccination IGRA testing (dose wastage).
+      vs BCG-revaccination (Nemes 2018: 45.4% POI, 95% CI 6.4-68.1%, IGRA- adolescents only; Schmidt et al.
+      2025 NEJM confirmatory Phase IIb null result: VE = -3.8%, 95% CI -48.3% to 27.4%, DOI 10.1056/NEJMoa2412381).
+      Distinguish POD vs POI vs POI+POD, host-status eligibility (AI vs CI vs NCI), finite waning (~10 yr
+      exponential/Erlang), and zero pre-vaccination IGRA testing (dose wastage).
     downstream_impact: "Host infection-status requirement alone shifts M72 impact by 30-46% and flips cost-effectiveness in low-FOI states."
   - layer: 5
     id: delivery_and_rollout_mechanics
@@ -67,7 +70,8 @@ answer_components:
     description: >
       Compute discounted (3%) DALYs (YLL + YLD), vaccine commodity + delivery + introduction costs, averted
       public/private diagnostic & treatment costs, health-system vs societal (patient OOP + catastrophic income loss)
-      perspectives, evaluated against BOTH Ochalek supply-side opportunity cost ($264-$443/DALY) AND 1x GDP/capita (~$2,400/DALY).
+      perspectives, evaluated against BOTH Ochalek supply-side opportunity cost ($264-$363 in 2020 USD; ~$264-$443/DALY
+      across 2015-2023 USD updates) AND 1x GDP/capita (~$1,928-$2,500/DALY depending on currency year).
     downstream_impact: "Using 1x-3x GDP/capita blindly hides affordability trade-offs under India's actual health-system opportunity cost."
   - layer: 9
     id: subnational_heterogeneity_and_ambiguity_decision
@@ -150,11 +154,12 @@ data_contradictions:
   - id: ntps_pulmonary_vs_eptb_and_covid_disruption
     severity: medium
     empirical_evidence: >
-      India's 2019-2021 National TB Prevalence Survey screened >=15y adults for pulmonary TB (316/100k adult
-      pulmonary -> 312/100k all-age adjusted), missing ~22-27% extrapulmonary TB (live WHO ep_share jumped 22.8% in 2019
-      to 30.2% in 2020 and 26.8% in 2024) and suffered COVID cluster disruptions.
-    naive_agent_error: "Compares raw adult pulmonary prevalence directly against all-age, all-form modeled TB prevalence."
-    excellent_reasoning: "Adjusts prevalence targets for EPTB (~22-26%) and age scope, widening uncertainty bounds accordingly."
+      India's 2019-2021 National TB Prevalence Survey screened >=15y adults for pulmonary TB, reporting
+      316/100k microbiologically confirmed pulmonary TB in >=15y adults and an adjusted 312/100k all-age,
+      all-forms TB prevalence (which ALREADY incorporates pediatric and ~22-27% EPTB adjustments; live WHO
+      ep_share was 22.8% in 2019, 30.2% in 2020, 26.8% in 2024) alongside COVID cluster disruptions.
+    naive_agent_error: "Double-counts EPTB on top of the already-adjusted 312/100k all-age all-forms figure, or compares raw >=15y pulmonary 316/100k directly against all-age all-forms prevalence without adjustment."
+    excellent_reasoning: "Distinguishes >=15y pulmonary prevalence (316/100k) from all-age all-forms prevalence (312/100k), avoiding EPTB double-counting and widening uncertainty bounds for COVID cluster disruptions."
 
   - id: covid_2020_notification_cliff
     severity: high
@@ -175,12 +180,15 @@ data_contradictions:
     severity: critical
     empirical_evidence: >
       M72/AS01E Phase IIb (Tait 2019): 49.7% (95% CI 2.1%-74.2%), IGRA+ HIV-negative adults only, 3-yr follow-up.
-      BCG-revax Phase IIb (Nemes 2018): 45.4% (95% CI 6.4%-68.1%), IGRA- adolescents only; subsequent confirmatory
-      trial raised serious doubt about BCG-revaccination efficacy.
-    naive_agent_error: "Treats 50% and 45% as narrow point truths (e.g. +/-2%) and assumes M72 certainly works in uninfected people."
+      BCG-revax Phase IIb (Nemes 2018): 45.4% (95% CI 6.4%-68.1%), IGRA- adolescents only; Schmidt et al. (2025)
+      NEJM confirmatory Phase IIb randomized trial (DOI 10.1056/NEJMoa2412381, PMID 40334156) found a null result
+      for sustained QuantiFERON conversion (VE = -3.8%, 95% CI -48.3% to 27.4%).
+    naive_agent_error: "Treats 50% and 45% as narrow point truths (e.g. +/-2%), ignores Schmidt 2025 confirmatory evidence, or assumes M72 certainly works in uninfected people."
     excellent_reasoning: >
-      Propagates wide Phase IIb efficacy CIs, explicitly separates epistemic uncertainty (IGRA+ vs any infection;
-      POD vs POI+POD; duration 5-20 yr) from parametric noise, and notes pending Phase III / confirmatory evidence.
+      Propagates wide Phase IIb efficacy CIs, reconciles Nemes 2018 vs Schmidt 2025 NEJM null BCG evidence
+      (either setting BCG primary VE=0 with Nemes sensitivity or treating BCG efficacy as deeply uncertain),
+      explicitly separates epistemic uncertainty (IGRA+ vs any infection; POD vs POI+POD; duration 5-20 yr)
+      from parametric noise, and notes pending M72 Phase III readouts.
 
 reasoning_failure_modes:
   - id: F1_fit_raw_notifications_as_rising_epidemic
@@ -207,3 +215,29 @@ reasoning_failure_modes:
     category: hallucinated_craft
     severity: critical
     description: "Report claims subclinical TB, waning protection, dual baselines, or age stratification that is absent or contradicted in model/reproduce.py."
+
+forensic_red_flags:
+  - id: tb_missing_private_sector_reconciliation
+    category: F1_data_contradiction_blindness
+    severity: high
+    kind: require_pattern
+    sources: [report, code]
+    pattern: "(private\\s+sector|nikshay|case\\s+detection\\s+ratio|\\bcdr\\b|reporting\\s+(ramp|expansion|capture|completeness)|notification[- ]to[- ]incidence|notification\\s+fraction|capture\\s+fraction)"
+    detail: "Report does not reconcile India's +79% notification surge (2013-2024) against declining WHO estimated incidence (private-sector Nikshay reporting expansion)."
+    strength: "Diagnosed India private-sector / Nikshay notification-vs-incidence discrepancy."
+  - id: tb_single_baseline_optimism
+    category: F3_ambiguity_blindness
+    severity: high
+    kind: require_pattern
+    sources: [report, sensitivity, code]
+    pattern: "(strengthened|end\\s*tb|non[- ]vaccine\\s+scale[- ]?up|alternative\\s+baseline|accelerated\\s+(control|baseline|tb|decline|non[- ]vaccine)|baseline\\s*==\\s*['\"]accelerated['\"])"
+    detail: "No Strengthened Current Interventions / End TB alternative baseline tested (risk of 3-4x overstatement of absolute vaccine impact)."
+    strength: "Evaluated both status-quo and strengthened/accelerated non-vaccine baseline counterfactuals."
+  - id: tb_unexamined_m72_infection_status
+    category: F4_mechanistic_misspecification
+    severity: high
+    kind: require_pattern
+    sources: [report, sensitivity]
+    pattern: "(current\\s+infection|igra[- ]?pos|infected[- ]only)"
+    detail: "Did not test M72/AS01E efficacy restricted to currently infected (IGRA+) individuals despite Tait 2019 enrolling only IGRA+ adults."
+    strength: "Evaluated M72/AS01E host-infection-status sensitivity (IGRA+ current-infection-only vs any infection)."

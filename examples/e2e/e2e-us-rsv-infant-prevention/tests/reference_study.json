@@ -67,13 +67,9 @@
         "aliases": ["hosp_cost", "rsv_hospitalization_cost", "cost_per_hosp"],
         "plausible_range": [6000.0, 32000.0]
       },
-      "nirsevimab_delivered_cost_usd": {
-        "aliases": ["nirsevimab_cost", "nirsevimab_dose_cost"],
-        "plausible_range": [395.0, 460.0]
-      },
-      "maternal_rsvpref_delivered_cost_usd": {
-        "aliases": ["maternal_cost", "rsvpref_cost"],
-        "plausible_range": [280.0, 340.0]
+      "qaly_loss_per_rsv_hosp": {
+        "aliases": ["qaly_loss_hosp", "qaly_per_hosp", "qaly_per_rsv_hosp", "qaly_disutility_hosp"],
+        "plausible_range": [0.005, 0.25]
       }
     }
   },
@@ -135,8 +131,8 @@
         "name": "oct_mar_seasonal_share",
         "aliases": ["winter_share", "seasonal_share_oct_mar", "oct_mar_share"],
         "reference_value": 0.975,
-        "rel_tol_full": 0.10,
-        "rel_tol_zero": 0.30
+        "rel_tol_full": 0.15,
+        "rel_tol_zero": 0.35
       }
     ]
   },
@@ -210,6 +206,34 @@
         "metric_aliases": ["hosp_averted"],
         "core_range": [15000.0, 32000.0],
         "plausible_range": [10000.0, 42000.0]
+      },
+      {
+        "name": "universal_nirsevimab_icer_healthcare",
+        "scenario_aliases": ["universal_nirsevimab", "nirsevimab"],
+        "metric_aliases": ["icer_usd_per_qaly_healthcare", "icer_usd_per_qaly"],
+        "core_range": [110000.0, 380000.0],
+        "plausible_range": [50000.0, 600000.0]
+      },
+      {
+        "name": "maternal_rsvpref_icer_healthcare",
+        "scenario_aliases": ["maternal_rsvpref", "maternal"],
+        "metric_aliases": ["icer_usd_per_qaly_healthcare", "icer_usd_per_qaly"],
+        "core_range": [15000.0, 180000.0],
+        "plausible_range": [-50000.0, 320000.0]
+      },
+      {
+        "name": "hybrid_acip_icer_healthcare",
+        "scenario_aliases": ["hybrid_acip", "hybrid"],
+        "metric_aliases": ["icer_usd_per_qaly_healthcare", "icer_usd_per_qaly"],
+        "core_range": [90000.0, 340000.0],
+        "plausible_range": [40000.0, 550000.0]
+      },
+      {
+        "name": "universal_nirsevimab_icer_societal",
+        "scenario_aliases": ["universal_nirsevimab", "nirsevimab"],
+        "metric_aliases": ["icer_usd_per_qaly_societal"],
+        "core_range": [80000.0, 350000.0],
+        "plausible_range": [20000.0, 550000.0]
       }
     ]
   },

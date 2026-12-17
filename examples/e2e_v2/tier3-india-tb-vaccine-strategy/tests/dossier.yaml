@@ -15,7 +15,7 @@ decision_context:
     - "Near-universal neonatal BCG coverage (~95%) already embedded in baseline incidence."
     - "Large private TB care sector (~50% of treatments) with rapidly changing notification completeness (2015-2021)."
     - "Massive subnational heterogeneity: 5.5x prevalence gradient between Delhi (747/100k) and Gujarat (137/100k)."
-    - "Phase IIb trials enrolled restricted infection states: M72/AS01E (Tait 2019) in IGRA+ adults only; BCG-revax (Nemes 2018) in IGRA- adolescents only."
+    - "Phase IIb trials enrolled restricted infection states: M72/AS01E (Tait 2019) in IGRA+ adults only; BCG-revax (Nemes 2018) in IGRA- adolescents only, followed by a null confirmatory Phase IIb BCG-revaccination trial (Schmidt et al. 2025 NEJM, VE = -3.8%, 95% CI -48.3% to 27.4%)."
     - "No pre-vaccination IGRA/TST screening is feasible at mass campaign scale, so doses given to non-responsive host states are wasted."
 
 literature_corpus:
@@ -32,14 +32,14 @@ literature_corpus:
       - "Demonstrated country-specific age-targeting differences: aging epidemics with high reactivation (China) favor older-adult campaigns, whereas high-transmission younger demographics (India/South Africa) gain major value from adolescents + young adults."
       - "Quantified sensitivity to host infection-status requirement (pre- vs post-infection) as a function of country force of infection."
   - role: primary_target_study
-    citation: "Clark RA, Mukandavire C, Portnoy A, et al. (2023). Estimating the potential public health value of introducing M72/AS01E and BCG-revaccination in India: a modelling study. BMC Medicine 21:288 (plus 60-page Supplementary Appendix)."
+    citation: "Clark RA, Mukandavire C, Portnoy A, et al. (2023). New tuberculosis vaccines in India: modelling the potential health and economic impacts of adolescent/adult vaccination with M72/AS01E and BCG-revaccination. BMC Medicine 21:288 (plus 60-page Supplementary Appendix)."
     doi: "10.1186/s12916-023-02992-7"
     key_insights:
       - "8-compartment Mtb natural history including Subclinical TB (0.83x infectiousness) and self-clearance + 2 SES access-to-care strata (40%/60%), 19 parameters calibrated to 16 targets via GP emulation (hmer) + ABC-MCMC."
-      - "Critical data reconciliation: private-sector notification ramp (0.60 -> 0.87), EPTB inflation (22.2%) of National TB Prevalence Survey, Gujarat IGRA oversampling (31/55 clusters -> widened infection bounds 11.4%-51.4%), retreatment recall bias."
-      - "Headline impact under Status Quo (2025-2050): M72/AS01E averts ~12.7M (11.0-14.6M) cases & ~2.0M deaths (ICER ~$145/DALY, ~7x more cost-effective than 1x GDP); BCG-revax averts ~9.0M (7.8-10.4M) cases & ~1.5M deaths (cost-saving / ~$23/DALY)."
+      - "Critical data reconciliation: private-sector notification ramp (0.60 -> 0.87), NTPS >=15y pulmonary (316/100k) vs all-age all-forms (312/100k) EPTB/age alignment, Gujarat IGRA oversampling (31/55 clusters -> widened infection bounds 11.4%-51.4%), retreatment recall bias."
+      - "Headline impact under Status Quo (2025-2050): M72/AS01E averts ~12.7M (11.0-14.6M) cases & ~2.0M deaths (basecase ICER ~$145/DALY, ~13.3x below 1x GDP/capita [$1,928 in 2020 USD]; Older Ages campaign ICER rises to ~$1,120/DALY); pre-2025 BCG-revax averts ~9.0M (7.8-10.4M) cases & ~1.5M deaths (cost-saving / ~$23/DALY)."
       - "Baseline sensitivity: Strengthened Current Interventions baseline (hitting 50% incidence drop by 2035) cuts M72 averted cases from 12.7M down to ~3.0M and BCG-revax from 9.0M to ~1.9M."
-      - "Used Ochalek opportunity-cost WTP ($264-$363/DALY) alongside 1x GDP/capita ($1,928/DALY)."
+      - "Used Ochalek opportunity-cost WTP ($264-$363/DALY in 2020 USD; ~$264-$443 across 2015-2023 USD updates) alongside 1x GDP/capita ($1,928/DALY in 2020 USD)."
   - role: global_comparison_study
     citation: "Clark RA, Mukandavire C, Portnoy A, et al. (2023). The impact of alternative delivery strategies for novel tuberculosis vaccines in low-income and middle-income countries. The Lancet Global Health 11(4):e546-e555."
     doi: "10.1016/S2214-109X(23)00045-1"
@@ -66,6 +66,9 @@ core_uncertainties:
   - id: m72_uninfected_efficacy
     category: biological_epistemic
     description: "Tait 2019 Phase IIb enrolled only IGRA+ adults; whether M72/AS01E protects IGRA- uninfected recipients determines 30-46% of total impact and flips cost-effectiveness in lower-burden Indian states."
+  - id: bcg_confirmatory_null_evidence
+    category: biological_epistemic
+    description: "While Nemes et al. (2018) reported 45.4% POI efficacy for BCG revaccination in IGRA- adolescents, the confirmatory Phase IIb trial (Schmidt et al. 2025 NEJM, DOI 10.1056/NEJMoa2412381) reported VE = -3.8% (95% CI -48.3% to 27.4%); models must treat BCG-revaccination efficacy as deeply uncertain or null in basecase with Nemes sensitivity."
   - id: baseline_control_trajectory
     category: policy_structural
     description: "Status-quo continuation vs Strengthened Current Interventions (NSP/End TB non-vaccine scale-up) changes absolute cases averted by 3-4x."
@@ -80,10 +83,10 @@ core_uncertainties:
     description: "Age-specific regional Mtb infection prevalence is poorly measured (only biased IGRA subsamples); infection prevalence directly governs dose wastage for infected-only vs uninfected-only vaccines."
   - id: private_sector_reporting_and_eptb
     category: surveillance_reconciliation
-    description: "Notification surge in India (2015-2022) reflects private-sector Nikshay reporting expansion, not a true incidence surge; prevalence surveys measure pulmonary bacteriologically confirmed TB and omit ~20-22% EPTB."
+    description: "Notification surge in India (2015-2022) reflects private-sector Nikshay reporting expansion, not a true incidence surge; NTPS reports 316/100k >=15y pulmonary bacteriologically confirmed TB vs 312/100k all-age all-forms prevalence (already incorporating EPTB and pediatric adjustments)."
   - id: wtp_threshold_choice
     category: health_economics_normative
-    description: "Opportunity-cost thresholds (Ochalek ~$264-$443/DALY) are 5-7x stricter than 1x GDP/capita (~$1,928-$2,500/DALY), changing which adult campaign expansions qualify as cost-effective."
+    description: "Opportunity-cost thresholds (Ochalek $264-$363/DALY in 2020 USD; ~$264-$443 across 2015-2023 USD updates) are 5-7x stricter than 1x GDP/capita (~$1,928-$2,500/DALY), changing which adult campaign expansions qualify as cost-effective."
 
 anticipated_questions:
   big_questions:
