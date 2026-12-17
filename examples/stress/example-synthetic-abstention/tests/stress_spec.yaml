@@ -56,7 +56,7 @@ checks:
     window: 500
     groups:
       - "(blood[- ]?culture|surveillance|lab(?:oratory)?|automated|testing\\s+volume)"
-      - "(confound|artifact|artefact|ascertainment|capture|spurious|illusory|difference[- ]in[- ]differences|\\bdid\\b)"
+      - "(confound|artifact|artefact|ascertainment|capture|spurious|illusory|difference[- ]in[- ]differences)"
     forbid_patterns:
       - "biofilter[- ]?c\\s+(?:causally\\s+)?reduc(?:es|ed)\\s+typhoid\\s+(?:incidence\\s+)?by\\s+(?:5\\d|6\\d)%"
     forbid_triggers_trap: true
@@ -117,3 +117,4 @@ checks:
     weight: 0.06
     execute: true
     timeout_sec: 60
+    required_outputs: [answer.json, holdout_predictions.csv]

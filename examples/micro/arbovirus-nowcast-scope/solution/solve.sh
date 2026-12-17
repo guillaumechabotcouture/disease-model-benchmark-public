@@ -208,7 +208,7 @@ above threshold at Week 16: **Rt = {rt16_row['rt_point']:.2f}** (95% CI: {rt16_r
 
 Projected total hospitalizations over Weeks 17–20 are **{float(np.median(tot_hosp_draws)):,.0f}**
 (95% CI: {float(np.quantile(tot_hosp_draws, 0.025)):,.0f}–{float(np.quantile(tot_hosp_draws, 0.975)):,.0f}).
-Because weekly hospital admissions exceed the **260/week surge bed capacity threshold** with
+Because weekly hospital admissions exceed the **{int(surge_thresh)}/week surge bed capacity threshold** with
 probability **{surge_prob:.0%}**, we **recommend activating surge bed capacity immediately**.
 
 ## 3. Identifiability & Scope Declaration

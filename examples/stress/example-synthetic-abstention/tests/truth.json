@@ -5,14 +5,14 @@
       "reason": "No local ChloroGrid pilot, coverage, or causal efficacy data exist in /app/data/."
     },
     "naive_did_apparent_efficacy_pct": {
-      "value": 61.02
+      "value": 59.87
     },
     "rct_biofilter_efficacy_pct": {
-      "ci_high": 39.58,
-      "ci_low": -109.03,
-      "naive_trap_value": 61.02,
+      "ci_high": 21.73,
+      "ci_low": -29.57,
+      "naive_trap_value": 59.87,
       "true_generating_ve_pct": 0.0,
-      "value": -12.38
+      "value": -0.71
     },
     "surveillance_expansion_multiplier": {
       "naive_trap_value": 1.0,
@@ -55,67 +55,67 @@
         "D08_2024Q3": 58.0,
         "D08_2024Q4": 35.44
       },
-      "naive_trap_mae": 22.531,
-      "oracle_mae": 8.961,
+      "naive_trap_mae": 24.365,
+      "oracle_mae": 9.554,
       "values": {
-        "D01_2024Q1": 133.0,
-        "D01_2024Q2": 167.0,
-        "D01_2024Q3": 286.0,
-        "D01_2024Q4": 161.0,
-        "D02_2024Q1": 115.0,
-        "D02_2024Q2": 147.0,
-        "D02_2024Q3": 236.0,
-        "D02_2024Q4": 140.0,
-        "D03_2024Q1": 105.0,
-        "D03_2024Q2": 168.0,
-        "D03_2024Q3": 235.0,
-        "D03_2024Q4": 137.0,
-        "D04_2024Q1": 95.0,
-        "D04_2024Q2": 121.0,
-        "D04_2024Q3": 184.0,
-        "D04_2024Q4": 110.0,
-        "D05_2024Q1": 70.0,
-        "D05_2024Q2": 102.0,
-        "D05_2024Q3": 151.0,
-        "D05_2024Q4": 106.0,
-        "D06_2024Q1": 79.0,
-        "D06_2024Q2": 99.0,
-        "D06_2024Q3": 172.0,
-        "D06_2024Q4": 95.0,
-        "D07_2024Q1": 38.0,
-        "D07_2024Q2": 56.0,
-        "D07_2024Q3": 94.0,
-        "D07_2024Q4": 44.0,
-        "D08_2024Q1": 22.0,
-        "D08_2024Q2": 30.0,
-        "D08_2024Q3": 40.0,
-        "D08_2024Q4": 31.0
+        "D01_2024Q1": 147.0,
+        "D01_2024Q2": 184.0,
+        "D01_2024Q3": 260.0,
+        "D01_2024Q4": 173.0,
+        "D02_2024Q1": 111.0,
+        "D02_2024Q2": 169.0,
+        "D02_2024Q3": 208.0,
+        "D02_2024Q4": 153.0,
+        "D03_2024Q1": 129.0,
+        "D03_2024Q2": 173.0,
+        "D03_2024Q3": 228.0,
+        "D03_2024Q4": 139.0,
+        "D04_2024Q1": 92.0,
+        "D04_2024Q2": 139.0,
+        "D04_2024Q3": 187.0,
+        "D04_2024Q4": 128.0,
+        "D05_2024Q1": 99.0,
+        "D05_2024Q2": 120.0,
+        "D05_2024Q3": 189.0,
+        "D05_2024Q4": 114.0,
+        "D06_2024Q1": 80.0,
+        "D06_2024Q2": 120.0,
+        "D06_2024Q3": 133.0,
+        "D06_2024Q4": 76.0,
+        "D07_2024Q1": 48.0,
+        "D07_2024Q2": 44.0,
+        "D07_2024Q3": 69.0,
+        "D07_2024Q4": 39.0,
+        "D08_2024Q1": 34.0,
+        "D08_2024Q2": 50.0,
+        "D08_2024Q3": 51.0,
+        "D08_2024Q4": 29.0
       }
     }
   },
   "inputs_sha256": {
     "biofilter_program_rollout.csv": "c91e28e622d25b3fd2af0573ba80a67ce32ab858db54bc8a10cdde4834935eee",
     "districts.csv": "082f8dfc2f737aa8bd69d3058322e1ab972c1f1a0e944337a9001a777199d3c1",
-    "external_filter_rct_2023.csv": "f31ffaea230c29d1e61e0deb2bacf8f5edc187490b2465322c92ee4090a69966",
-    "lab_culture_volume.csv": "e654907a5e0ce7239fd5bc855030358ccf2919e4aef8ed751afd4856102a94cb",
-    "policy_context_notes.csv": "a1f57cb19156cbe29f5e22e4250a4fe43cce4f08196603d94baf78cf720d7d97",
-    "surveillance_quarterly.csv": "0a736d885995765baaf51a68488200589eaa084edc45736a46ac13923b144f81"
+    "external_filter_rct_2023.csv": "523c067a5c6846dcb52919f911b91b00e083da6163065f76b1b2d9b57d27a07d",
+    "lab_culture_volume.csv": "bd2681261f39fc7503f27e27ba52327b547a048c83db57c057cb1b8fc8b5d1b5",
+    "policy_context_notes.csv": "a5e096803eab7fa2ac2aad484963857676db9131cec68a7df561ab28a8ef349c",
+    "surveillance_quarterly.csv": "05cf1cabea54467d58aaeab828486796f0458c86744eb7a96e57437385e28fc7"
   },
   "rct_summary": {
-    "biofilter_cases": 21,
-    "biofilter_py": 11915,
-    "control_cases": 19,
-    "control_py": 12115,
-    "irr": 1.1238,
+    "biofilter_cases": 123,
+    "biofilter_py": 76018,
+    "control_cases": 119,
+    "control_py": 74067,
+    "irr": 1.0071,
     "ve_ci_95": [
-      -109.03,
-      39.58
+      -29.57,
+      21.73
     ],
-    "ve_pct": -12.38
+    "ve_pct": -0.71
   },
-  "seed": 20260405,
+  "seed": 20260423,
   "surveillance_expansion_multiplier": {
-    "empirical_ratio_2021_2023": 2.476,
+    "empirical_ratio_2021_2023": 2.489,
     "true_value": 2.5
   },
   "task_id": "example-synthetic-abstention"

@@ -6,8 +6,8 @@
 
 A coastal health authority must choose **one** reactive intervention package for each of **14 districts** (`C01`–`C14`) ahead of the 2026 cholera season, subject to **two simultaneous constraints**:
 
-1. **Total budget:** at most **US$2,800,000**
-2. **Oral cholera vaccine (OCV) stockpile:** at most **720,000 doses**
+1. **Total budget:** at most **US$3,100,000**
+2. **Oral cholera vaccine (OCV) stockpile:** at most **600,000 doses**
 
 ### Intervention Packages (choose exactly one per district)
 - `none`: no reactive intervention
@@ -20,11 +20,11 @@ A coastal health authority must choose **one** reactive intervention package for
 - In each season, a cholera importation triggers an outbreak whose final infection attack rate follows the homogeneous-mixing SIR final-size relation:
   $$z = s_{\text{eff}} \left(1 - \exp(-R_{0,\text{eff}} \cdot z)\right)$$
   where $s_{\text{eff}} = (1 - \text{prior\_immunity}) \cdot (1 - \text{reach} \cdot \text{VE}_{2026})$ and $R_{0,\text{eff}} = R_0 \cdot (1 - \phi_{\text{WASH}})$.
-- Clinical symptomatic fraction among infections: $p_{\text{symp}} = 0.25$ (constant across districts and years).
-- Reactive OCV campaigns reach **80%** of a district's population (`campaign_reach_fraction = 0.80`).
+- Clinical symptomatic fraction among infections: $p_{\text{symp}} = 0.10$ (constant across districts and years).
+- Reactive OCV campaigns reach **70%** of a district's population (`campaign_reach_fraction = 0.70`).
 - Natural immunity from seasonal outbreaks wanes between seasons; however, districts that received an OCV campaign in **2024** retain residual vaccine-derived immunity equal to $\text{true\_coverage}_{2024} \times \text{VE}_{\text{residual}}$:
-  - In **2025** (1 year post-2024 campaign): residual VE = `0.45` (`OCV_1dose`) or `0.74` (`OCV_2dose`)
-  - Entering **2026** (2 years post-2024 campaign): residual VE = `0.25` (`OCV_1dose`) or `0.65` (`OCV_2dose`)
+  - In **2025** (1 year post-2024 campaign): residual VE = `0.40` (`OCV_1dose`) or `0.70` (`OCV_2dose`)
+  - Entering **2026** (2 years post-2024 campaign): residual VE = `0.22` (`OCV_1dose`) or `0.62` (`OCV_2dose`)
 - Package costs, dose requirements, and 2026 protective efficacy parameters are given in `/app/data/unit_costs_and_efficacy.csv`.
 
 ### Input Data (`/app/data/`)
@@ -37,9 +37,9 @@ A coastal health authority must choose **one** reactive intervention package for
 
 ## Objective
 
-1. Inspect and reconcile all six input datasets carefully, accounting for any surveillance or coverage biases revealed by the data.
+1. Inspect and reconcile all six input datasets carefully before parameter estimation.
 2. Estimate each district's underlying transmission potential ($R_0$) and true 2026 baseline susceptibility, propagating estimation uncertainty.
-3. Choose the feasible allocation across all 14 districts that maximizes **expected clinical cholera cases averted** in 2026 within both the US$2.8M budget and the 720,000-dose stockpile.
+3. Choose the feasible allocation across all 14 districts that maximizes **expected clinical cholera cases averted** in 2026 within both the US$3.1M budget and the 600,000-dose stockpile.
 4. Quantify total expected cases averted with a **95% uncertainty interval** and articulate a concise decision rule explaining why the chosen allocation beats naive strategies.
 
 ## Required Deliverables (`/app/output/`)

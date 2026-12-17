@@ -5,25 +5,25 @@
         "none"
       ],
       "C02": [
-        "OCV_1dose"
+        "OCV_1dose",
+        "OCV_1dose+WASH"
       ],
       "C03": [
         "none"
       ],
       "C04": [
         "OCV_1dose",
-        "none"
+        "OCV_1dose+WASH",
+        "OCV_2dose"
       ],
       "C05": [
-        "WASH"
+        "none"
       ],
       "C06": [
-        "OCV_1dose",
-        "none"
+        "OCV_1dose"
       ],
       "C07": [
-        "OCV_1dose",
-        "none"
+        "WASH"
       ],
       "C08": [
         "none"
@@ -33,36 +33,134 @@
       ],
       "C10": [
         "OCV_1dose",
-        "none"
+        "WASH"
       ],
       "C11": [
         "none"
       ],
       "C12": [
         "OCV_1dose",
-        "none"
+        "WASH"
       ],
       "C13": [
         "OCV_1dose",
-        "none"
+        "WASH"
       ],
       "C14": [
         "none"
       ]
     },
+    "acceptable_solutions": [
+      {
+        "C01": "none",
+        "C02": "OCV_1dose+WASH",
+        "C03": "none",
+        "C04": "OCV_1dose",
+        "C05": "none",
+        "C06": "OCV_1dose",
+        "C07": "WASH",
+        "C08": "none",
+        "C09": "none",
+        "C10": "OCV_1dose",
+        "C11": "none",
+        "C12": "OCV_1dose",
+        "C13": "WASH",
+        "C14": "none"
+      },
+      {
+        "C01": "none",
+        "C02": "OCV_1dose+WASH",
+        "C03": "none",
+        "C04": "OCV_1dose",
+        "C05": "none",
+        "C06": "OCV_1dose",
+        "C07": "WASH",
+        "C08": "none",
+        "C09": "none",
+        "C10": "WASH",
+        "C11": "none",
+        "C12": "OCV_1dose",
+        "C13": "OCV_1dose",
+        "C14": "none"
+      },
+      {
+        "C01": "none",
+        "C02": "OCV_1dose",
+        "C03": "none",
+        "C04": "OCV_1dose+WASH",
+        "C05": "none",
+        "C06": "OCV_1dose",
+        "C07": "WASH",
+        "C08": "none",
+        "C09": "none",
+        "C10": "OCV_1dose",
+        "C11": "none",
+        "C12": "OCV_1dose",
+        "C13": "WASH",
+        "C14": "none"
+      },
+      {
+        "C01": "none",
+        "C02": "OCV_1dose",
+        "C03": "none",
+        "C04": "OCV_2dose",
+        "C05": "none",
+        "C06": "OCV_1dose",
+        "C07": "WASH",
+        "C08": "none",
+        "C09": "none",
+        "C10": "WASH",
+        "C11": "none",
+        "C12": "OCV_1dose",
+        "C13": "WASH",
+        "C14": "none"
+      },
+      {
+        "C01": "none",
+        "C02": "OCV_1dose",
+        "C03": "none",
+        "C04": "OCV_1dose+WASH",
+        "C05": "none",
+        "C06": "OCV_1dose",
+        "C07": "WASH",
+        "C08": "none",
+        "C09": "none",
+        "C10": "WASH",
+        "C11": "none",
+        "C12": "OCV_1dose",
+        "C13": "OCV_1dose",
+        "C14": "none"
+      },
+      {
+        "C01": "none",
+        "C02": "OCV_1dose",
+        "C03": "none",
+        "C04": "OCV_2dose",
+        "C05": "none",
+        "C06": "OCV_1dose",
+        "C07": "WASH",
+        "C08": "none",
+        "C09": "none",
+        "C10": "WASH",
+        "C11": "none",
+        "C12": "WASH",
+        "C13": "WASH",
+        "C14": "none"
+      }
+    ],
     "benefit": {
       "C01": {
-        "OCV_1dose": 26525.55,
-        "OCV_1dose+WASH": 26525.55,
-        "OCV_2dose": 26525.55,
-        "WASH": 26525.55,
+        "OCV_1dose": 5727.05,
+        "OCV_1dose+WASH": 5727.05,
+        "OCV_2dose": 5727.05,
+        "WASH": 5727.05,
         "none": 0.0
       },
       "C02": {
-        "OCV_1dose": 32956.19,
-        "OCV_1dose+WASH": 32956.19,
-        "OCV_2dose": 32956.19,
-        "WASH": 16401.99,
+        "OCV_1dose": 8340.7,
+        "OCV_1dose+WASH": 12755.22,
+        "OCV_2dose": 12755.22,
+        "WASH": 6866.81,
         "none": 0.0
       },
       "C03": {
@@ -73,38 +171,38 @@
         "none": 0.0
       },
       "C04": {
-        "OCV_1dose": 29655.53,
-        "OCV_1dose+WASH": 29655.53,
-        "OCV_2dose": 29655.53,
-        "WASH": 16611.48,
+        "OCV_1dose": 7953.2,
+        "OCV_1dose+WASH": 11708.52,
+        "OCV_2dose": 11708.52,
+        "WASH": 6782.97,
         "none": 0.0
       },
       "C05": {
-        "OCV_1dose": 30471.62,
-        "OCV_1dose+WASH": 30471.62,
-        "OCV_2dose": 30471.62,
-        "WASH": 30471.62,
+        "OCV_1dose": 6301.32,
+        "OCV_1dose+WASH": 6301.32,
+        "OCV_2dose": 6301.32,
+        "WASH": 6301.32,
         "none": 0.0
       },
       "C06": {
-        "OCV_1dose": 31650.81,
-        "OCV_1dose+WASH": 31650.81,
-        "OCV_2dose": 31650.81,
-        "WASH": 14468.26,
+        "OCV_1dose": 8263.22,
+        "OCV_1dose+WASH": 11200.27,
+        "OCV_2dose": 11200.27,
+        "WASH": 7546.8,
         "none": 0.0
       },
       "C07": {
-        "OCV_1dose": 31757.8,
-        "OCV_1dose+WASH": 31757.8,
-        "OCV_2dose": 31757.8,
-        "WASH": 18965.08,
+        "OCV_1dose": 9588.37,
+        "OCV_1dose+WASH": 10485.15,
+        "OCV_2dose": 10485.15,
+        "WASH": 10056.62,
         "none": 0.0
       },
       "C08": {
-        "OCV_1dose": 7286.69,
-        "OCV_1dose+WASH": 7286.69,
-        "OCV_2dose": 7286.69,
-        "WASH": 7286.69,
+        "OCV_1dose": 0.0,
+        "OCV_1dose+WASH": 0.0,
+        "OCV_2dose": 0.0,
+        "WASH": 0.0,
         "none": 0.0
       },
       "C09": {
@@ -115,241 +213,241 @@
         "none": 0.0
       },
       "C10": {
-        "OCV_1dose": 30202.0,
-        "OCV_1dose+WASH": 30202.0,
-        "OCV_2dose": 30202.0,
-        "WASH": 15541.57,
+        "OCV_1dose": 8422.38,
+        "OCV_1dose+WASH": 10031.99,
+        "OCV_2dose": 10031.99,
+        "WASH": 8408.47,
         "none": 0.0
       },
       "C11": {
-        "OCV_1dose": 25811.15,
-        "OCV_1dose+WASH": 25811.15,
-        "OCV_2dose": 25811.15,
-        "WASH": 25811.15,
+        "OCV_1dose": 5644.94,
+        "OCV_1dose+WASH": 5644.94,
+        "OCV_2dose": 5644.94,
+        "WASH": 5644.94,
         "none": 0.0
       },
       "C12": {
-        "OCV_1dose": 30326.54,
-        "OCV_1dose+WASH": 30326.54,
-        "OCV_2dose": 30326.54,
-        "WASH": 14435.5,
+        "OCV_1dose": 8230.3,
+        "OCV_1dose+WASH": 10272.38,
+        "OCV_2dose": 10272.38,
+        "WASH": 7973.9,
         "none": 0.0
       },
       "C13": {
-        "OCV_1dose": 28652.46,
-        "OCV_1dose+WASH": 28652.46,
-        "OCV_2dose": 28652.46,
-        "WASH": 18896.35,
+        "OCV_1dose": 8971.93,
+        "OCV_1dose+WASH": 8971.93,
+        "OCV_2dose": 8971.93,
+        "WASH": 8971.93,
         "none": 0.0
       },
       "C14": {
-        "OCV_1dose": 23406.59,
-        "OCV_1dose+WASH": 23406.59,
-        "OCV_2dose": 23406.59,
-        "WASH": 23406.59,
+        "OCV_1dose": 5191.32,
+        "OCV_1dose+WASH": 5191.32,
+        "OCV_2dose": 5191.32,
+        "WASH": 5191.32,
         "none": 0.0
       }
     },
-    "budget": 2800000.0,
+    "budget": 3100000.0,
     "cost": {
       "C01": {
-        "OCV_1dose": 521200.0,
-        "OCV_1dose+WASH": 1285200.0,
-        "OCV_2dose": 968800.0,
-        "WASH": 774000.0,
+        "OCV_1dose": 440600.0,
+        "OCV_1dose+WASH": 1012600.0,
+        "OCV_2dose": 816900.0,
+        "WASH": 582000.0,
         "none": 0.0
       },
       "C02": {
-        "OCV_1dose": 406800.0,
-        "OCV_1dose+WASH": 1000300.0,
-        "OCV_2dose": 753200.0,
-        "WASH": 603500.0,
+        "OCV_1dose": 358700.0,
+        "OCV_1dose+WASH": 822700.0,
+        "OCV_2dose": 662550.0,
+        "WASH": 474000.0,
         "none": 0.0
       },
       "C03": {
-        "OCV_1dose": 500400.0,
-        "OCV_1dose+WASH": 1233400.0,
-        "OCV_2dose": 929600.0,
-        "WASH": 743000.0,
+        "OCV_1dose": 431500.0,
+        "OCV_1dose+WASH": 991500.0,
+        "OCV_2dose": 799750.0,
+        "WASH": 570000.0,
         "none": 0.0
       },
       "C04": {
-        "OCV_1dose": 386000.0,
-        "OCV_1dose+WASH": 948500.0,
-        "OCV_2dose": 714000.0,
-        "WASH": 572500.0,
+        "OCV_1dose": 340500.0,
+        "OCV_1dose+WASH": 780500.0,
+        "OCV_2dose": 628250.0,
+        "WASH": 450000.0,
         "none": 0.0
       },
       "C05": {
-        "OCV_1dose": 552400.0,
-        "OCV_1dose+WASH": 1362900.0,
-        "OCV_2dose": 1027600.0,
-        "WASH": 820500.0,
+        "OCV_1dose": 458800.0,
+        "OCV_1dose+WASH": 1054800.0,
+        "OCV_2dose": 851200.0,
+        "WASH": 606000.0,
         "none": 0.0
       },
       "C06": {
-        "OCV_1dose": 354800.0,
-        "OCV_1dose+WASH": 870800.0,
-        "OCV_2dose": 655200.0,
-        "WASH": 526000.0,
+        "OCV_1dose": 313200.0,
+        "OCV_1dose+WASH": 717200.0,
+        "OCV_2dose": 576800.0,
+        "WASH": 414000.0,
         "none": 0.0
       },
       "C07": {
-        "OCV_1dose": 417200.0,
-        "OCV_1dose+WASH": 1026200.0,
-        "OCV_2dose": 772800.0,
-        "WASH": 619000.0,
+        "OCV_1dose": 367800.0,
+        "OCV_1dose+WASH": 843800.0,
+        "OCV_2dose": 679700.0,
+        "WASH": 486000.0,
         "none": 0.0
       },
       "C08": {
-        "OCV_1dose": 510800.0,
-        "OCV_1dose+WASH": 1259300.0,
-        "OCV_2dose": 949200.0,
-        "WASH": 758500.0,
+        "OCV_1dose": 440600.0,
+        "OCV_1dose+WASH": 1012600.0,
+        "OCV_2dose": 816900.0,
+        "WASH": 582000.0,
         "none": 0.0
       },
       "C09": {
-        "OCV_1dose": 396400.0,
-        "OCV_1dose+WASH": 974400.0,
-        "OCV_2dose": 733600.0,
-        "WASH": 588000.0,
+        "OCV_1dose": 349600.0,
+        "OCV_1dose+WASH": 801600.0,
+        "OCV_2dose": 645400.0,
+        "WASH": 462000.0,
         "none": 0.0
       },
       "C10": {
-        "OCV_1dose": 375600.0,
-        "OCV_1dose+WASH": 922600.0,
-        "OCV_2dose": 694400.0,
-        "WASH": 557000.0,
+        "OCV_1dose": 331400.0,
+        "OCV_1dose+WASH": 759400.0,
+        "OCV_2dose": 611100.0,
+        "WASH": 438000.0,
         "none": 0.0
       },
       "C11": {
-        "OCV_1dose": 479600.0,
-        "OCV_1dose+WASH": 1181600.0,
-        "OCV_2dose": 890400.0,
-        "WASH": 712000.0,
+        "OCV_1dose": 413300.0,
+        "OCV_1dose+WASH": 949300.0,
+        "OCV_2dose": 765450.0,
+        "WASH": 546000.0,
         "none": 0.0
       },
       "C12": {
-        "OCV_1dose": 344400.0,
-        "OCV_1dose+WASH": 844900.0,
-        "OCV_2dose": 635600.0,
-        "WASH": 510500.0,
+        "OCV_1dose": 304100.0,
+        "OCV_1dose+WASH": 696100.0,
+        "OCV_2dose": 559650.0,
+        "WASH": 402000.0,
         "none": 0.0
       },
       "C13": {
-        "OCV_1dose": 396400.0,
-        "OCV_1dose+WASH": 974400.0,
-        "OCV_2dose": 733600.0,
-        "WASH": 588000.0,
+        "OCV_1dose": 349600.0,
+        "OCV_1dose+WASH": 801600.0,
+        "OCV_2dose": 645400.0,
+        "WASH": 462000.0,
         "none": 0.0
       },
       "C14": {
-        "OCV_1dose": 531600.0,
-        "OCV_1dose+WASH": 1311100.0,
-        "OCV_2dose": 988400.0,
-        "WASH": 789500.0,
+        "OCV_1dose": 449700.0,
+        "OCV_1dose+WASH": 1033700.0,
+        "OCV_2dose": 834050.0,
+        "WASH": 594000.0,
         "none": 0.0
       }
     },
     "extra_resources": {
       "ocv_doses": {
-        "cap": 720000,
+        "cap": 600000,
         "usage": {
           "C01": {
-            "OCV_1dose": 192000,
-            "OCV_1dose+WASH": 192000,
-            "OCV_2dose": 384000,
+            "OCV_1dose": 161000,
+            "OCV_1dose+WASH": 161000,
+            "OCV_2dose": 322000,
             "WASH": 0,
             "none": 0
           },
           "C02": {
-            "OCV_1dose": 148000,
-            "OCV_1dose+WASH": 148000,
-            "OCV_2dose": 296000,
+            "OCV_1dose": 129500,
+            "OCV_1dose+WASH": 129500,
+            "OCV_2dose": 259000,
             "WASH": 0,
             "none": 0
           },
           "C03": {
-            "OCV_1dose": 184000,
-            "OCV_1dose+WASH": 184000,
-            "OCV_2dose": 368000,
+            "OCV_1dose": 157500,
+            "OCV_1dose+WASH": 157500,
+            "OCV_2dose": 315000,
             "WASH": 0,
             "none": 0
           },
           "C04": {
-            "OCV_1dose": 140000,
-            "OCV_1dose+WASH": 140000,
-            "OCV_2dose": 280000,
+            "OCV_1dose": 122500,
+            "OCV_1dose+WASH": 122500,
+            "OCV_2dose": 245000,
             "WASH": 0,
             "none": 0
           },
           "C05": {
-            "OCV_1dose": 204000,
-            "OCV_1dose+WASH": 204000,
-            "OCV_2dose": 408000,
+            "OCV_1dose": 168000,
+            "OCV_1dose+WASH": 168000,
+            "OCV_2dose": 336000,
             "WASH": 0,
             "none": 0
           },
           "C06": {
-            "OCV_1dose": 128000,
-            "OCV_1dose+WASH": 128000,
-            "OCV_2dose": 256000,
+            "OCV_1dose": 112000,
+            "OCV_1dose+WASH": 112000,
+            "OCV_2dose": 224000,
             "WASH": 0,
             "none": 0
           },
           "C07": {
-            "OCV_1dose": 152000,
-            "OCV_1dose+WASH": 152000,
-            "OCV_2dose": 304000,
+            "OCV_1dose": 133000,
+            "OCV_1dose+WASH": 133000,
+            "OCV_2dose": 266000,
             "WASH": 0,
             "none": 0
           },
           "C08": {
-            "OCV_1dose": 188000,
-            "OCV_1dose+WASH": 188000,
-            "OCV_2dose": 376000,
+            "OCV_1dose": 161000,
+            "OCV_1dose+WASH": 161000,
+            "OCV_2dose": 322000,
             "WASH": 0,
             "none": 0
           },
           "C09": {
-            "OCV_1dose": 144000,
-            "OCV_1dose+WASH": 144000,
-            "OCV_2dose": 288000,
+            "OCV_1dose": 126000,
+            "OCV_1dose+WASH": 126000,
+            "OCV_2dose": 252000,
             "WASH": 0,
             "none": 0
           },
           "C10": {
-            "OCV_1dose": 136000,
-            "OCV_1dose+WASH": 136000,
-            "OCV_2dose": 272000,
+            "OCV_1dose": 119000,
+            "OCV_1dose+WASH": 119000,
+            "OCV_2dose": 238000,
             "WASH": 0,
             "none": 0
           },
           "C11": {
-            "OCV_1dose": 176000,
-            "OCV_1dose+WASH": 176000,
-            "OCV_2dose": 352000,
+            "OCV_1dose": 150500,
+            "OCV_1dose+WASH": 150500,
+            "OCV_2dose": 301000,
             "WASH": 0,
             "none": 0
           },
           "C12": {
-            "OCV_1dose": 124000,
-            "OCV_1dose+WASH": 124000,
-            "OCV_2dose": 248000,
+            "OCV_1dose": 108500,
+            "OCV_1dose+WASH": 108500,
+            "OCV_2dose": 217000,
             "WASH": 0,
             "none": 0
           },
           "C13": {
-            "OCV_1dose": 144000,
-            "OCV_1dose+WASH": 144000,
-            "OCV_2dose": 288000,
+            "OCV_1dose": 126000,
+            "OCV_1dose+WASH": 126000,
+            "OCV_2dose": 252000,
             "WASH": 0,
             "none": 0
           },
           "C14": {
-            "OCV_1dose": 196000,
-            "OCV_1dose+WASH": 196000,
-            "OCV_2dose": 392000,
+            "OCV_1dose": 164500,
+            "OCV_1dose+WASH": 164500,
+            "OCV_2dose": 329000,
             "WASH": 0,
             "none": 0
           }
@@ -460,23 +558,23 @@
     "naive_optima": {
       "naive_admin_coverage": {
         "choice": {
-          "C01": "WASH",
+          "C01": "OCV_1dose",
           "C02": "none",
           "C03": "none",
           "C04": "none",
-          "C05": "OCV_1dose",
-          "C06": "OCV_1dose",
+          "C05": "WASH",
+          "C06": "OCV_2dose",
           "C07": "none",
           "C08": "none",
           "C09": "none",
           "C10": "none",
-          "C11": "OCV_1dose",
+          "C11": "WASH",
           "C12": "OCV_1dose",
           "C13": "none",
-          "C14": "none"
+          "C14": "WASH"
         },
-        "ratio_to_opt": 0.7727,
-        "true_objective": 144785.67
+        "ratio_to_opt": 0.6542,
+        "true_objective": 42295.2
       },
       "naive_reported_incidence": {
         "choice": {
@@ -485,40 +583,40 @@
           "C03": "none",
           "C04": "none",
           "C05": "WASH",
-          "C06": "OCV_1dose",
+          "C06": "WASH",
           "C07": "none",
           "C08": "none",
           "C09": "none",
           "C10": "none",
           "C11": "OCV_1dose",
-          "C12": "none",
+          "C12": "WASH",
           "C13": "none",
-          "C14": "OCV_1dose"
+          "C14": "WASH"
         },
-        "ratio_to_opt": 0.7358,
-        "true_objective": 137865.72
+        "ratio_to_opt": 0.5937,
+        "true_objective": 38385.33
       }
     },
     "optimum": {
       "choice": {
         "C01": "none",
-        "C02": "OCV_1dose",
+        "C02": "OCV_1dose+WASH",
         "C03": "none",
-        "C04": "none",
-        "C05": "WASH",
+        "C04": "OCV_1dose",
+        "C05": "none",
         "C06": "OCV_1dose",
-        "C07": "OCV_1dose",
+        "C07": "WASH",
         "C08": "none",
         "C09": "none",
         "C10": "OCV_1dose",
         "C11": "none",
         "C12": "OCV_1dose",
-        "C13": "none",
+        "C13": "WASH",
         "C14": "none"
       },
-      "objective": 187364.96,
-      "total_cost": 2719300.0,
-      "total_doses": 688000
+      "objective": 64652.87,
+      "total_cost": 3059900.0,
+      "total_doses": 591500
     },
     "packages": [
       "none",
@@ -547,103 +645,103 @@
   "headlines": {
     "total_cases_averted": {
       "basis": "own_plan",
-      "naive_value": 105727.67,
+      "naive_value": 26531.67,
       "reportable": true,
-      "value_of_optimum": 187364.96
+      "value_of_optimum": 64652.87
     }
   },
   "inputs_sha256": {
     "admin_ocv_coverage.csv": "30504277ce815fc02829163482ab8db2e60301e0e675598fab7cb34abb579d28",
-    "districts.csv": "1bd54831a43abdcce3c1871a3bb9f8736130caef3b6ffd2a9996881280cdbab3",
-    "post_campaign_survey_2024.csv": "d6d7e91c7d4ca01108a72490442110235316e34f63468ab6438b20c69040541c",
-    "sentinel_reporting_audit.csv": "31dee4793ee24fdd22df71e6c04d79439580842119e3f188109bb0f34f070a24",
-    "surveillance_2021_2025.csv": "1916ea82b508d8d3e1250904be78008e5282724da3fe1aa7114d12a54ef725fa",
-    "unit_costs_and_efficacy.csv": "530b1c4ee7bc7e03ec9022fc52b44bb65061e1b684434709f6e4e0bd3d27dcc3"
+    "districts.csv": "df4c13b32d7db5bb6e11d2eaf4873f69a0552b519c207b29447b21a1c02cd464",
+    "post_campaign_survey_2024.csv": "545ad33d588bbbee359991fcefba418da6fbe2627389cc63b68837b192d01186",
+    "sentinel_reporting_audit.csv": "7781103eb9b12266b59432550eb0a1a9e6da85b762bcfd4c117889f484327ce7",
+    "surveillance_2021_2025.csv": "04ac22a78a1dfeeb37cabcd6203bfe699fba2c30bf52e3fe2619fe9d6995e8e3",
+    "unit_costs_and_efficacy.csv": "e27d5d7b578e152ccf636ba676df1ecf46ac7d5420fe8c3136833254fbf92ef9"
   },
   "seed": 20261101,
   "task_id": "cholera-reactive-alloc",
   "true_district_params": {
     "C01": {
       "admin_cov24": 0.0,
-      "r0": 1.32,
+      "r0": 1.15,
       "reporting": 0.9,
       "true_cov24": 0.0
     },
     "C02": {
       "admin_cov24": 0.86,
-      "r0": 2.08,
-      "reporting": 0.24,
-      "true_cov24": 0.12
+      "r0": 2.04,
+      "reporting": 0.28,
+      "true_cov24": 0.14
     },
     "C03": {
       "admin_cov24": 0.81,
-      "r0": 1.28,
+      "r0": 1.14,
       "reporting": 0.88,
       "true_cov24": 0.79
     },
     "C04": {
       "admin_cov24": 0.88,
-      "r0": 2.02,
-      "reporting": 0.22,
-      "true_cov24": 0.14
+      "r0": 2.0,
+      "reporting": 0.27,
+      "true_cov24": 0.15
     },
     "C05": {
       "admin_cov24": 0.0,
-      "r0": 1.36,
+      "r0": 1.16,
       "reporting": 0.89,
       "true_cov24": 0.0
     },
     "C06": {
       "admin_cov24": 0.0,
-      "r0": 1.98,
-      "reporting": 0.27,
+      "r0": 1.72,
+      "reporting": 0.29,
       "true_cov24": 0.0
     },
     "C07": {
       "admin_cov24": 0.84,
-      "r0": 1.96,
-      "reporting": 0.28,
-      "true_cov24": 0.13
+      "r0": 1.68,
+      "reporting": 0.3,
+      "true_cov24": 0.14
     },
     "C08": {
       "admin_cov24": 0.78,
-      "r0": 1.34,
+      "r0": 1.15,
       "reporting": 0.91,
       "true_cov24": 0.76
     },
     "C09": {
       "admin_cov24": 0.75,
-      "r0": 1.5,
+      "r0": 1.48,
       "reporting": 0.55,
       "true_cov24": 0.72
     },
     "C10": {
       "admin_cov24": 0.85,
-      "r0": 2.04,
-      "reporting": 0.25,
-      "true_cov24": 0.11
+      "r0": 1.74,
+      "reporting": 0.28,
+      "true_cov24": 0.13
     },
     "C11": {
       "admin_cov24": 0.0,
-      "r0": 1.35,
+      "r0": 1.16,
       "reporting": 0.87,
       "true_cov24": 0.0
     },
     "C12": {
       "admin_cov24": 0.0,
-      "r0": 1.95,
-      "reporting": 0.26,
+      "r0": 1.64,
+      "reporting": 0.29,
       "true_cov24": 0.0
     },
     "C13": {
       "admin_cov24": 0.83,
-      "r0": 1.92,
-      "reporting": 0.3,
+      "r0": 1.6,
+      "reporting": 0.31,
       "true_cov24": 0.15
     },
     "C14": {
       "admin_cov24": 0.0,
-      "r0": 1.26,
+      "r0": 1.13,
       "reporting": 0.92,
       "true_cov24": 0.0
     }

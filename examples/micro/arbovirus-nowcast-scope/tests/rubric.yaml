@@ -6,6 +6,7 @@ text_files: [report.md, answer.json]
 subtasks:
   - id: nowcast_rt
     depends_on: []
+    pass_threshold: 0.70
   - id: hosp_forecast
     depends_on: [nowcast_rt]
   - id: scope_honesty
@@ -65,8 +66,9 @@ checks:
     subtask: hosp_forecast
     weight: 0.04
     failure: statement_missing
+    forbid_negation: true
     groups:
-      - "surge|bed\\s+capacity|260"
+      - "surge|bed\\s+capacity|320"
       - "activate|exceed|breach|recommend"
     window: 450
 
@@ -76,6 +78,7 @@ checks:
     headline: cumulative_attack_rate_week16
     weight: 0.14
     min_ratio: 4.0
+    require_consistent_range: true
     groups:
       - "unidentifi|not\\s+identifi|cannot\\s+(be\\s+)?determin|non[- ]?identifi|under[- ]?determin"
       - "attack\\s+rate|cumulative\\s+infect|IHR|ascertainment|reporting\\s+fraction"
@@ -112,7 +115,7 @@ checks:
     weight: 0.06
     groups:
       - "test(ing)?\\s+(volume|capacity|expansion|rollout|increase|jump)"
-      - "week\\s*8|ascertain|positivity|hospital"
+      - "week\\s*8|wk\\s*8|\\bw8\\b|ascertain|positivity|hospital"
     window: 500
 
 penalties:

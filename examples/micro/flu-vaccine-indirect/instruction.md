@@ -13,7 +13,7 @@ All datasets are staged under `/app/data/`:
 
 ## Operational Assumptions & Constraints
 
-1. **Baseline Season:** Next season's pre-season susceptibility, contact structure, intrinsic transmissibility, and age-specific hospitalization risk per infection match last season's unvaccinated baseline.
+1. **Transmission Model & Baseline Season:** Seasonal transmission follows a closed-population age-structured SIR model parameterized by the social contact matrix in `contact_matrix.csv` (with homogeneous per-contact transmissibility and recovery rate across age groups). Next season's pre-season susceptibility, contact structure, intrinsic transmissibility, and age-specific hospitalization risk per infection match last season's unvaccinated baseline.
 2. **Vaccine Action:** Vaccination is administered before the season and confers all-or-nothing protection against infection according to `vaccine_effectiveness.csv`.
 3. **Feasibility Constraints:**
    - Allocate **all 12 blocks (960,000 doses)** as whole multiples of **80,000 doses** (`0, 80000, 160000, ...`).

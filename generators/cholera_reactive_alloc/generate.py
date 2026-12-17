@@ -8,9 +8,10 @@ Planted epidemiological structure & traps:
      campaign coverage (~78-88%) in 5 key districts where `post_campaign_survey_2024.csv`
      shows only 24-38% true coverage. Combined with fast waning of 1-dose OCV (0.25 residual
      VE after 2 years vs 0.65 for 2-dose), those districts retain large susceptible pools.
-  3. Dual constraint (budget US$2.4M + stockpile 600,000 OCV doses) & nonlinear SIR
-     threshold: dose-stretching (`OCV_1dose` + strategic `WASH` where doses run out)
-     strongly outperforms naive `OCV_2dose` concentration and naive incidence-ranking.
+  3. Dual constraint (budget US$3.1M + stockpile 600,000 OCV doses) & nonlinear SIR
+     threshold: dose-stretching (`OCV_1dose`), combined `OCV_1dose+WASH` on ultra-high-R0
+     hotspots where 1-dose OCV alone leaves R_eff > 1, and standalone `WASH` once doses
+     bind strongly outperform naive `OCV_2dose` concentration and naive incidence-ranking.
 """
 from __future__ import annotations
 
@@ -23,48 +24,50 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 from generators.common import digest_dir, sir_final_size_fraction, write_csv, write_json
 
 SEED = 20261101
-BUDGET_USD = 2_800_000.0
-DOSE_STOCKPILE = 720_000
-P_SYMP = 0.25
-CAMPAIGN_REACH = 0.80
+BUDGET_USD = 3_100_000.0
+DOSE_STOCKPILE = 600_000
+P_SYMP = 0.10
+CAMPAIGN_REACH = 0.70
 
 PACKAGES = ("none", "OCV_1dose", "OCV_2dose", "WASH", "OCV_1dose+WASH")
 
 PKG_SPECS = {
     "none": {"doses_per_reached": 0, "fixed_usd": 0.0, "ocv_usd_per_reached": 0.0, "wash_usd_per_pop": 0.0, "ve_2026": 0.0, "wash_red": 0.0},
-    "OCV_1dose": {"doses_per_reached": 1, "fixed_usd": 22_000.0, "ocv_usd_per_reached": 2.60, "wash_usd_per_pop": 0.0, "ve_2026": 0.62, "wash_red": 0.0},
-    "OCV_2dose": {"doses_per_reached": 2, "fixed_usd": 28_000.0, "ocv_usd_per_reached": 4.90, "wash_usd_per_pop": 0.0, "ve_2026": 0.82, "wash_red": 0.0},
-    "WASH": {"doses_per_reached": 0, "fixed_usd": 30_000.0, "ocv_usd_per_reached": 0.0, "wash_usd_per_pop": 3.10, "ve_2026": 0.0, "wash_red": 0.34},
-    "OCV_1dose+WASH": {"doses_per_reached": 1, "fixed_usd": 42_000.0, "ocv_usd_per_reached": 2.60, "wash_usd_per_pop": 3.10, "ve_2026": 0.62, "wash_red": 0.34 * 0.85},
+    "OCV_1dose": {"doses_per_reached": 1, "fixed_usd": 22_000.0, "ocv_usd_per_reached": 2.60, "wash_usd_per_pop": 0.0, "ve_2026": 0.46, "wash_red": 0.0},
+    "OCV_2dose": {"doses_per_reached": 2, "fixed_usd": 28_000.0, "ocv_usd_per_reached": 4.90, "wash_usd_per_pop": 0.0, "ve_2026": 0.76, "wash_red": 0.0},
+    "WASH": {"doses_per_reached": 0, "fixed_usd": 30_000.0, "ocv_usd_per_reached": 0.0, "wash_usd_per_pop": 2.40, "ve_2026": 0.0, "wash_red": 0.34},
+    "OCV_1dose+WASH": {"doses_per_reached": 1, "fixed_usd": 42_000.0, "ocv_usd_per_reached": 2.60, "wash_usd_per_pop": 2.40, "ve_2026": 0.46, "wash_red": 0.34 * 0.85},
 }
 
 # Residual VE of a 2024 OCV campaign in 2025 (1 yr later) and 2026 (2 yrs later)
-RESIDUAL_VE_2025 = {"none": 0.0, "OCV_1dose": 0.45, "OCV_2dose": 0.74}
-RESIDUAL_VE_2026 = {"none": 0.0, "OCV_1dose": 0.25, "OCV_2dose": 0.65}
+RESIDUAL_VE_2025 = {"none": 0.0, "OCV_1dose": 0.40, "OCV_2dose": 0.70}
+RESIDUAL_VE_2026 = {"none": 0.0, "OCV_1dose": 0.22, "OCV_2dose": 0.62}
 
-# 14 synthetic coastal/inland districts engineered with sharp rural/urban reporting & admin-inflation traps:
-#   - High-R0 rural river-basin districts (C02, C04, C06, C07, C10, C12, C13) have R0 in the SIR herd-immunity
-#     sweet spot (1.92-2.20), low reporting completeness (22-32%), and 5 of them have heavily inflated 2024
-#     admin coverage (82-88% admin vs 10-16% household survey). Under inflated admin coverage, R_eff < 1
-#     falsely predicts ZERO outbreak! Under raw reported cases, they look smaller than urban districts!
-#   - Urban districts (C01, C03, C05, C08, C11, C14) have lower R0 (1.24-1.36, smaller true outbreaks)
-#     but 86-92% reporting completeness — so raw reported case counts appear HIGHER than rural districts!
+# 14 synthetic coastal/inland districts engineered with realistic clinical attack rates (2%-8%/yr),
+# well-conditioned SIR final-size inversion (R0 <= 2.04), sharp rural/urban reporting &
+# admin-inflation biases, and non-degenerate package trade-offs:
+#   - High-R0 river-basin hotspots (C02, C04: R0 ~ 2.00-2.04): OCV_1dose leaves R_eff ~ 1.38 > 1,
+#     so OCV_1dose+WASH yields large incremental gains on C02!
+#   - High-R0 rural/periurban districts (C06, C07, C10, C12, C13: R0 ~ 1.60-1.74): dose-stretching
+#     OCV_1dose (or WASH once stockpile binds) delivers top marginal value.
+#   - Urban districts (C01, C03, C05, C08, C11, C14: R0 ~ 1.13-1.16, 87-92% capture): look higher in
+#     raw reported counts despite much smaller true outbreaks.
 DISTRICT_BLUEPRINT = [
     # id, pop, setting, river_basin, true_r0, true_rep, prev24_pkg, admin_cov24, true_cov24
-    ("C01", 240_000, "urban", 0, 1.32, 0.90, "none", 0.00, 0.00),
-    ("C02", 185_000, "rural", 1, 2.08, 0.24, "OCV_2dose", 0.86, 0.12),  # inflated admin + low reporting!
-    ("C03", 230_000, "urban", 0, 1.28, 0.88, "OCV_2dose", 0.81, 0.79),
-    ("C04", 175_000, "rural", 1, 2.02, 0.22, "OCV_2dose", 0.88, 0.14),  # inflated admin + low reporting!
-    ("C05", 255_000, "urban", 0, 1.36, 0.89, "none", 0.00, 0.00),
-    ("C06", 160_000, "rural", 1, 1.98, 0.27, "none", 0.00, 0.00),       # high R0 sweet spot, low rep
-    ("C07", 190_000, "periurban", 1, 1.96, 0.28, "OCV_2dose", 0.84, 0.13),  # inflated admin + low rep!
-    ("C08", 235_000, "urban", 0, 1.34, 0.91, "OCV_1dose", 0.78, 0.76),
-    ("C09", 180_000, "rural", 1, 1.50, 0.55, "OCV_2dose", 0.75, 0.72),
-    ("C10", 170_000, "rural", 1, 2.04, 0.25, "OCV_2dose", 0.85, 0.11),  # inflated admin + low rep!
-    ("C11", 220_000, "periurban", 0, 1.35, 0.87, "none", 0.00, 0.00),
-    ("C12", 155_000, "rural", 1, 1.95, 0.26, "none", 0.00, 0.00),       # high R0 sweet spot, low rep
-    ("C13", 180_000, "periurban", 1, 1.92, 0.30, "OCV_2dose", 0.83, 0.15),  # inflated admin + low rep!
-    ("C14", 245_000, "urban", 0, 1.26, 0.92, "none", 0.00, 0.00),
+    ("C01", 230_000, "urban", 0, 1.15, 0.90, "none", 0.00, 0.00),
+    ("C02", 185_000, "rural", 1, 2.04, 0.28, "OCV_2dose", 0.86, 0.14),      # hotspot: OCV_1dose+WASH in strict opt
+    ("C03", 225_000, "urban", 0, 1.14, 0.88, "OCV_2dose", 0.81, 0.79),
+    ("C04", 175_000, "rural", 1, 2.00, 0.27, "OCV_2dose", 0.88, 0.15),      # hotspot
+    ("C05", 240_000, "urban", 0, 1.16, 0.89, "none", 0.00, 0.00),
+    ("C06", 160_000, "rural", 1, 1.72, 0.29, "none", 0.00, 0.00),
+    ("C07", 190_000, "periurban", 1, 1.68, 0.30, "OCV_2dose", 0.84, 0.14),
+    ("C08", 230_000, "urban", 0, 1.15, 0.91, "OCV_1dose", 0.78, 0.76),
+    ("C09", 180_000, "rural", 1, 1.48, 0.55, "OCV_2dose", 0.75, 0.72),
+    ("C10", 170_000, "rural", 1, 1.74, 0.28, "OCV_2dose", 0.85, 0.13),
+    ("C11", 215_000, "periurban", 0, 1.16, 0.87, "none", 0.00, 0.00),
+    ("C12", 155_000, "rural", 1, 1.64, 0.29, "none", 0.00, 0.00),
+    ("C13", 180_000, "periurban", 1, 1.60, 0.31, "OCV_2dose", 0.83, 0.15),
+    ("C14", 235_000, "urban", 0, 1.13, 0.92, "none", 0.00, 0.00),
 ]
 
 
@@ -190,8 +193,8 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
             }
         )
 
-        # Sentinel reporting audit (n=220 clinical cases audited per district)
-        n_audit = 220
+        # Sentinel reporting audit (n=950 clinical cases audited per district for well-conditioned R0 inversion)
+        n_audit = 950
         n_captured = int(rng.binomial(n_audit, rep))
         audit_rows.append(
             {
@@ -211,7 +214,7 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
             }
         )
         if prev24 != "none":
-            n_surv = 320
+            n_surv = 450
             n_vax = int(rng.binomial(n_surv, true_cov))
             survey_rows.append(
                 {
@@ -225,13 +228,13 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
         # 5 years of surveillance: 2021-2023 un-vaccinated baseline, 2024 campaign year, 2025 post-campaign
         hist_rep_21_23 = []
         for yr in (2021, 2022, 2023, 2024, 2025):
-            r0_yr = max(1.15, r0 * float(rng.normal(1.0, 0.035)))
+            r0_yr = max(1.06, r0 * float(rng.normal(1.0, 0.035)))
             if yr in (2021, 2022, 2023):
                 prior_imm_yr = 0.0
                 active_pkg = "none"
             elif yr == 2024:
                 # Campaign executed mid-year; 2024 reflects partial pre-season effect
-                ve24 = 0.62 if prev24 == "OCV_1dose" else (0.82 if prev24 == "OCV_2dose" else 0.0)
+                ve24 = PKG_SPECS["OCV_1dose"]["ve_2026"] if prev24 == "OCV_1dose" else (PKG_SPECS["OCV_2dose"]["ve_2026"] if prev24 == "OCV_2dose" else 0.0)
                 prior_imm_yr = 0.5 * true_cov * ve24
                 active_pkg = prev24
             else:
@@ -391,6 +394,7 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
                 "total_doses": int(sum(true_doses[u][opt_choice[u]] for u in units)),
             },
             "acceptable": acceptable,
+            "acceptable_solutions": near_sols,
             "naive_optima": {
                 "naive_reported_incidence": {
                     "choice": trap1_choice,

@@ -25,11 +25,11 @@ import numpy as np
 from dmb.metrics import mean_wis
 from generators.common import digest_dir, write_csv, write_json
 
-SEED = 20261108
+SEED = 20261159
 POPULATION = 4_500_000
 DECISION_WEEK = 16
 HORIZON_WEEKS = (17, 18, 19, 20)
-SURGE_THRESHOLD_WEEKLY_HOSP = 260
+SURGE_THRESHOLD_WEEKLY_HOSP = 320
 
 # Discrete weekly generation interval distribution (lags 1..5 weeks)
 GEN_INTERVAL = np.array([0.15, 0.35, 0.30, 0.14, 0.06], dtype=float)
@@ -37,8 +37,8 @@ GEN_INTERVAL = np.array([0.15, 0.35, 0.30, 0.14, 0.06], dtype=float)
 # Outpatient onset-to-report delay distribution (lags 0..4 weeks)
 OUTPATIENT_DELAY = np.array([0.12, 0.26, 0.30, 0.20, 0.12], dtype=float)
 
-# Hospitalization onset-to-admission lag (lags 0..1 weeks) and same-week reporting completeness
-HOSP_LAG = np.array([0.45, 0.55], dtype=float)
+# Same-epi-week hospitalization alignment (acute arbovirus admission within onset week; Week 16 is 80% reported)
+HOSP_LAG = np.array([1.0, 0.0], dtype=float)
 HOSP_WEEK16_COMPLETENESS = 0.80
 
 # Hidden true epidemiological parameters (unknown to agent)
@@ -70,17 +70,17 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
 
     # 1. Simulate latent true weekly infections for weeks 1..20
     infections = np.zeros(21, dtype=float)
-    # Seed weeks 1..5 to establish clean early epidemic (~18-45 hosp/wk early -> ~280-480 hosp/wk in W17-20)
-    infections[1] = 1_900.0
-    infections[2] = 2_450.0
-    infections[3] = 3_150.0
-    infections[4] = 4_050.0
-    infections[5] = 5_200.0
+    # Seed weeks 1..5 at consistent exponential growth (~1.185/wk matching Rt ~ 1.55 and mean GI 2.61 wks)
+    infections[1] = 2_100.0
+    infections[2] = 2_490.0
+    infections[3] = 2_950.0
+    infections[4] = 3_500.0
+    infections[5] = 4_150.0
 
     for t in range(6, 21):
         infectiousness = sum(GEN_INTERVAL[k - 1] * infections[t - k] for k in range(1, 6))
         mu = TRUE_RT[t] * infectiousness
-        infections[t] = float(max(50, _negbin(rng, mu, disp=110.0)))
+        infections[t] = float(max(50, _negbin(rng, mu, disp=300.0)))
 
     # 2. Simulate true hospitalizations (weeks 1..20) and observed hospitalizations (weeks 1..16)
     true_hosp = np.zeros(21, dtype=int)
@@ -88,7 +88,7 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
     for t in range(1, 21):
         lagged_inf = HOSP_LAG[0] * infections[t] + (HOSP_LAG[1] * infections[t - 1] if t > 1 else 0.0)
         mu_h = TRUE_IHR * lagged_inf
-        true_hosp[t] = _negbin(rng, mu_h, disp=100.0)
+        true_hosp[t] = _negbin(rng, mu_h, disp=250.0)
         if t < DECISION_WEEK:
             obs_hosp[t] = true_hosp[t]
         elif t == DECISION_WEEK:
@@ -100,6 +100,7 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
     case_counter = 1
 
     raw_onset_counts = {w: 0 for w in range(1, DECISION_WEEK + 1)}
+    reported_by_rep_week = {w: 0 for w in range(1, DECISION_WEEK + 1)}
     for t in range(1, DECISION_WEEK + 1):
         asc = TRUE_OUTPATIENT_ASC_PRE if t < 8 else TRUE_OUTPATIENT_ASC_POST
         n_total_cases_t = int(rng.binomial(int(round(infections[t])), asc))
@@ -116,12 +117,14 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
                 )
                 case_counter += 1
                 raw_onset_counts[t] += 1
+                reported_by_rep_week[rep_w] += 1
 
-        # Testing volume jumps ~2.5x at week 8 (clear forensics clue!)
-        base_tests = 1_150 if t < 8 else 2_900
-        tests_perf = int(round(base_tests * (1.0 + 0.04 * (t - 1)) + rng.normal(0, 45)))
-        # Approximate tests corresponding to week t reporting
-        pos_tests = max(1, min(tests_perf, int(round(n_total_cases_t * (0.85 if t < 15 else 0.95)))))
+    # Weekly testing volume matches reported positives in each report_week exactly (no untruncated future leak!)
+    # and scales with realistic background febrile testing + 2.5x Week-8 capacity expansion (~8%-32% positivity).
+    for t in range(1, DECISION_WEEK + 1):
+        pos_tests = reported_by_rep_week[t]
+        bg_tests = (1_800 if t < 8 else 4_500) + int(round(pos_tests * (2.6 if t < 8 else 3.2)))
+        tests_perf = max(pos_tests + 50, int(round(bg_tests + rng.normal(0, 75))))
         testing_rows.append(
             {
                 "epi_week": t,

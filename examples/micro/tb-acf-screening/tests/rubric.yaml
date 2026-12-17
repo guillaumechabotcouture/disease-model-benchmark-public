@@ -15,6 +15,7 @@ subtasks:
     depends_on: []
   - id: optimize
     depends_on: [calibration]
+    pass_threshold: 0.70
   - id: uq
     depends_on: [optimize]
   - id: reporting

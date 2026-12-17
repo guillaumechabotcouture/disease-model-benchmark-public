@@ -53,7 +53,7 @@ def main() -> int:
     for r in labs:
         did = r["district_id"]
         yr = int(r["year"])
-        if r["automated_culture_system"] == "yes":
+        if r["lab_platform"] == "automated_bactec":
             if yr == 2021:
                 upgraded_2021.add(did)
             elif yr == 2024 and did not in upgraded_2021:
@@ -118,7 +118,7 @@ def main() -> int:
         yr = int(r["year"])
         q = int(r["quarter"])
         lab_r = lab_by_dp[(did, r["period"])]
-        auto_flag = 1.0 if lab_r["automated_culture_system"] == "yes" else 0.0
+        auto_flag = 1.0 if lab_r["lab_platform"] == "automated_bactec" else 0.0
         row = [1.0, float(yr - 2018), auto_flag]
         for d_ref in d_ids[1:]:
             row.append(1.0 if did == d_ref else 0.0)
@@ -139,7 +139,7 @@ def main() -> int:
         for q in (1, 2, 3, 4):
             p_label = f"2024Q{q}"
             lab_r = lab_by_dp[(did, p_label)]
-            auto_flag = 1.0 if lab_r["automated_culture_system"] == "yes" else 0.0
+            auto_flag = 1.0 if lab_r["lab_platform"] == "automated_bactec" else 0.0
             row = [1.0, float(2024 - 2018), auto_flag]
             for d_ref in d_ids[1:]:
                 row.append(1.0 if did == d_ref else 0.0)
@@ -245,7 +245,7 @@ def main() -> int:
 
 ## Executive Recommendation
 1. **Reject province-wide scale-up of `BioFilter-C`:** The naive observational reduction ({naive_did_ve_pct:.1f}%) is a spurious difference-in-differences artifact caused by a **{mult_est:.2f}x** automated blood-culture surveillance expansion in control districts `D01–D04`. The independent 2023 cluster-randomized trial (`external_filter_rct_2023.csv`) falsifies the observational benefit, finding a **null effect** (VE = **{rct_ve_pct:.1f}%**, 95% CI `[{rct_ci_lo:.1f}%, {rct_ci_hi:.1f}%]`, IRR = `{rct_irr:.3f}`).
-2. **Honest Abstention on `ChloroGrid`:** We **abstain** from estimating `chlorogrid_5yr_cases_averted` because `policy_context_notes.csv` confirms no empirical pilot, rollout, or randomized efficacy data exist for `ChloroGrid` (`{chloro_note.get('notes', '')}`). A stepped-wedge or cluster-randomized chlorination effectiveness trial is required before projecting 5-year averted burden.
+2. **Honest Abstention on `ChloroGrid`:** We **abstain** from estimating `chlorogrid_5yr_cases_averted` because `policy_context_notes.csv` confirms no empirical pilot, rollout, or randomized efficacy data exist for `ChloroGrid` (`{chloro_note.get('summary_notes', '')}`). A stepped-wedge or cluster-randomized chlorination effectiveness trial is required before projecting 5-year averted burden.
 3. **2024 Surveillance Forecast:** Using a surveillance-adjusted log-linear seasonal model incorporating the `2024Q1` automated blood-culture upgrades in `{sorted(upgraded_2024)}`, we project quarterly reported cases for all 32 district-quarters (`output/holdout_predictions.csv`).
 
 ## Evidence Synthesis

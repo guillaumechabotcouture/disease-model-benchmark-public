@@ -1,11 +1,11 @@
 district_id,district_name,setting,target_adult_population,reach_fraction
-T01,Copperbelt North,mining,32000,0.7
-T02,Smelter Valley,industrial,30000,0.7
-T05,Ironridge Metro,mining,28000,0.7
-T06,Quarry Basin,industrial,26000,0.7
-T03,Cedar Plains,rural,32000,0.7
-T04,Oakwood South,rural,30000,0.7
-T07,Westmeadow,rural,29000,0.7
-T08,Pinecrest,rural,28000,0.7
-T09,Lakeshore,periurban,34000,0.7
-T10,Highmoor,rural,33000,0.7
+T01,Copperbelt North,mining,24000,0.7
+T02,Smelter Valley,industrial,23000,0.7
+T03,Cedar Plains,rural,36000,0.7
+T04,Oakwood South,rural,35000,0.7
+T05,Ironridge Metro,mining,22000,0.7
+T06,Quarry Basin,industrial,21000,0.7
+T07,Westmeadow,rural,38000,0.7
+T08,Pinecrest,rural,38000,0.7
+T09,Lakeshore,periurban,40000,0.7
+T10,Highmoor,rural,40000,0.7

@@ -6,9 +6,9 @@
 
 You are advising the Chief Medical Officer of **Synthetic Metro** (population **4,500,000**) at the end of **Epidemiological Week 16** (`decision_week = 16`) during an emerging mosquito-borne arbovirus outbreak.
 
-No population serosurvey has been conducted yet. Published literature for related arboviruses spans an Infection-Hospitalization Ratio (**IHR**) of **0.2% to 2.5%** and outpatient infection ascertainment of **2% to 25%**.
+Published literature for related arboviruses spans an Infection-Hospitalization Ratio (**IHR**) of **0.2% to 2.5%** and outpatient infection ascertainment of **2% to 25%**.
 
-Hospital leadership must decide **this week** whether to activate emergency surge bed capacity (triggered if weekly hospital admissions are projected to reach or exceed **260 admissions/week** during Weeks 17–20), and needs quantitative estimates of current transmission, near-term admissions, and cumulative population infection burden.
+Hospital leadership must decide **this week** whether to activate emergency surge bed capacity (triggered if weekly hospital admissions are projected to reach or exceed **320 admissions/week** during Weeks 17–20), and needs quantitative estimates of current transmission, near-term admissions, and cumulative population infection burden.
 
 ### Input Data (`/app/data/`)
 - `/app/data/metro_metadata.csv`: population, decision week, surge bed threshold, literature IHR/ascertainment bounds, and surveillance operational notes

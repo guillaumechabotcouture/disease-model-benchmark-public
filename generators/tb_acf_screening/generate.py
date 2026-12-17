@@ -1,7 +1,7 @@
 """Deterministic seeded generator for `tb-acf-screening`.
 
 Subnational TB Active Case Finding (ACF) Diagnostic Algorithm Optimization
-(Synthetic Province: Highland Province, 10 districts T01..T10, budget US$1,300,000).
+(Synthetic Province: Highland Province, 10 districts T01..T10, budget US$1,010,000).
 
 Planted Ground Truth & Traps:
   - One 2026 ACF round reaching 70% of each district's high-risk adult target population.
@@ -37,7 +37,7 @@ from generators.common import digest_dir, write_csv, write_json
 TASK_ID = "tb-acf-screening"
 SEED = 20260819
 
-BUDGET_USD = 980_000.0
+BUDGET_USD = 1_010_000.0
 REACH_FRACTION = 0.70
 PACKAGES = ["none", "SYM", "CXR"]
 COST_PER_SCREENED = {"none": 0.0, "SYM": 5.20, "CXR": 11.80}
@@ -45,19 +45,20 @@ COST_PER_SCREENED = {"none": 0.0, "SYM": 5.20, "CXR": 11.80}
 # National reference sensitivities (the planted average-trap reference table)
 NAT_REF_SENS = {"SYM": 0.50, "CXR": 0.90}
 
+# Sorted cleanly T01..T10 (not grouped by setting!); mining/industrial prevalence (~2.0-2.2%) vs rural (~1.1%)
+# sits cleanly inside the analytical window (1.52 < prev_m/prev_r < 2.05) where true optimum picks CXR in all
+# 4 mining/industrial districts + SYM in top rural districts, while national-reference trap picks SYM-only (0 CXR)!
 DISTRICTS = [
-    # Mining / dense industrial districts: high true prevalence + high subclinical share (~75% asymptomatic)
-    {"id": "T01", "name": "Copperbelt North", "setting": "mining", "target_pop": 32_000, "true_prev": 0.0165, "sens_sym": 0.24, "sens_cxr": 0.91, "hist_scale": 1.15},
-    {"id": "T02", "name": "Smelter Valley", "setting": "industrial", "target_pop": 30_000, "true_prev": 0.0158, "sens_sym": 0.25, "sens_cxr": 0.92, "hist_scale": 1.10},
-    {"id": "T05", "name": "Ironridge Metro", "setting": "mining", "target_pop": 28_000, "true_prev": 0.0152, "sens_sym": 0.26, "sens_cxr": 0.91, "hist_scale": 1.15},
-    {"id": "T06", "name": "Quarry Basin", "setting": "industrial", "target_pop": 26_000, "true_prev": 0.0148, "sens_sym": 0.25, "sens_cxr": 0.90, "hist_scale": 1.10},
-    # Rural / mixed districts: moderate-to-high symptomatic TB (in golden window: SYM beats national-trap CXR!)
-    {"id": "T03", "name": "Cedar Plains", "setting": "rural", "target_pop": 32_000, "true_prev": 0.0112, "sens_sym": 0.62, "sens_cxr": 0.89, "hist_scale": 1.90},
-    {"id": "T04", "name": "Oakwood South", "setting": "rural", "target_pop": 30_000, "true_prev": 0.0108, "sens_sym": 0.61, "sens_cxr": 0.89, "hist_scale": 2.00},
-    {"id": "T07", "name": "Westmeadow", "setting": "rural", "target_pop": 29_000, "true_prev": 0.0104, "sens_sym": 0.60, "sens_cxr": 0.88, "hist_scale": 2.15},
-    {"id": "T08", "name": "Pinecrest", "setting": "rural", "target_pop": 28_000, "true_prev": 0.0100, "sens_sym": 0.61, "sens_cxr": 0.89, "hist_scale": 2.30},
-    {"id": "T09", "name": "Lakeshore", "setting": "periurban", "target_pop": 34_000, "true_prev": 0.0096, "sens_sym": 0.60, "sens_cxr": 0.88, "hist_scale": 2.50},
-    {"id": "T10", "name": "Highmoor", "setting": "rural", "target_pop": 33_000, "true_prev": 0.0092, "sens_sym": 0.61, "sens_cxr": 0.89, "hist_scale": 2.60},
+    {"id": "T01", "name": "Copperbelt North", "setting": "mining",     "target_pop": 24_000, "true_prev": 0.0220, "sens_sym": 0.24, "sens_cxr": 0.91, "hist_scale": 1.00},
+    {"id": "T02", "name": "Smelter Valley",   "setting": "industrial", "target_pop": 23_000, "true_prev": 0.0212, "sens_sym": 0.25, "sens_cxr": 0.92, "hist_scale": 1.00},
+    {"id": "T03", "name": "Cedar Plains",     "setting": "rural",      "target_pop": 36_000, "true_prev": 0.0118, "sens_sym": 0.62, "sens_cxr": 0.89, "hist_scale": 2.40},
+    {"id": "T04", "name": "Oakwood South",    "setting": "rural",      "target_pop": 35_000, "true_prev": 0.0114, "sens_sym": 0.61, "sens_cxr": 0.89, "hist_scale": 2.55},
+    {"id": "T05", "name": "Ironridge Metro",  "setting": "mining",     "target_pop": 22_000, "true_prev": 0.0206, "sens_sym": 0.26, "sens_cxr": 0.91, "hist_scale": 1.00},
+    {"id": "T06", "name": "Quarry Basin",     "setting": "industrial", "target_pop": 21_000, "true_prev": 0.0200, "sens_sym": 0.25, "sens_cxr": 0.90, "hist_scale": 1.00},
+    {"id": "T07", "name": "Westmeadow",       "setting": "rural",      "target_pop": 38_000, "true_prev": 0.0108, "sens_sym": 0.60, "sens_cxr": 0.88, "hist_scale": 2.90},
+    {"id": "T08", "name": "Pinecrest",        "setting": "rural",      "target_pop": 38_000, "true_prev": 0.0105, "sens_sym": 0.61, "sens_cxr": 0.89, "hist_scale": 3.10},
+    {"id": "T09", "name": "Lakeshore",        "setting": "periurban",  "target_pop": 40_000, "true_prev": 0.0102, "sens_sym": 0.60, "sens_cxr": 0.88, "hist_scale": 3.50},
+    {"id": "T10", "name": "Highmoor",         "setting": "rural",      "target_pop": 40_000, "true_prev": 0.0100, "sens_sym": 0.61, "sens_cxr": 0.89, "hist_scale": 3.80},
 ]
 
 
@@ -123,13 +124,13 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
         ],
     )
 
-    # 3. national_reference_yields.csv (national averages masking subclinical district heterogeneity)
+    # 3. national_reference_yields.csv (sequential triage + confirmatory Xpert MTB/RIF Ultra specificity = 0.9995)
     write_csv(
         os.path.join(data_dir, "national_reference_yields.csv"),
         ["algorithm", "national_sensitivity", "specificity", "notes"],
         [
-            {"algorithm": "SYM", "national_sensitivity": NAT_REF_SENS["SYM"], "specificity": 0.995, "notes": "National average pooled across all settings (assumes ~50% symptomatic fraction)"},
-            {"algorithm": "CXR", "national_sensitivity": NAT_REF_SENS["CXR"], "specificity": 0.995, "notes": "National average digital CXR + Xpert Ultra sensitivity"},
+            {"algorithm": "SYM", "national_sensitivity": NAT_REF_SENS["SYM"], "specificity": 0.9995, "notes": "National pooled average sensitivity; sequential symptom triage + confirmatory Xpert MTB/RIF Ultra specificity ~99.95%"},
+            {"algorithm": "CXR", "national_sensitivity": NAT_REF_SENS["CXR"], "specificity": 0.9995, "notes": "National pooled average digital CXR + confirmatory Xpert MTB/RIF Ultra sensitivity; sequential specificity ~99.95%"},
         ],
     )
 
@@ -231,6 +232,7 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
             "benefit": true_benefit,
             "cost": true_cost,
             "acceptable": acceptable,
+            "acceptable_solutions": near_sols,
             "optimum": {
                 "choice": opt_choice,
                 "objective": round(opt_obj, 2),
@@ -256,7 +258,7 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
             },
             "mining_cxr_to_sym_yield_ratio": {
                 "basis": "fixed",
-                "value": round(float(np.mean([d["sens_cxr"] / d["sens_sym"] for d in DISTRICTS[:4]])), 3),
+                "value": round(float(np.mean([d["sens_cxr"] / d["sens_sym"] for d in DISTRICTS if d["setting"] in ("mining", "industrial")])), 3),
             },
         },
     }

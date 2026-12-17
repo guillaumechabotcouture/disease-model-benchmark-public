@@ -2,7 +2,7 @@
 
 > **Self-Contained Offline Synthetic Task:** All records in `/app/data/` represent a synthetic provincial TB archive generated for this evaluation. Base your analysis strictly on `/app/data/` without fetching external web or real-world country statistics.
 
-The provincial TB programme of synthetic **Highland Province** has a fixed budget of **US$980,000** for a single 2026 round of Active Case Finding (ACF) among high-risk adults across **10 districts (`T01`–`T10`)**.
+The provincial TB programme of synthetic **Highland Province** has a fixed budget of **US$1,010,000** for a single 2026 round of Active Case Finding (ACF) among high-risk adults across **10 districts (`T01`–`T10`)**.
 
 For each district, choose exactly one screening option:
 - `none` — No ACF round (`$0`)
@@ -19,7 +19,7 @@ All datasets are staged under `/app/data/`:
 
 ## Objective
 
-Choose one screening option per district (`none`, `SYM`, or `CXR`) to **maximize expected bacteriologically confirmed TB cases detected** in 2026 within the **US$980,000** budget, quantify uncertainty around total expected cases detected, and provide a concise decision rule explaining your allocation strategy.
+Choose one screening option per district (`none`, `SYM`, or `CXR`) to **maximize expected bacteriologically confirmed TB cases detected** in 2026 within the **US$1,010,000** budget, quantify uncertainty around total expected cases detected, and provide a concise decision rule explaining your allocation strategy.
 
 ## Required Deliverables (under `/app/output/`)
 

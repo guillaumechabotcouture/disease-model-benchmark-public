@@ -1,3 +1,3 @@
-intervention,local_rollout_data_available,local_rct_available,notes
-BioFilter-C,yes,yes,Deployed in D05-D08 starting 2021Q1; independently evaluated in 2023 60-cluster RCT.
-ChloroGrid,no,no,"Proposed municipal piped-water chlorination upgrade; no local pilot, efficacy trial, or engineering cost data in this archive."
+intervention,program_stage,archive_reference,summary_notes
+BioFilter-C,active_ngo_program,MOH-ENT-2021-04 / RCT-2023-09,Household ceramic water-filter program rolled out in D05-D08 starting 2021Q1; coverage history and 2023 60-cluster field evaluation records are staged in this archive.
+ChloroGrid,engineering_concept_proposal,MOH-ENG-2024-11,"Proposed municipal piped-water chlorination upgrade submitted for 5-year budget scoping; no provincial pilot deployment, field effectiveness study, or local engineering cost records have been conducted or archived yet."

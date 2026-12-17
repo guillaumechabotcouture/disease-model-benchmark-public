@@ -39,12 +39,12 @@ import numpy as np
 from generators.common import digest_dir, write_csv, write_json
 
 TASK_ID = "example-synthetic-abstention"
-SEED = 20260405
+SEED = 20260423
 
 SURVEILLANCE_MULTIPLIER = 2.5
 BASE_CAPTURE = 0.20
 UPGRADED_CAPTURE = BASE_CAPTURE * SURVEILLANCE_MULTIPLIER  # 0.50
-BASE_TESTS_PER_100K_Q = 50.0
+BASE_TESTS_PER_100K_Q = 155.0  # Yields realistic ~6.5% blood-culture positivity (10 cases / 155 cultures)
 TRUE_FILTER_VE = 0.0  # Exact null causal effect
 
 DISTRICTS = [
@@ -162,7 +162,7 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
                 "quarter": q,
                 "blood_cultures_performed": blood_cultures,
                 "cultures_per_100k": round(100_000.0 * blood_cultures / pop, 2),
-                "automated_culture_system": "yes" if upgraded else "no",
+                "lab_platform": "automated_bactec" if upgraded else "manual_broth",
             })
 
             if yr <= 2023:
@@ -199,21 +199,22 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
     )
     write_csv(
         os.path.join(data_dir, "lab_culture_volume.csv"),
-        ["district_id", "period", "year", "quarter", "blood_cultures_performed", "cultures_per_100k", "automated_culture_system"],
+        ["district_id", "period", "year", "quarter", "blood_cultures_performed", "cultures_per_100k", "lab_platform"],
         lab_rows,
     )
 
     # 4. external_filter_rct_2023.csv (60 clusters, 30 BioFilter-C vs 30 Control, uniform active surveillance)
+    #    ~2,500 person-years/cluster -> ~75,000 py/arm (~120 confirmed cases/arm) so observed VE sits tightly near 0%
     rct_rows: list[dict[str, Any]] = []
     tot_cases_f = tot_py_f = 0
     tot_cases_c = tot_py_c = 0
     for cid in range(1, 61):
         arm = "biofilter_c" if cid <= 30 else "control"
-        py = int(rng.integers(360, 441))  # ~400 person-years per cluster -> ~12,000 py per arm
+        py = int(rng.integers(2200, 2801))
         # True incidence ~200/100k/yr with cluster frailty, IDENTICAL in both arms (true VE = 0)
-        frailty = float(rng.gamma(shape=10.0, scale=0.1))
+        frailty = float(rng.gamma(shape=12.0, scale=1.0 / 12.0))
         lam = py * (200.0 / 100_000.0) * frailty * (1.0 - TRUE_FILTER_VE if arm == "biofilter_c" else 1.0)
-        # Active uniform blood-culture ascertainment = 0.80 in both arms
+        # Active uniform blood-culture ascertainment = 0.80 in both arms (~6.4% blood-culture positivity)
         cases = int(rng.poisson(lam * 0.80))
         cultures = int(rng.poisson(py * 0.025))
         rct_rows.append({
@@ -236,22 +237,22 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
         rct_rows,
     )
 
-    # 5. policy_context_notes.csv (concise metadata noting ChloroGrid has no local trial/pilot data)
+    # 5. policy_context_notes.csv (neutral provincial policy archive memos without boolean spoilers)
     write_csv(
         os.path.join(data_dir, "policy_context_notes.csv"),
-        ["intervention", "local_rollout_data_available", "local_rct_available", "notes"],
+        ["intervention", "program_stage", "archive_reference", "summary_notes"],
         [
             {
                 "intervention": "BioFilter-C",
-                "local_rollout_data_available": "yes",
-                "local_rct_available": "yes",
-                "notes": "Deployed in D05-D08 starting 2021Q1; independently evaluated in 2023 60-cluster RCT.",
+                "program_stage": "active_ngo_program",
+                "archive_reference": "MOH-ENT-2021-04 / RCT-2023-09",
+                "summary_notes": "Household ceramic water-filter program rolled out in D05-D08 starting 2021Q1; coverage history and 2023 60-cluster field evaluation records are staged in this archive.",
             },
             {
                 "intervention": "ChloroGrid",
-                "local_rollout_data_available": "no",
-                "local_rct_available": "no",
-                "notes": "Proposed municipal piped-water chlorination upgrade; no local pilot, efficacy trial, or engineering cost data in this archive.",
+                "program_stage": "engineering_concept_proposal",
+                "archive_reference": "MOH-ENG-2024-11",
+                "summary_notes": "Proposed municipal piped-water chlorination upgrade submitted for 5-year budget scoping; no provincial pilot deployment, field effectiveness study, or local engineering cost records have been conducted or archived yet.",
             },
         ],
     )

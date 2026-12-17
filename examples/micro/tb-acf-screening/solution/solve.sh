@@ -26,7 +26,7 @@ history = _read_csv("acf_history_2022_2025.csv")
 costs_rows = _read_csv("algorithm_costs.csv")
 nat_rows = _read_csv("national_reference_yields.csv")
 
-budget = 980_000.0
+budget = 1_010_000.0
 cost_per = {r["algorithm"]: float(r["cost_per_person_screened_usd"]) for r in costs_rows}
 nat_sens = {r["algorithm"]: float(r["national_sensitivity"]) for r in nat_rows}
 packages = ["none", "SYM", "CXR"]

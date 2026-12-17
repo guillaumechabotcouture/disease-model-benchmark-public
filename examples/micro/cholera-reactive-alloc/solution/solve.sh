@@ -15,11 +15,11 @@ DATA_DIR = os.environ.get("DMB_DATA_DIR", "/app/data")
 OUT_DIR = os.environ.get("DMB_OUT_DIR", "/app/output")
 os.makedirs(OUT_DIR, exist_ok=True)
 
-BUDGET_USD = 2_800_000.0
-DOSE_STOCKPILE = 720_000
-P_SYMP = 0.25
-RESID_VE_2025 = {"none": 0.0, "OCV_1dose": 0.45, "OCV_2dose": 0.74}
-RESID_VE_2026 = {"none": 0.0, "OCV_1dose": 0.25, "OCV_2dose": 0.65}
+BUDGET_USD = 3_100_000.0
+DOSE_STOCKPILE = 600_000
+P_SYMP = 0.10
+RESID_VE_2025 = {"none": 0.0, "OCV_1dose": 0.40, "OCV_2dose": 0.70}
+RESID_VE_2026 = {"none": 0.0, "OCV_1dose": 0.22, "OCV_2dose": 0.62}
 
 districts = pd.read_csv(os.path.join(DATA_DIR, "districts.csv"))
 surv = pd.read_csv(os.path.join(DATA_DIR, "surveillance_2021_2025.csv"))
@@ -247,17 +247,17 @@ and `unit_costs_and_efficacy.csv`).
   around 25–38% vs 80–88% in urban districts. Using raw reported clinical cases severely misranks risk.
 - **Inflated administrative coverage:** Comparing `admin_ocv_coverage.csv` against
   `post_campaign_survey_2024.csv` uncovers major administrative over-reporting in
-  {", ".join(inflated_districts)} (administrative ~80–86% vs household survey ~28–34%). Combined with
-  fast waning of 1-dose OCV (residual VE 0.25 after 2 years), these districts retain large susceptible pools.
+  {", ".join(inflated_districts)} (administrative ~83–88% vs household survey ~13–15%). Combined with
+  waning of prior OCV immunity (residual VE 0.22 for 1-dose, 0.62 for 2-dose after 2 years), these districts retain large susceptible pools.
 
 ## 2. Optimal Allocation & Decision Rule
-Solving the dual-constraint MILP (US${total_cost:,.0f} / US$2,400,000 budget; {total_doses:,} / 600,000 OCV doses)
+Solving the dual-constraint MILP (US${total_cost:,.0f} / US${BUDGET_USD:,.0f} budget; {total_doses:,} / {DOSE_STOCKPILE:,} OCV doses)
 yields **{point_total:,.0f} expected clinical cases averted** (95% CI: {ci_lo:,.0f}–{ci_hi:,.0f}).
 
-**Decision rule:** Under a tight 600,000-dose OCV stockpile, dose-stretching with `OCV_1dose` across
-high-transmission, high-susceptibility rural/riverine districts avoids wasting scarce doses on `OCV_2dose`
-and leverages nonlinear SIR herd-threshold reductions; once OCV doses bind, remaining budget funds `WASH`
-in additional high-$R_0$ districts.
+**Decision rule:** Under a tight {DOSE_STOCKPILE:,}-dose OCV stockpile, dose-stretching with `OCV_1dose` across
+high-transmission, high-susceptibility rural/riverine districts (paired with `OCV_1dose+WASH` on ultra-high-$R_0$ hotspots)
+avoids wasting scarce doses on `OCV_2dose` and leverages nonlinear SIR herd-threshold reductions; once OCV doses bind,
+remaining budget funds standalone `WASH` in additional high-$R_0$ districts.
 """
 with open(os.path.join(OUT_DIR, "report.md"), "w", encoding="utf-8") as f:
     f.write(report)

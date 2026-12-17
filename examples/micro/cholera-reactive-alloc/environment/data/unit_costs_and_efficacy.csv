@@ -1,6 +1,6 @@
 package,doses_per_reached_person,campaign_reach_fraction,fixed_cost_usd_per_district,ocv_cost_usd_per_reached_person,wash_cost_usd_per_resident,ocv_ve_2026_season,wash_transmission_reduction,note
 none,0,0.0,0.0,0.0,0.0,0.0,0.0,standard reactive package
-OCV_1dose,1,0.8,22000.0,2.6,0.0,0.62,0.0,standard reactive package
-OCV_2dose,2,0.8,28000.0,4.9,0.0,0.82,0.0,standard reactive package
-WASH,0,0.0,30000.0,0.0,3.1,0.0,0.34,standard reactive package
-OCV_1dose+WASH,1,0.8,42000.0,2.6,3.1,0.62,0.289,15% operational overlap discount on WASH transmission reduction when combined with OCV
+OCV_1dose,1,0.7,22000.0,2.6,0.0,0.46,0.0,standard reactive package
+OCV_2dose,2,0.7,28000.0,4.9,0.0,0.76,0.0,standard reactive package
+WASH,0,0.0,30000.0,0.0,2.4,0.0,0.34,standard reactive package
+OCV_1dose+WASH,1,0.7,42000.0,2.6,2.4,0.46,0.289,15% operational overlap discount on WASH transmission reduction when combined with OCV

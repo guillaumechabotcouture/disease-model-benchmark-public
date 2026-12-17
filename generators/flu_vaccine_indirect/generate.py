@@ -65,7 +65,7 @@ _RAW_FLOW = np.array(
 POP_VEC = np.array([POPULATIONS[g] for g in AGE_GROUPS], dtype=float)
 CONTACT_MATRIX = _RAW_FLOW / POP_VEC[:, None]  # C_ij = mean daily contacts of row i with col j
 
-TRUE_TAU = 0.168  # Per-contact transmission probability * infectious duration -> baseline R_eff ~ 1.41
+TRUE_TAU = 0.186  # Per-contact transmission probability * infectious duration -> baseline R_eff ~ 1.56 (no eradication cliff!)
 
 BLOCK_SIZE = 80_000
 TOTAL_BLOCKS = 12  # 960,000 total doses
