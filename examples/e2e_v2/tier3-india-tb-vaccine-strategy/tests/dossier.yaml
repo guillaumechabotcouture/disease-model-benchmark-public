@@ -1,0 +1,102 @@
+task_id: tier3-india-tb-vaccine-strategy
+version: "1.0.0"
+title: "Multi-Paper Modeling Dossier: Novel Adolescent/Adult TB Vaccines (M72/AS01E & BCG-Revaccination) in India"
+
+decision_context:
+  decision_makers:
+    - "India National Technical Advisory Group on Immunization (NTAGI) & Ministry of Health and Family Welfare (MoHFW)"
+    - "WHO Product Development for Vaccines Advisory Committee (PDVAC) & Global TB Programme"
+    - "Gavi, the Vaccine Alliance & Gates Foundation / Wellcome Trust Phase III financing partners"
+  policy_decision: >
+    Whether and how to invest in, license, and deploy M72/AS01E and/or adolescent BCG-revaccination in India
+    (routine-only vs catch-up campaigns, adolescent vs broader adult age targets), and how national vs
+    subnational epidemiology and non-vaccine TB control scale-up alter health impact and cost-effectiveness.
+  real_world_constraints:
+    - "Near-universal neonatal BCG coverage (~95%) already embedded in baseline incidence."
+    - "Large private TB care sector (~50% of treatments) with rapidly changing notification completeness (2015-2021)."
+    - "Massive subnational heterogeneity: 5.5x prevalence gradient between Delhi (747/100k) and Gujarat (137/100k)."
+    - "Phase IIb trials enrolled restricted infection states: M72/AS01E (Tait 2019) in IGRA+ adults only; BCG-revax (Nemes 2018) in IGRA- adolescents only."
+    - "No pre-vaccination IGRA/TST screening is feasible at mass campaign scale, so doses given to non-responsive host states are wasted."
+
+literature_corpus:
+  - role: foundational_precedent
+    citation: "Knight GM, Griffiths UK, Sumner T, et al. (2014). Impact and cost-effectiveness of new tuberculosis vaccines in low- and middle-income countries. PNAS 111(43):15520-15525."
+    doi: "10.1073/pnas.1404386111"
+    key_insights:
+      - "Established the core paradigm shift in TB vaccine modeling: adolescent/adult vaccines dominate neonatal/infant vaccines over 25-35 year horizons because adult pulmonary TB drives both burden and transmission."
+      - "Showed post-infection (POD) efficacy produces immediate population impact, whereas pre-infection (POI) efficacy suffers a multi-year epidemiological lag."
+  - role: foundational_precedent
+    citation: "Harris RC, Sumner T, Knight GM, Zhang H, White RG (2020). Potential impact of tuberculosis vaccines in China, South Africa, and India. Science Translational Medicine 12(564):eaax4607."
+    doi: "10.1126/scitranslmed.aax4607"
+    key_insights:
+      - "Demonstrated country-specific age-targeting differences: aging epidemics with high reactivation (China) favor older-adult campaigns, whereas high-transmission younger demographics (India/South Africa) gain major value from adolescents + young adults."
+      - "Quantified sensitivity to host infection-status requirement (pre- vs post-infection) as a function of country force of infection."
+  - role: primary_target_study
+    citation: "Clark RA, Mukandavire C, Portnoy A, et al. (2023). Estimating the potential public health value of introducing M72/AS01E and BCG-revaccination in India: a modelling study. BMC Medicine 21:288 (plus 60-page Supplementary Appendix)."
+    doi: "10.1186/s12916-023-02992-7"
+    key_insights:
+      - "8-compartment Mtb natural history including Subclinical TB (0.83x infectiousness) and self-clearance + 2 SES access-to-care strata (40%/60%), 19 parameters calibrated to 16 targets via GP emulation (hmer) + ABC-MCMC."
+      - "Critical data reconciliation: private-sector notification ramp (0.60 -> 0.87), EPTB inflation (22.2%) of National TB Prevalence Survey, Gujarat IGRA oversampling (31/55 clusters -> widened infection bounds 11.4%-51.4%), retreatment recall bias."
+      - "Headline impact under Status Quo (2025-2050): M72/AS01E averts ~12.7M (11.0-14.6M) cases & ~2.0M deaths (ICER ~$145/DALY, ~7x more cost-effective than 1x GDP); BCG-revax averts ~9.0M (7.8-10.4M) cases & ~1.5M deaths (cost-saving / ~$23/DALY)."
+      - "Baseline sensitivity: Strengthened Current Interventions baseline (hitting 50% incidence drop by 2035) cuts M72 averted cases from 12.7M down to ~3.0M and BCG-revax from 9.0M to ~1.9M."
+      - "Used Ochalek opportunity-cost WTP ($264-$363/DALY) alongside 1x GDP/capita ($1,928/DALY)."
+  - role: global_comparison_study
+    citation: "Clark RA, Mukandavire C, Portnoy A, et al. (2023). The impact of alternative delivery strategies for novel tuberculosis vaccines in low-income and middle-income countries. The Lancet Global Health 11(4):e546-e555."
+    doi: "10.1016/S2214-109X(23)00045-1"
+    key_insights:
+      - "Across 105 LMICs (93% global TB burden), routine-only adolescent vaccination averts only ~20% of the cases/deaths averted by routine + one-off catch-up campaign (8.8M vs 44.0M cases; 1.1M vs 5.0M deaths)."
+      - "Accelerated introduction (2025 vs staggered 2028-2047) increases lives saved before 2050 by ~60% (5.0M -> 7.9M deaths)."
+      - "Demonstrated infant vaccine averts only 0.1-0.3x the cases/deaths of adolescent/adult vaccine before 2050."
+  - role: macroeconomic_extension
+    citation: "Portnoy A, Clark RA, Quaife M, et al. (2023). The potential impact of novel tuberculosis vaccine introduction on economic growth in low- and middle-income countries. PLOS Medicine 20(7):e1004252 (plus 82k-char Appendix)."
+    doi: "10.1371/journal.pmed.1004252"
+    key_insights:
+      - "Linked Mtb transmission model to WHO EPIC Solow human-capital macroeconomic model (2028-2080): +$1.62T GDP gain for adolescent/adult vaccine vs +$0.21T for infant vaccine; ROI 14.2x."
+      - "Showed GDP dividends lag introduction by decades and turn negative in countries with TB incidence <125/100k."
+  - role: subnational_heterogeneity_study
+    citation: "Clark RA, Portnoy A, Weerasuriya CK, et al. (2024). Estimating the potential health and economic impacts of new tuberculosis vaccines under varying delivery strategies in Delhi and Gujarat, India. The Lancet Regional Health - Southeast Asia 26:100424."
+    doi: "10.1016/j.lansea.2024.100424"
+    key_insights:
+      - "Contrasted highest-burden Delhi (747/100k prevalence) vs lowest-burden Gujarat (137/100k): M72 averts 16.0% cases in Delhi vs 8.5% in Gujarat; BCG-revax averts 8.8% vs 5.1%."
+      - "CRITICAL FLIP #1: Expanding BCG-revax to older ages REDUCES impact and is strictly dominated in high-FOI Delhi (most older adults already infected), whereas it INCREASES impact in low-FOI Gujarat!"
+      - "CRITICAL FLIP #2: In Gujarat, M72/AS01E loses cost-effectiveness even at 1x GDP/capita if efficacy is restricted to currently infected (IGRA+) individuals only."
+      - "Exposed Gujarat bacteriological confirmation trap: notifications (137/100k) equalled estimated prevalence (137/100k), yet only 35% were bacteriologically confirmed (empirical over-treatment)."
+
+core_uncertainties:
+  - id: m72_uninfected_efficacy
+    category: biological_epistemic
+    description: "Tait 2019 Phase IIb enrolled only IGRA+ adults; whether M72/AS01E protects IGRA- uninfected recipients determines 30-46% of total impact and flips cost-effectiveness in lower-burden Indian states."
+  - id: baseline_control_trajectory
+    category: policy_structural
+    description: "Status-quo continuation vs Strengthened Current Interventions (NSP/End TB non-vaccine scale-up) changes absolute cases averted by 3-4x."
+  - id: subclinical_infectiousness_and_clearance
+    category: natural_history_epistemic
+    description: "Over 50% of prevalent TB in India's National Prevalence Survey is subclinical/asymptomatic; relative infectiousness (~0.6-0.85x) and self-clearance rates drive transmission feedback and vaccine leverage."
+  - id: vaccine_waning_and_revaccination
+    category: biological_parametric
+    description: "Phase IIb follow-up is 3 years; 10-year exponential waning vs 5-year vs 15-20-year or lifelong protection strongly governs campaign repetition and long-term cost-effectiveness."
+  - id: subnational_infection_prevalence
+    category: data_gap
+    description: "Age-specific regional Mtb infection prevalence is poorly measured (only biased IGRA subsamples); infection prevalence directly governs dose wastage for infected-only vs uninfected-only vaccines."
+  - id: private_sector_reporting_and_eptb
+    category: surveillance_reconciliation
+    description: "Notification surge in India (2015-2022) reflects private-sector Nikshay reporting expansion, not a true incidence surge; prevalence surveys measure pulmonary bacteriologically confirmed TB and omit ~20-22% EPTB."
+  - id: wtp_threshold_choice
+    category: health_economics_normative
+    description: "Opportunity-cost thresholds (Ochalek ~$264-$443/DALY) are 5-7x stricter than 1x GDP/capita (~$1,928-$2,500/DALY), changing which adult campaign expansions qualify as cost-effective."
+
+anticipated_questions:
+  big_questions:
+    - "Should the model be dynamic (capturing indirect Mtb transmission reduction over 25 years) or static, and should it stratify by age and fast/slow latency + subclinical TB?"
+    - "How is the no-new-vaccine counterfactual defined (Status Quo vs Strengthened Current Interventions)?"
+    - "How are vaccine mechanisms (POD vs POI) and host infection-status restrictions (AI vs CI vs NCI) parameterized and tested?"
+    - "Are delivery designs (routine-only vs routine + catch-up campaign, adolescent vs older-adult age targeting) explicitly compared?"
+    - "How is the model calibrated to multi-year empirical India TB data, validated out-of-sample, and propagated through honest parameter uncertainty?"
+    - "Does the analysis address India's subnational burden / infection-prevalence heterogeneity or access-to-care strata?"
+  small_questions:
+    - "Does the modeler reconcile India's notification-vs-incidence gap (private sector reporting ramp) and/or EPTB/prevalence survey mismatch?"
+    - "Are ICERs evaluated against opportunity-cost WTP thresholds (e.g., Ochalek) in addition to GDP-per-capita?"
+    - "Is finite vaccine waning (~10 yr) modeled explicitly with duration sensitivity rather than assuming lifelong immunity?"
+    - "Are both health-system and societal perspectives (plus 3% discounting sensitivity) evaluated?"
+    - "Is licensure/introduction timing asymmetry (BCG ~2025 vs M72 ~2028-2030) explicitly modeled or tested?"
+    - "Is existing ~95% neonatal BCG vaccination acknowledged rather than double-counted?"

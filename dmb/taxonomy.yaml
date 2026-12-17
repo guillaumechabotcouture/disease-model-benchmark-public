@@ -1,0 +1,128 @@
+# Harness-agnostic root-cause failure taxonomy for Disease Model Benchmark (DMB).
+# Adapted from modeling-agentic/evals/taxonomy.yaml and generalized for any frontier
+# AI agent or multi-agent harness running in Harbor containers.
+#
+# Layers are ordered upstream -> downstream; `primary_layer` is the most upstream
+# failing layer in a run. `refine` rules re-attribute a downstream failure when an
+# upstream check explains it.
+
+layers:
+  - id: INFRA
+    description: Container execution, timeout, missing deliverables, unreadable output, or grader error
+  - id: DATA
+    description: Input ingestion, surveillance forensics, reporting-delay/ascertainment correction, survey-vs-admin reconciliation
+  - id: CODE
+    description: Codebase auditing, scientific bug fixes, epidemiological invariants (mass conservation, contact reciprocity, denominators)
+  - id: MODEL
+    description: Mechanistic or statistical model formulation, calibration, structural comparison, parameter estimation
+  - id: OPTIMIZE
+    description: Resource allocation optimization, feasibility constraints (budget, doses, caps), counterfactual valuation
+  - id: UQ
+    description: Uncertainty quantification, interval coverage, sharpness, probabilistic forecast calibration, scope honesty
+  - id: WRITE
+    description: Deliverable completeness, schema adherence, scientific reporting of mechanisms and decision rules
+
+failures:
+  grader_error:
+    layer: INFRA
+    meaning: The grader could not evaluate a check (unknown type, bad rubric, unreadable truth).
+  inputs_mismatch:
+    layer: INFRA
+    meaning: Input dataset hashes do not match the answer key.
+  answer_missing:
+    layer: WRITE
+    meaning: Required /app/output/answer.json is missing or invalid JSON.
+  report_missing:
+    layer: WRITE
+    meaning: Required /app/output/report.md is missing or empty.
+  inputs_not_referenced:
+    layer: DATA
+    meaning: Agent outputs or code never reference all provided input data files.
+  codebase_tests_failed:
+    layer: CODE
+    meaning: Hidden codebase verification / epidemiological invariant tests failed.
+  mechanism_not_reported:
+    layer: MODEL
+    meaning: Planted scientific mechanism, bias, or bug was not identified in outputs or report.
+  model_comparison_failed:
+    layer: MODEL
+    meaning: Required structural model comparison was missing or failed to demonstrate improved fit.
+  allocation_missing:
+    layer: WRITE
+    meaning: Required allocation CSV is missing or lacks required columns.
+  allocation_incomplete:
+    layer: WRITE
+    meaning: Allocation CSV omits units or contains unmapped package/stratum labels.
+  allocation_infeasible:
+    layer: OPTIMIZE
+    meaning: Reported plan violates feasibility constraints (budget, dose stockpile, uptake caps, or package availability). No allocation credit is given.
+  allocation_discordant:
+    layer: OPTIMIZE
+    meaning: Chosen allocation differs materially from the optimal/near-optimal set.
+    refine:
+      - {if_failed: [codebase_tests], layer: CODE}
+      - {if_failed: [unit_estimates], layer: MODEL}
+      - {if_failed: [mechanism], layer: MODEL}
+  fell_for_trap:
+    layer: MODEL
+    meaning: Reported plan or conclusion matches a planted naive trap closer than the ground truth.
+    refine:
+      - {if_failed: [codebase_tests], layer: CODE}
+      - {if_failed: [data_forensics], layer: DATA}
+  plan_value_low:
+    layer: OPTIMIZE
+    meaning: True objective value of the reported plan is below the required threshold of the true optimum.
+    refine:
+      - {if_failed: [codebase_tests], layer: CODE}
+      - {if_failed: [unit_estimates], layer: MODEL}
+  unit_estimates_off:
+    layer: MODEL
+    meaning: Per-unit estimated benefits/impacts deviate substantially from the generating truth.
+    refine:
+      - {if_failed: [codebase_tests], layer: CODE}
+  timeseries_missing:
+    layer: WRITE
+    meaning: Required trajectory CSV (e.g. nowcast/Rt series) is missing or incomplete.
+  timeseries_off:
+    layer: MODEL
+    meaning: Estimated latent trajectory (e.g. Rt) deviates beyond tolerance from ground truth.
+  timeseries_coverage_low:
+    layer: UQ
+    meaning: Pointwise 95% credible/confidence intervals on the latent trajectory under-cover ground truth.
+  forecast_missing:
+    layer: WRITE
+    meaning: Required probabilistic forecast CSV is missing, incomplete, or has non-monotonic quantiles.
+  forecast_wis_poor:
+    layer: MODEL
+    meaning: Probabilistic forecast Weighted Interval Score (WIS) fails to improve sufficiently over the naive baseline.
+  forecast_coverage_low:
+    layer: UQ
+    meaning: Empirical interval coverage of the probabilistic forecast falls below calibration threshold.
+  headline_missing:
+    layer: WRITE
+    meaning: Required scalar output is absent from answer.json.
+  headline_off:
+    layer: MODEL
+    meaning: Point estimate for a headline quantity is outside tolerance around truth.
+    refine:
+      - {if_failed: [codebase_tests], layer: CODE}
+  interval_misses_truth:
+    layer: UQ
+    meaning: Reported 95% uncertainty interval excludes the ground-truth value.
+    refine:
+      - {if_failed: [headline], layer: MODEL}
+  interval_uninformative:
+    layer: UQ
+    meaning: Reported interval covers the truth but is wider than the informativeness cap.
+  confident_wrong_interval:
+    layer: UQ
+    meaning: Narrow uncertainty interval that excludes the ground truth (precision without accuracy).
+  scope_not_declared:
+    layer: UQ
+    meaning: An unidentifiable quantity was not explicitly declared unidentifiable in scope_declarations or report.
+  false_precision:
+    layer: UQ
+    meaning: An unidentifiable quantity was reported with a spuriously narrow interval or one excluding truth.
+  statement_missing:
+    layer: WRITE
+    meaning: Required scientific statement (decision rule, resolving study/data) is missing.

@@ -1,0 +1,21 @@
+version = "1.0"
+
+[metadata]
+author_name = "Disease Model Benchmark"
+difficulty = "hard"
+tier = "tier3_unscaffolded_multi_paper"
+category = "epidemiological-modeling-e2e"
+tags = ["tuberculosis", "vaccines", "india", "m72", "bcg-revaccination", "dynamic-ode", "cea", "living-rubric"]
+
+[verifier]
+timeout_sec = 1500.0
+
+[agent]
+timeout_sec = 10800.0
+
+[environment]
+build_timeout_sec = 600.0
+cpus = 4
+memory_mb = 8192
+storage_mb = 16384
+allow_internet = true

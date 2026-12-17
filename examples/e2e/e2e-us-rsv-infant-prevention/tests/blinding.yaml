@@ -1,0 +1,26 @@
+# Hidden blinding manifest for e2e-us-rsv-infant-prevention (never visible to agent).
+# Blocks fetching, cloning, or citing the target published cost-effectiveness modeling studies
+# whose analyses serve as the blinded structural reference anchors.
+task_id: e2e-us-rsv-infant-prevention
+study_class: E_perturbed_landmark
+evidence_cutoff_date: "2024-12-31"
+strict_cutoff: false
+
+blocked_dois:
+  - "10.1016/j.lana.2023.100629"    # Shoukat et al., Lancet Reg Health Americas 2023
+  - "10.1542/peds.2024-066461"     # Hutton et al., Pediatrics 2024 (ACIP CEA)
+  - "10.1016/j.vaccine.2023.08.055" # Related CEA if matched
+
+blocked_pmids:
+  - "38045610"
+  - "PMC10682570"
+
+blocked_urls:
+  - "github.com/affans/rsv"
+  - "github.com/abdollahi/rsv"
+  - "10.1016/j.lana.2023.100629"
+  - "10.1542/peds.2024-066461"
+
+blocked_phrases:
+  - "cost-effectiveness analysis of nirsevimab and maternal rsvpref vaccine strategies for prevention of respiratory syncytial virus disease among infants in canada"
+  - "cost-effectiveness of nirsevimab for respiratory syncytial virus in infants and young children"

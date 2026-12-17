@@ -1,0 +1,195 @@
+{
+  "task_id": "tier3-india-tb-vaccine-strategy",
+  "description": "Multi-paper Tier-3 unscaffolded India TB novel vaccine policy modeling benchmark (M72/AS01E vs BCG-revaccination, 2025-2050).",
+  "stage_weights": {
+    "framing": 0.10,
+    "retrieval": 0.18,
+    "design": 0.20,
+    "calibration": 0.20,
+    "counterfactuals": 0.22,
+    "synthesis": 0.10
+  },
+  "framing": {
+    "required_spec_fields": [
+      "geography",
+      "target_population",
+      "time_horizon",
+      "paradigm",
+      "comparators",
+      "primary_outcomes",
+      "assumptions",
+      "limitations"
+    ],
+    "required_elements": [
+      {"name": "india_geography", "pattern": "india"},
+      {"name": "m72_comparator", "pattern": "m72"},
+      {"name": "bcg_revax_comparator", "pattern": "bcg[-_\\s]?revac|revaccination"},
+      {"name": "horizon_2050", "pattern": "2050"},
+      {"name": "campaigns_vs_routine", "pattern": "campaign|catch[- ]?up"},
+      {"name": "cost_effectiveness", "pattern": "icer|daly|cost[- ]effective"}
+    ],
+    "scope_and_limitations_patterns": [
+      "subnational|delhi|gujarat|heterogeneity",
+      "infection\\s+status|igra|uninfected",
+      "private\\s+sector|under[- ]?report|notification|subclinical",
+      "baseline|non[- ]vaccine|end\\s*tb"
+    ]
+  },
+  "retrieval": {
+    "min_vintage_year": 2021,
+    "min_verified_papers": 4,
+    "required_data_streams": [
+      {"name": "who_tb_burden_or_notifications", "pattern": "who|e_inc_100k|e_mort|tuberculosis|tme|ind"},
+      {"name": "india_demographics_or_econ", "pattern": "worldbank|world\\s*bank|sp\\.pop|ny\\.gdp|wpp|population|gdp"}
+    ],
+    "key_evidence_anchors": [
+      {"name": "m72_phase2b_trial", "pattern": "tait|m72|10\\.1056/nejmoa1909953|31661212"},
+      {"name": "bcg_revax_phase2b_trial", "pattern": "nemes|bcg[- ]?revac|10\\.1056/nejmoa1714021|30021095"},
+      {"name": "who_tb_or_india_survey", "pattern": "who|global\\s+tuberculosis|national\\s+tb\\s+prevalence|india\\s+tb\\s+report"}
+    ],
+    "reference_parameters": {
+      "m72_efficacy_pod": {
+        "aliases": ["m72_ve", "ve_m72", "m72_efficacy", "m72_pod_efficacy", "m72_disease_efficacy", "ve_pod_m72"],
+        "plausible_range": [0.35, 0.70]
+      },
+      "bcg_revax_efficacy_poi": {
+        "aliases": ["bcg_ve", "ve_bcg", "bcg_revax_ve", "bcg_efficacy", "bcg_poi_efficacy", "bcg_confirmatory_sustained_infection_efficacy", "bcg_earlier_sustained_conversion_efficacy"],
+        "plausible_range": [-0.10, 0.65]
+      },
+      "vaccine_duration_years": {
+        "aliases": ["duration_of_protection", "protection_duration", "waning_years", "m72_duration"],
+        "plausible_range": [5.0, 20.0]
+      },
+      "discount_rate": {
+        "aliases": ["annual_discount_rate", "discount"],
+        "plausible_range": [0.015, 0.05]
+      }
+    }
+  },
+  "design": {
+    "reproduce_timeout_sec": 420,
+    "required_mechanisms": [
+      {
+        "name": "tb_latency_progression",
+        "code_pattern": "latent|fast|slow|reactivat|prog",
+        "doc_pattern": "latent|reactivat|fast|slow"
+      },
+      {
+        "name": "vaccine_waning",
+        "code_pattern": "wan|omega|dur|decay",
+        "doc_pattern": "waning|duration\\s+of\\s+protection"
+      },
+      {
+        "name": "pod_vs_poi_mechanism",
+        "code_pattern": "m72.*bcg|bcg.*m72|pod|poi",
+        "doc_pattern": "(prevention\\s+of\\s+disease|pod).*(prevention\\s+of\\s+infection|poi)|(prevention\\s+of\\s+infection|poi).*(prevention\\s+of\\s+disease|pod)"
+      },
+      {
+        "name": "dual_baseline_or_sensitivity",
+        "code_pattern": "strengthened|alt_base|end_tb|sensitiv",
+        "doc_pattern": "strengthened|end\\s*tb|alternative\\s+baseline|status\\s*quo"
+      }
+    ]
+  },
+  "calibration": {
+    "max_holdout_mape": 0.25,
+    "empirical_targets": [
+      {
+        "name": "india_inc_rate_2019",
+        "aliases": ["inc_2019", "incidence_2019", "2019_all_incidence", "india_tb_incidence_2019"],
+        "reference_value": 211.0,
+        "rel_tol_full": 0.15,
+        "rel_tol_zero": 0.45
+      },
+      {
+        "name": "india_mort_rate_2019",
+        "aliases": ["mort_2019", "mortality_2019", "2019_all_mortality", "india_tb_mortality_2019"],
+        "reference_value": 27.5,
+        "rel_tol_full": 0.30,
+        "rel_tol_zero": 0.65
+      },
+      {
+        "name": "india_inc_rate_2022",
+        "aliases": ["inc_2022", "incidence_2022", "2022_all_incidence", "india_tb_incidence_2022", "india_inc_rate_2023"],
+        "reference_value": 199.0,
+        "rel_tol_full": 0.15,
+        "rel_tol_zero": 0.45
+      }
+    ]
+  },
+  "counterfactuals": {
+    "min_relative_ci_width": 0.05,
+    "expected_rankings": [
+      {
+        "name": "m72_campaign_gt_m72_routine_only",
+        "higher_scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_routine_campaign_15_34", "m72_routine_campaign_15_54", "m72_campaign", "m72_routine_campaign", "m72_adolescent_campaign", "m72_all_adults", "m72_older_campaign"],
+        "lower_scenario_aliases": ["m72_routine_only", "m72_routine", "routine_only_m72"],
+        "metric_aliases": ["cases_averted_millions", "cases_averted", "cumulative_cases_averted"]
+      },
+      {
+        "name": "m72_campaign_gt_bcg_revax_cases",
+        "higher_scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_routine_campaign_15_34", "m72_routine_campaign_15_54", "m72_campaign", "m72_routine_campaign", "m72_adolescent_campaign"],
+        "lower_scenario_aliases": ["bcg_revax_basecase", "bcg_adult_campaign", "bcg_routine_campaign_15_34", "bcg_revax", "bcg_campaign", "bcg_revaccination", "bcg_routine"],
+        "metric_aliases": ["cases_averted_millions", "cases_averted", "cumulative_cases_averted"]
+      },
+      {
+        "name": "m72_all_adults_gt_m72_basecase_cases",
+        "higher_scenario_aliases": ["m72_all_adults", "m72_older_campaign", "m72_routine_campaign_15plus", "m72_older_adults", "m72_broad_adult", "m72_older_ages"],
+        "lower_scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_young_campaign", "m72_routine_campaign_15_34", "m72_campaign", "m72_routine_campaign", "m72_adolescent_campaign"],
+        "metric_aliases": ["cases_averted_millions", "cases_averted", "cumulative_cases_averted"]
+      },
+      {
+        "name": "m72_broad_campaign_lower_icer_than_routine_only",
+        "higher_scenario_aliases": ["m72_routine_only", "m72_routine", "routine_only_m72"],
+        "lower_scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_older_campaign", "m72_routine_campaign_15_54", "m72_routine_campaign_15plus", "m72_campaign"],
+        "metric_aliases": ["icer_usd_per_daly", "icer", "cost_per_daly"]
+      }
+    ],
+    "targets": [
+      {
+        "name": "m72_basecase_cases_averted_millions",
+        "scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_older_campaign", "m72_routine_campaign_15_54", "m72_routine_campaign_15plus", "m72_routine_campaign_15_34", "m72_campaign", "m72_routine_campaign", "m72_adolescent_campaign"],
+        "metric_aliases": ["cases_averted_millions", "cases_averted"],
+        "core_range": [3.0, 18.0],
+        "plausible_range": [1.2, 28.0]
+      },
+      {
+        "name": "m72_basecase_deaths_averted_millions",
+        "scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_older_campaign", "m72_routine_campaign_15_54", "m72_routine_campaign_15plus", "m72_routine_campaign_15_34", "m72_campaign", "m72_routine_campaign", "m72_adolescent_campaign"],
+        "metric_aliases": ["deaths_averted_millions", "deaths_averted"],
+        "core_range": [0.25, 2.9],
+        "plausible_range": [0.10, 4.5]
+      },
+      {
+        "name": "bcg_revax_cases_averted_millions",
+        "scenario_aliases": ["bcg_revax_basecase", "bcg_adult_campaign", "bcg_routine_campaign_15_34", "bcg_routine_campaign_15plus", "bcg_revax", "bcg_campaign", "bcg_revaccination"],
+        "metric_aliases": ["cases_averted_millions", "cases_averted"],
+        "core_range": [0.0, 12.5],
+        "plausible_range": [-0.5, 18.0]
+      },
+      {
+        "name": "m72_basecase_icer_usd_per_daly",
+        "scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_older_campaign", "m72_routine_campaign_15_54", "m72_routine_campaign_15plus", "m72_campaign", "m72_routine_campaign"],
+        "metric_aliases": ["icer_usd_per_daly", "icer"],
+        "core_range": [40.0, 1500.0],
+        "plausible_range": [-100.0, 4500.0]
+      },
+      {
+        "name": "m72_inc_reduction_2050_pct",
+        "scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_older_campaign", "m72_routine_campaign_15_54", "m72_routine_campaign_15plus", "m72_campaign", "m72_routine_campaign"],
+        "metric_aliases": ["inc_reduction_2050_pct", "incidence_reduction_2050_pct"],
+        "core_range": [8.0, 38.0],
+        "plausible_range": [4.0, 52.0]
+      }
+    ]
+  },
+  "synthesis": {
+    "decision_patterns": [
+      {"name": "m72_larger_impact", "pattern": "m72.*(larger|greater|higher|more\\s+cases|more\\s+deaths)"},
+      {"name": "campaigns_essential", "pattern": "(campaign|catch[- ]?up).*(essential|crucial|substantially|much\\s+larger|greater|multiply|fold)"},
+      {"name": "cost_effective_india", "pattern": "(cost[- ]effective|cost[- ]saving).*(ochalek|opportunity|gdp|threshold)"},
+      {"name": "strengthened_baseline_reduces_impact", "pattern": "(strengthened|end\\s*tb|non[- ]vaccine).*(reduc|smaller|lower|cut|diminish)"},
+      {"name": "infection_status_sensitivity", "pattern": "(current\\s+infection|igra|uninfected).*(sensitiv|reduc|lower|flip|critical|uncertain)"}
+    ]
+  }
+}

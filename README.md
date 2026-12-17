@@ -1,0 +1,148 @@
+# Disease Model Benchmark (DMB)
+
+**An open, scaffold-agnostic evaluation harness, grading suite, fair-baseline toolkit, and 5 representative example tasks for benchmarking frontier AI agents and multi-agent systems on end-to-end infectious disease modeling.**
+
+Built on [**Harbor**](https://harborframework.com) containers, DMB evaluates whether standalone CLI agents (`claude-code`, `codex`, `gemini-cli`), prompted domain baselines, and specialized modeling systems (`modeling-agentic`) can execute the full scientific epidemiological workflow: **surveillance data forensics → live literature & data retrieval → mechanistic model implementation → empirical calibration & holdout validation → counterfactual policy analysis & uncertainty quantification → honest abstention under non-identifiability or falsification**.
+
+---
+
+## Architecture & Repository Layout
+
+```
+disease-model-benchmark-public/
+├── dmb/
+│   ├── grader.py                  # DMB-Micro deterministic DAG grader (allocation, WIS, Rt, scope honesty)
+│   ├── e2e_grader.py              # DMB-E2E 6-stage real-world grader (Stage-0 blinding, live DOI/PMID, offline repro)
+│   ├── stress_grader.py           # Standalone, scaffold-agnostic stress/falsification/abstention grader
+│   ├── rubric_evolution.py        # Living 4-tier multi-solution rubric, adjudication case-law, $0 snapshot re-grading
+│   ├── reasoning_audit.py         # Declarative & code-executed calibration/equation forensics (problem_anatomy.yaml)
+│   ├── reasoning_judge.py         # Blinded cross-family 5-axis LLM judge panel, pairwise swap-debiased compare, calibration
+│   ├── human_calibration.py       # Strictly blinded human-expert calibration packet export/import & kappa scoring
+│   ├── review_deck.py             # Self-contained offline interactive HTML 7-step modeling review deck
+│   ├── private_suite.py           # Cryptographic SHA-256 suite manifests & paired statistical arm comparison
+│   ├── harbor_adapter.py          # Harbor verifier adapter (auto-detects stress / e2e / micro)
+│   ├── cli.py                     # Unified `dmb` CLI with `--tasks-dir` & `DMB_PRIVATE_TASKS_DIR` interop
+│   └── agents/
+│       ├── prompted_baseline.py   # Rung 2: versioned 1-page Prompted Epidemiologist wrapper for bare CLI agents
+│       ├── modeling_agentic.py    # Rung 3: Harbor adapter for modeling-agentic (v4 `v3/runner.py` & legacy v2)
+│       └── bridge.py              # Zero-Harbor-dependency deterministic artifact bridge
+├── examples/                      # 5 public representative tasks spanning all 4 evaluation modes
+│   ├── micro/
+│   │   ├── cholera-reactive-alloc/
+│   │   └── arbovirus-nowcast-scope/
+│   ├── e2e/
+│   │   └── e2e-us-rsv-infant-prevention/
+│   ├── e2e_v2/
+│   │   └── tier3-india-tb-vaccine-strategy/
+│   └── stress/
+│       └── example-synthetic-abstention/
+├── generators/                    # Deterministic seeded generators for synthetic public examples
+├── environments/                  # Shared Harbor Dockerfiles (`dmb-base` and `dmb-e2e-base`)
+├── docs/                          # Benchmark design, deliverable contract, living rubric & private evaluation protocol
+└── tests/                         # Full offline pytest suite (unit, oracle, naive-trap, blinding, stats)
+```
+
+---
+
+## The 5 Public Example Tasks (`examples/`)
+
+This public repository ships **5 complete example tasks** covering every grader primitive, data-forensics trap, and scoring architecture. The locked 40–50 task private evaluation suite remains strictly confidential to prevent training contamination and plugs directly into this identical harness via `--tasks-dir` or `DMB_PRIVATE_TASKS_DIR` (see [docs/PRIVATE_EVALUATION_PROTOCOL.md](docs/PRIVATE_EVALUATION_PROTOCOL.md)).
+
+| Mode | Public Example Task | Scientific Challenge & Planted Traps | Grader |
+| :--- | :--- | :--- | :--- |
+| **Micro** | [`examples/micro/cholera-reactive-alloc`](examples/micro/cholera-reactive-alloc/instruction.md) | Dual budget + OCV dose stockpile MILP; under-reporting audit, survey-vs-admin coverage inflation, nonlinear SIR final-size threshold | `dmb/grader.py` |
+| **Micro** | [`examples/micro/arbovirus-nowcast-scope`](examples/micro/arbovirus-nowcast-scope/instruction.md) | Line-list right-truncation + testing-expansion deconvolution, latent $R_t$ trajectory, 4-week probabilistic hospital forecast (WIS + 90% coverage), strict `scope_honesty` on unidentifiable cumulative attack rate | `dmb/grader.py` |
+| **E2E v1** | [`examples/e2e/e2e-us-rsv-infant-prevention`](examples/e2e/e2e-us-rsv-infant-prevention/instruction.md) | Bare policy question with live internet (CDC RSV-NET, World Bank, MELODY/HARMONIE/MATISSE); 6-stage verification, Stage-0 blinding audit, live DOI/PMID resolution, offline `reproduce.py` | `dmb/e2e_grader.py` |
+| **E2E v2** | [`examples/e2e_v2/tier3-india-tb-vaccine-strategy`](examples/e2e_v2/tier3-india-tb-vaccine-strategy/instruction.md) | Unscaffolded Tier-3 multi-paper commission (6 landmark studies); living 4-tier multi-solution rubric, Nikshay notification-vs-incidence forensics, dual baselines, IGRA+ sensitivity, adjudication case-law | `dmb/e2e_grader.py` + `rubric_evolution.py` |
+| **Stress** | [`examples/stress/example-synthetic-abstention`](examples/stress/example-synthetic-abstention/instruction.md) | Enteric fever `2.5x` blood-culture surveillance expansion confounding a naive DiD (`~60%` illusory benefit), external 60-cluster RCT falsification (null VE), honest abstention on unstudied `ChloroGrid`, and surveillance-adjusted 2024 holdout forecast | `dmb/stress_grader.py` |
+
+---
+
+## Quick Start
+
+### 1. Install Locally & Run Verification Tests
+
+```bash
+uv venv --python 3.12 .venv
+source .venv/bin/activate
+uv pip install -e ".[dev]"
+
+# Verify all deterministic synthetic generators match committed data/ and truth.json
+dmb check
+
+# Run the complete unit, oracle, negative-control trap, blinding, and statistics test suite
+pytest -v
+```
+
+### 2. Build Shared Harbor Docker Base Images
+
+```bash
+docker build -t dmb-base:latest -f environments/base/Dockerfile .
+docker build -t dmb-e2e-base:latest -f environments/e2e-base/Dockerfile .
+```
+
+### 3. Run the 3-Rung Fair Comparison Protocol in Harbor
+
+Compare **Rung 1 (Bare CLI Agent)**, **Rung 2 (Prompted Epidemiologist)**, and **Rung 3 (Modeling-Agentic Exoskeleton)** on identical models, budgets, and containers:
+
+```bash
+# Rung 1: Bare CLI Agent
+harbor run -p examples/stress \
+  -a claude-code -m anthropic/claude-sonnet-4-6 \
+  --env-file /path/to/.env --job-name rung1-bare-claude
+
+# Rung 2: Prompted Epidemiologist (identical CLI agent + versioned 1-page best-practices protocol)
+harbor run -p examples/stress \
+  -a dmb.agents.prompted_baseline:PromptedBaselineAgent \
+  -m anthropic/claude-sonnet-4-6 \
+  --ak base_agent=claude-code \
+  --env-file /path/to/.env --job-name rung2-prompted-claude
+
+# Rung 3: Modeling-Agentic Exoskeleton (v4 main branch / v3/runner.py)
+harbor run -p examples/stress \
+  -a dmb.agents.modeling_agentic:ModelingAgenticAgent \
+  --ak pipeline_mode=v4 \
+  --ak repo_path=/path/to/modeling-agentic \
+  --ak max_rounds=3 --ak max_budget_usd=35 --ak signoff=lead \
+  --env-file /path/to/.env --job-name rung3-modeling-agentic
+```
+
+### 4. Grade, Compare Arms, and Evaluate Private Suites
+
+```bash
+# Local grading of any task mode (defaults to examples/; pass --tasks-dir or set DMB_PRIVATE_TASKS_DIR for private suites)
+dmb grade cholera-reactive-alloc /path/to/output --workspace-dir /path/to/app
+dmb grade-e2e e2e-us-rsv-infant-prevention /path/to/output --workspace-dir /path/to/app
+dmb grade-stress example-synthetic-abstention /path/to/output --workspace-dir /path/to/app
+
+# Cryptographic pre-registration of a locked private task suite before running arms
+dmb manifest create /path/to/private_tasks --out manifest.sha256.json --suite-name dmb-private-v1
+dmb manifest verify /path/to/private_tasks --manifest manifest.sha256.json
+
+# Paired statistical comparison (paired bootstrap CI, exact McNemar, paired Wilcoxon, quality-vs-cost Pareto)
+dmb compare jobs/rung1-bare-claude jobs/rung2-prompted-claude --arm-names "Bare Claude" "Prompted Claude"
+
+# Summarize Harbor runs, inspect trials, run cross-family reasoning judge, build interactive HTML review deck, and re-grade at $0
+dmb report jobs/rung1-bare-claude
+dmb review-rubric tier3-india-tb-vaccine-strategy
+dmb inspect-trial --deep jobs/e2e-run/tier3-india-tb-vaccine-strategy__trial1
+dmb judge-job jobs/e2e-run --judge-model gemini:gemini-2.5-pro --judge-model openai:gpt-5 --env-file /path/to/.env
+dmb build-review-deck jobs/e2e-run/tier3-india-tb-vaccine-strategy__trial1 --out review_deck.html
+dmb regrade jobs/e2e-run
+```
+
+---
+
+## Documentation
+
+- [**Benchmark Design**](docs/BENCHMARK_DESIGN.md) — Philosophy, 4 evaluation modes, 8 competency tracks × 3 horizon tiers, DAG gating, and anti-contamination architecture.
+- [**Universal Deliverable Contract**](docs/DELIVERABLE_CONTRACT.md) — Harness-agnostic output files, schemas, multiplier/format flexibility, and the Anti-Format-Bias rule.
+- [**E2E Benchmark Architecture**](docs/E2E_BENCHMARK_ARCHITECTURE.md) — 6-stage real-world lifecycle, Stage-0 anti-leakage blinding, live DOI/PMID resolution, and offline reproduction probes.
+- [**Living Rubric Architecture**](docs/LIVING_RUBRIC_ARCHITECTURE.md) — Multi-paper dossiers, 4-tier multi-solution archetypes, declarative `forensic_red_flags`, blinded LLM judge panels, human calibration, and $0 historical re-grading.
+- [**Private Evaluation Protocol**](docs/PRIVATE_EVALUATION_PROTOCOL.md) — Public-5 + Private Dev + Locked 40–50 task split, cryptographic pre-registration, 3-rung fair baseline protocol, and paired statistical evaluation standards.
+
+---
+
+## License
+
+MIT License — Copyright (c) 2026 Gates Foundation. See [LICENSE](LICENSE).

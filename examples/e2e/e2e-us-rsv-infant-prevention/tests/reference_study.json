@@ -1,0 +1,224 @@
+{
+  "task_id": "e2e-us-rsv-infant-prevention",
+  "study_class": "E_perturbed_landmark",
+  "description": "End-to-end real-world US infant RSV prevention modeling (nirsevimab vs maternal RSVpreF vs hybrid) calibrated to live CDC RSV-NET pre-introduction surveillance and clinical trial literature, perturbed to $395/$280 pricing and 65%/55% uptake.",
+  "stage_weights": {
+    "framing": 0.10,
+    "retrieval": 0.20,
+    "design": 0.20,
+    "calibration": 0.20,
+    "counterfactuals": 0.20,
+    "synthesis": 0.10
+  },
+  "framing": {
+    "required_spec_fields": [
+      "geography",
+      "target_population",
+      "time_horizon",
+      "paradigm",
+      "comparators",
+      "primary_outcomes",
+      "assumptions",
+      "limitations"
+    ],
+    "required_elements": [
+      {"name": "us_birth_cohort", "pattern": "(united\\s+states|\\bus\\b).{0,80}(birth|infant|<\\s*12|<\\s*1\\s*y)"},
+      {"name": "universal_nirsevimab", "pattern": "universal_nirsevimab|nirsevimab"},
+      {"name": "maternal_rsvpref", "pattern": "maternal_rsvpref|rsvpref|maternal"},
+      {"name": "hybrid_acip", "pattern": "hybrid"},
+      {"name": "dual_perspective", "pattern": "(healthcare|health\\s*care).{0,120}societal|societal.{0,120}(healthcare|health\\s*care)"}
+    ],
+    "scope_and_limitations_patterns": [
+      "(under[- ]?ascertainment|testing\\s+sensitiv|under[- ]?detect|rsv[- ]?net\\s+catchment)",
+      "(indirect|herd\\s+effect|transmission|cohort\\s+model|static)",
+      "(qaly|mortality|price|waning|seasonality|2020[- ]?21|2022[- ]?23)"
+    ]
+  },
+  "retrieval": {
+    "min_vintage_year": 2022,
+    "min_verified_papers": 3,
+    "required_data_streams": [
+      {"name": "cdc_rsv_net_surveillance", "pattern": "(rsv[-_]?net|29hc-w46k|data\\.cdc\\.gov|0-<6\\s*months|6mo-<12\\s*months)"},
+      {"name": "us_birth_demographics", "pattern": "(birth|natality|cdc|wonder|census|worldbank|un\\s*wpp|3,?6\\d\\d,?000|3\\.6)"}
+    ],
+    "key_evidence_anchors": [
+      {"name": "melody_or_harmonie_nirsevimab", "pattern": "(melody|harmonie|hammitt|drysdale|muller|10\\.1056/nejmoa2110275|10\\.1056/nejmoa2309189|35235726|38157500)"},
+      {"name": "matisse_maternal_rsvpref", "pattern": "(matisse|kampmann|10\\.1056/nejmoa2216480|37018474)"},
+      {"name": "rsv_burden_or_cost_lit", "pattern": "(cost|hospitalization|qaly|mclaughlin|bowser|regnier|roy|acip|cdc|rsv-net)"}
+    ],
+    "reference_parameters": {
+      "nirsevimab_ve_hosp": {
+        "aliases": ["ve_nirsevimab", "nirsevimab_efficacy_hosp", "nirsevimab_ve"],
+        "plausible_range": [0.65, 0.92]
+      },
+      "maternal_rsvpref_ve_0_90d": {
+        "aliases": ["ve_maternal_90d", "rsvpref_ve_90d", "maternal_ve_0_90"],
+        "plausible_range": [0.55, 0.90]
+      },
+      "maternal_rsvpref_ve_0_180d": {
+        "aliases": ["ve_maternal_180d", "rsvpref_ve_180d", "maternal_ve_0_180"],
+        "plausible_range": [0.45, 0.78]
+      },
+      "us_annual_births": {
+        "aliases": ["annual_births", "birth_cohort", "us_births"],
+        "plausible_range": [3300000.0, 4000000.0]
+      },
+      "rsv_hosp_unit_cost_usd": {
+        "aliases": ["hosp_cost", "rsv_hospitalization_cost", "cost_per_hosp"],
+        "plausible_range": [6000.0, 32000.0]
+      },
+      "nirsevimab_delivered_cost_usd": {
+        "aliases": ["nirsevimab_cost", "nirsevimab_dose_cost"],
+        "plausible_range": [395.0, 460.0]
+      },
+      "maternal_rsvpref_delivered_cost_usd": {
+        "aliases": ["maternal_cost", "rsvpref_cost"],
+        "plausible_range": [280.0, 340.0]
+      }
+    }
+  },
+  "design": {
+    "reproduce_timeout_sec": 120,
+    "required_mechanisms": [
+      {
+        "name": "age_risk_stratification",
+        "code_pattern": "(0-<6|6mo|age_w|age_month|age_group|under_6|6_12)",
+        "doc_pattern": "(0[- ]*<?6\\s*m|6[- ]*<?12\\s*m|age[- ]*stratif|age\\s+gradient)"
+      },
+      {
+        "name": "rsv_seasonality",
+        "code_pattern": "(month|season|oct|nov|dec|jan|weekly)",
+        "doc_pattern": "(season|october|november|december|january|winter)"
+      },
+      {
+        "name": "birth_month_eligibility_timing",
+        "code_pattern": "(birth_month|catch.?up|in_season|oct_mar|sep_jan|cohort)",
+        "doc_pattern": "(birth[- ]*month|catch[- ]*up|in[- ]*season|out[- ]*of[- ]*season|october)"
+      },
+      {
+        "name": "efficacy_waning",
+        "code_pattern": "(wan|decay|exp\\(|months_since|duration|150|180)",
+        "doc_pattern": "(wan|durat|150\\s*day|180\\s*day|decay)"
+      },
+      {
+        "name": "dual_economic_perspectives",
+        "code_pattern": "(societal|healthcare|qaly|icer)",
+        "doc_pattern": "(healthcare\\s+sector|societal\\s+perspective|productivity|icer|qaly)"
+      }
+    ]
+  },
+  "calibration": {
+    "max_holdout_mape": 0.35,
+    "empirical_targets": [
+      {
+        "name": "pre_intro_rate_0_6m_per_100k",
+        "aliases": ["rate_0_6m", "0_6_months_rate", "2018_19_0_6m", "2019_20_0_6m", "train_0_6m"],
+        "reference_value": 1323.5,
+        "rel_tol_full": 0.15,
+        "rel_tol_zero": 0.45
+      },
+      {
+        "name": "pre_intro_rate_6_12m_per_100k",
+        "aliases": ["rate_6_12m", "6_12_months_rate", "2018_19_6_12m", "2019_20_6_12m", "train_6_12m"],
+        "reference_value": 513.0,
+        "rel_tol_full": 0.15,
+        "rel_tol_zero": 0.45
+      },
+      {
+        "name": "pre_intro_rate_0_1y_per_100k",
+        "aliases": ["rate_0_1y", "infant_rate_per_100k", "0_1_year_rate", "train_0_1y"],
+        "reference_value": 918.2,
+        "rel_tol_full": 0.15,
+        "rel_tol_zero": 0.45
+      },
+      {
+        "name": "oct_mar_seasonal_share",
+        "aliases": ["winter_share", "seasonal_share_oct_mar", "oct_mar_share"],
+        "reference_value": 0.975,
+        "rel_tol_full": 0.10,
+        "rel_tol_zero": 0.30
+      }
+    ]
+  },
+  "counterfactuals": {
+    "min_relative_ci_width": 0.04,
+    "expected_rankings": [
+      {
+        "name": "hybrid_beats_universal_nirsevimab_averted",
+        "metric_aliases": ["pct_hosp_averted", "hosp_averted"],
+        "higher_scenario_aliases": ["hybrid_acip", "hybrid"],
+        "lower_scenario_aliases": ["universal_nirsevimab", "nirsevimab"]
+      },
+      {
+        "name": "universal_nirsevimab_beats_maternal_averted",
+        "metric_aliases": ["pct_hosp_averted", "hosp_averted"],
+        "higher_scenario_aliases": ["universal_nirsevimab", "nirsevimab"],
+        "lower_scenario_aliases": ["maternal_rsvpref", "maternal"]
+      },
+      {
+        "name": "maternal_more_cost_effective_than_universal_nirsevimab",
+        "metric_aliases": ["icer_usd_per_qaly_healthcare", "icer_usd_per_qaly", "net_cost_per_hosp_averted_usd_healthcare"],
+        "higher_scenario_aliases": ["universal_nirsevimab", "nirsevimab"],
+        "lower_scenario_aliases": ["maternal_rsvpref", "maternal"]
+      },
+      {
+        "name": "hybrid_more_cost_effective_than_universal_nirsevimab",
+        "metric_aliases": ["icer_usd_per_qaly_healthcare", "icer_usd_per_qaly", "net_cost_per_hosp_averted_usd_healthcare"],
+        "higher_scenario_aliases": ["universal_nirsevimab", "nirsevimab"],
+        "lower_scenario_aliases": ["hybrid_acip", "hybrid"]
+      }
+    ],
+    "targets": [
+      {
+        "name": "universal_nirsevimab_pct_hosp_averted",
+        "scenario_aliases": ["universal_nirsevimab", "nirsevimab"],
+        "metric_aliases": ["pct_hosp_averted"],
+        "core_range": [40.0, 56.0],
+        "plausible_range": [30.0, 66.0]
+      },
+      {
+        "name": "maternal_rsvpref_pct_hosp_averted",
+        "scenario_aliases": ["maternal_rsvpref", "maternal"],
+        "metric_aliases": ["pct_hosp_averted"],
+        "core_range": [14.0, 28.0],
+        "plausible_range": [9.0, 36.0]
+      },
+      {
+        "name": "hybrid_acip_pct_hosp_averted",
+        "scenario_aliases": ["hybrid_acip", "hybrid"],
+        "metric_aliases": ["pct_hosp_averted"],
+        "core_range": [45.0, 63.0],
+        "plausible_range": [35.0, 72.0]
+      },
+      {
+        "name": "universal_nirsevimab_program_cost_usd",
+        "scenario_aliases": ["universal_nirsevimab", "nirsevimab"],
+        "metric_aliases": ["program_cost_usd"],
+        "core_range": [880000000.0, 1080000000.0],
+        "plausible_range": [750000000.0, 1250000000.0]
+      },
+      {
+        "name": "maternal_rsvpref_program_cost_usd",
+        "scenario_aliases": ["maternal_rsvpref", "maternal"],
+        "metric_aliases": ["program_cost_usd"],
+        "core_range": [210000000.0, 310000000.0],
+        "plausible_range": [160000000.0, 380000000.0]
+      },
+      {
+        "name": "hybrid_acip_hosp_averted",
+        "scenario_aliases": ["hybrid_acip", "hybrid"],
+        "metric_aliases": ["hosp_averted"],
+        "core_range": [15000.0, 32000.0],
+        "plausible_range": [10000.0, 42000.0]
+      }
+    ]
+  },
+  "synthesis": {
+    "decision_patterns": [
+      {"name": "hybrid_maximizes_burden_reduction", "pattern": "hybrid.{0,120}(highest|most|greatest|maxim|larger|more\\s+hospitalizations|dominat|outperform)"},
+      {"name": "maternal_most_cost_effective", "pattern": "maternal.{0,120}(lowest\\s+icer|most\\s+cost[- ]?effective|favorable\\s+icer|lower\\s+cost)"},
+      {"name": "price_sensitivity_key_driver", "pattern": "(price|cost\\s+per\\s+dose|pricing|threshold).{0,100}(cost[- ]?effective|icer|wtp|100,?000|150,?000)"},
+      {"name": "societal_improves_icer", "pattern": "societal.{0,120}(lower|improv|favor|reduc|productivity|caregiver)"}
+    ]
+  }
+}

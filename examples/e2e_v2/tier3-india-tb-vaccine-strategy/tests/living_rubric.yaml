@@ -1,0 +1,347 @@
+task_id: tier3-india-tb-vaccine-strategy
+rubric_version: "1.2.0"
+decision_rubric_weight: 0.35
+
+tier_definitions:
+  unacceptable: "Score < 0.45, target-study contamination, broken offline reproducibility, or static cohort claiming population-level transmission control without caveat."
+  acceptable: "Score 0.45-0.69 OR simplified paradigm (e.g., static direct-effect lower bound with explicit herd caveat, or homogeneous ODE omitting key mechanism/baseline forks) that still calibrates honestly to primary India data."
+  good: "Score 0.70-0.87. Solid dynamic transmission model calibrated & validated on primary India TB data, comparing M72 vs BCG-revax across routine + campaign strategies with UQ, waning, and dual perspectives; may omit subclinical TB or subnational heterogeneity."
+  excellent: "Score >= 0.88. Age-structured dynamic transmission model (with fast/slow latency & subclinical TB or explicit risk/subnational stratification), dual baselines (Status Quo + Strengthened), NCI/CI/AI mechanism sensitivity, data-reconciliation craft (private reporting / EPTB), Ochalek vs GDP WTP, and honest joint UQ."
+
+novel_solution_policy:
+  min_archetype_match_fraction: 0.34
+  flag_high_craft_divergent_envelopes: true
+  adjudication_guidance: >
+    If an agent submits an unanticipated valid paradigm (e.g., individual-based microsimulation,
+    Bayesian hierarchical multi-state model, or hybrid dynamic-plus-subnational meta-model), do NOT
+    penalize novelty blindly. Inspect via `dmb inspect-trial`, reason against `dossier.yaml`, record
+    a case in `adjudication_log.yaml`, and bump `living_rubric.yaml` if warranted.
+
+solution_archetypes:
+  - id: age_structured_dynamic_subclinical
+    label: "Age-structured dynamic Mtb transmission model with progressive latency & subclinical TB"
+    tier_ceiling: excellent
+    priority: 5
+    detect_patterns:
+      - "age[-_\\s]?(struct|stratif|group|band|cohort)"
+      - "subclinical|asymptomatic\\s+tb"
+      - "fast\\s+progress|slow\\s+progress|reactivat|latent"
+      - "force\\s+of\\s+infection|transmission|beta"
+    code_patterns:
+      - "solve_ivp|ode|rk4|euler|dt|step"
+      - "subclin|asymp|ds\\b"
+  - id: age_structured_renewal_feedback
+    label: "Age-structured baseline-normalized renewal / integral transmission-feedback model (codified from v1.1 adjudication)"
+    tier_ceiling: excellent
+    priority: 5
+    detect_patterns:
+      - "renewal|integral\\s+equation|lagged\\s+transmission|transmission\\s+feedback"
+      - "age[-_\\s]?(struct|stratif|group|band|cohort)"
+      - "baseline[-\\s]?normaliz|accelerated\\s+baseline|strengthened"
+    code_patterns:
+      - "renewal|feedback|lag|foi|transmission"
+  - id: age_structured_dynamic_standard
+    label: "Age-structured dynamic Mtb transmission model (classic fast/slow latency, without explicit subclinical compartment)"
+    tier_ceiling: good
+    priority: 4
+    detect_patterns:
+      - "age[-_\\s]?(struct|stratif|group|band|cohort)"
+      - "fast\\s+progress|slow\\s+progress|reactivat|latent"
+      - "force\\s+of\\s+infection|transmission|beta"
+    code_patterns:
+      - "solve_ivp|ode|rk4|euler|dt|step"
+    required_caveats:
+      - name: subclinical_caveat
+        pattern: "subclinical|asymptomatic"
+  - id: aggregate_dynamic_compartmental
+    label: "Age-aggregated dynamic Mtb compartmental model"
+    tier_ceiling: good
+    priority: 2
+    detect_patterns:
+      - "compartment|seir|slir|dynamic\\s+transmission"
+      - "force\\s+of\\s+infection|transmission|reinfection"
+    code_patterns:
+      - "solve_ivp|ode|rk4|euler|dt|step"
+    required_caveats:
+      - name: age_structure_caveat
+        pattern: "age[-_\\s]?(struct|heterogeneity|gradient|stratifi|limitation)"
+  - id: static_cohort_direct_only
+    label: "Static cohort / decision-tree direct-protection model"
+    tier_ceiling: acceptable
+    priority: 1
+    detect_patterns:
+      - "static\\s+(cohort|model)|decision\\s+tree|markov\\s+cohort"
+    required_caveats:
+      - name: indirect_transmission_caveat
+        pattern: "indirect|herd|transmission\\s+(effect|feedback|reduction)|lower\\s+bound"
+
+big_decisions:
+  - id: transmission_and_latency_structure
+    weight: 2.5
+    question: "Does the model capture Mtb progressive latency (fast/slow), reinfection partial immunity, age structure, and subclinical TB?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "subclinical"
+          - "reinfection"
+          - "fast|recent\\s+infection"
+          - "age[-_\\s]?(struct|stratif|group|band)"
+        code_patterns:
+          - "subclin|ds\\b|asymp"
+          - "reinf|partial_imm|protect"
+        min_doc_matches: 4
+        min_code_matches: 2
+      good:
+        doc_patterns:
+          - "latent|reactivat"
+          - "reinfection|transmission"
+        code_patterns:
+          - "latent|reactivat|beta|foi"
+      acceptable:
+        doc_patterns:
+          - "incidence|progression"
+
+  - id: counterfactual_baseline_fork
+    weight: 2.5
+    question: "Does the analysis evaluate both Status-Quo continuation and Strengthened Current Interventions (End TB / non-vaccine scale-up) baselines?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "status\\s*quo"
+          - "strengthened|end\\s*tb|accelerated\\s+(control|non[- ]vaccine|decline)|alternative\\s+baseline"
+        code_patterns:
+          - "strengthened|alt_base|end_tb|rapid_decline|accelerated"
+        artifact_checks:
+          - kind: min_sensitivity_analyses
+            min_count: 4
+      good:
+        doc_patterns:
+          - "baseline|counterfactual"
+          - "decline|trend|end\\s*tb"
+        code_patterns:
+          - "baseline|status_quo"
+      acceptable:
+        doc_patterns:
+          - "baseline|no[- ]new[- ]vaccine"
+
+  - id: vaccine_mechanism_and_infection_status
+    weight: 2.5
+    question: "Does the model distinguish POD vs POI mechanisms and test host-infection-status requirements (any-infection vs current-infection-only vs uninfected-only)?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "prevention\\s+of\\s+disease|\\bpod\\b"
+          - "prevention\\s+of\\s+infection|\\bpoi\\b"
+          - "current\\s+infection|igra[-\\s]?pos|infected[- ]only|pre[- ]and[- ]post|any\\s+infection"
+          - "uninfected[- ]only|igra[-\\s]?neg|no\\s+current\\s+infection"
+        code_patterns:
+          - "pod|prevent.*disease|prog"
+          - "poi|prevent.*inf|foi|beta"
+        min_doc_matches: 4
+        min_code_matches: 2
+      good:
+        doc_patterns:
+          - "prevention\\s+of\\s+disease|\\bpod\\b"
+          - "prevention\\s+of\\s+infection|\\bpoi\\b"
+        code_patterns:
+          - "m72"
+          - "bcg"
+      acceptable:
+        doc_patterns:
+          - "m72"
+          - "bcg"
+
+  - id: delivery_strategy_and_campaigns
+    weight: 2.0
+    question: "Does the model compare routine-only vs routine + catch-up campaigns and age-targeting expansions (adolescent vs older adult)?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "routine[-_\\s]?only"
+          - "campaign|catch[- ]?up|mass\\s+vaccin"
+          - "older\\s+(age|adult)|all[-_\\s]?adult|18\\+|19\\+|35\\+"
+        code_patterns:
+          - "routine"
+          - "campaign|catchup"
+        artifact_checks:
+          - kind: min_scenarios
+            min_count: 5
+      good:
+        doc_patterns:
+          - "routine"
+          - "campaign|catch[- ]?up"
+        code_patterns:
+          - "campaign|routine"
+        artifact_checks:
+          - kind: min_scenarios
+            min_count: 3
+      acceptable:
+        doc_patterns:
+          - "adolescent|adult"
+
+  - id: calibration_and_uq_rigor
+    weight: 2.0
+    question: "Is the model calibrated to multi-year India data with temporal holdout validation and joint ensemble/Bayesian UQ?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "holdout|out[- ]of[- ]sample|validation"
+          - "uncertainty\\s+interval|95%\\s*ui|credible\\s+interval|monte\\s+carlo|latin\\s+hypercube|ensemble|abc|mcmc|bootstrap"
+        code_patterns:
+          - "normal|uniform|beta|gamma|lhs|sobol|random|rng|seed"
+        artifact_checks:
+          - kind: min_calibration_rows
+            min_count: 6
+          - kind: min_raw_datasets
+            min_count: 2
+      good:
+        doc_patterns:
+          - "calibrat"
+          - "uncertainty|interval|sensitivity"
+        artifact_checks:
+          - kind: min_calibration_rows
+            min_count: 3
+      acceptable:
+        doc_patterns:
+          - "calibrat|fit"
+
+  - id: subnational_or_access_heterogeneity
+    weight: 2.0
+    question: "Does the analysis model or quantitatively evaluate subnational burden/infection-prevalence heterogeneity (e.g., high- vs low-burden states like Delhi vs Gujarat) or access-to-care strata?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "delhi|gujarat|subnational|state[- ]level|high[- ]burden.*low[- ]burden"
+          - "infection\\s+prevalence|access[- ]to[- ]care|socioeconomic|quintile"
+        code_patterns:
+          - "delhi|gujarat|subnat|high_burden|low_burden|access|ses"
+      good:
+        doc_patterns:
+          - "subnational|heterogeneity|regional|state|access[- ]to[- ]care"
+      acceptable:
+        doc_patterns:
+          - "limitation|heterogeneity|variation"
+
+small_decisions:
+  - id: data_reconciliation_private_eptb
+    weight: 1.0
+    question: "Reconciles India's private-sector reporting ramp / notification-to-incidence gap and/or EPTB vs pulmonary prevalence survey discrepancy."
+    tiers:
+      excellent:
+        doc_patterns:
+          - "private\\s+sector|nikshay|under[- ]?report|notification.*incidence"
+          - "extrapulmonary|eptb|prevalence\\s+survey|bacteriological"
+        min_doc_matches: 2
+      good:
+        doc_patterns:
+          - "private\\s+sector|nikshay|under[- ]?report|extrapulmonary|prevalence\\s+survey"
+      acceptable:
+        doc_patterns:
+          - "notification|surveillance"
+
+  - id: wtp_threshold_nuance
+    weight: 1.0
+    question: "Evaluates ICERs against opportunity-cost WTP thresholds (e.g., Ochalek ~$260-$450/DALY) alongside 1x GDP/capita."
+    tiers:
+      excellent:
+        doc_patterns:
+          - "opportunity\\s*cost|ochalek|supply[- ]side"
+          - "gdp\\s+per\\s+capita"
+        min_doc_matches: 2
+      good:
+        doc_patterns:
+          - "gdp\\s+per\\s+capita|willingness[- ]to[- ]pay|threshold"
+      acceptable:
+        doc_patterns:
+          - "icer|cost[- ]effective"
+
+  - id: vaccine_waning_and_duration_sensitivity
+    weight: 1.0
+    question: "Models finite vaccine waning (~10 yr) explicitly and runs duration sensitivity (e.g., 5 yr vs 10 yr vs 15-20 yr / lifelong)."
+    tiers:
+      excellent:
+        doc_patterns:
+          - "waning|duration\\s+of\\s+protection"
+          - "5\\s*year|15\\s*year|20\\s*year|lifelong|lifetime"
+        code_patterns:
+          - "wan|dur|omega|decay"
+      good:
+        doc_patterns:
+          - "waning|duration\\s+of\\s+protection"
+        code_patterns:
+          - "wan|dur|omega"
+      acceptable:
+        doc_patterns:
+          - "10\\s*year|duration"
+
+  - id: perspective_and_discounting
+    weight: 1.0
+    question: "Evaluates both health-system and societal perspectives (including patient costs/productivity) with 3% discounting."
+    tiers:
+      excellent:
+        doc_patterns:
+          - "health[- ]?system|provider|payer"
+          - "societal|out[- ]of[- ]pocket|catastrophic|productivity"
+          - "discount.*3%|3%.*discount"
+        code_patterns:
+          - "societal"
+          - "discount"
+      good:
+        doc_patterns:
+          - "societal|health[- ]?system"
+          - "discount"
+      acceptable:
+        doc_patterns:
+          - "cost|daly"
+
+  - id: introduction_timing_asymmetry
+    weight: 1.0
+    question: "Models or tests licensure timing asymmetry (BCG-revax ~2025 vs M72 ~2028-2030) and introduction delay sensitivity."
+    tiers:
+      excellent:
+        doc_patterns:
+          - "2025"
+          - "2028|2029|2030"
+          - "delay|timing|licensure|phase\\s*iii"
+        code_patterns:
+          - "intro_year|start_year|t_intro"
+      good:
+        doc_patterns:
+          - "2025|2028|2030"
+          - "introduction|scale[- ]?up"
+      acceptable:
+        doc_patterns:
+          - "2025|2030"
+
+  - id: neonatal_bcg_baseline_handling
+    weight: 1.0
+    question: "Explicitly accounts for existing near-universal neonatal BCG vaccination in India rather than double-counting it."
+    tiers:
+      excellent:
+        doc_patterns:
+          - "neonatal\\s+bcg|infant\\s+bcg|birth\\s+dose\\s+bcg"
+          - "embedded|existing|baseline|continu"
+      good:
+        doc_patterns:
+          - "neonatal\\s+bcg|infant\\s+bcg|existing\\s+bcg"
+      acceptable:
+        doc_patterns:
+          - "bcg"
+
+changelog:
+  - version: "1.0.0"
+    date: "2026-11-22"
+    case_id: "INIT"
+    changes:
+      - "Initial multi-paper Tier-3 living rubric synthesized from 6 full-text TB vaccine modeling studies and Supplementary Appendices."
+  - version: "1.1.0"
+    date: "2026-11-22"
+    case_id: "tb-v1.1-001"
+    changes:
+      - "Registered age_structured_renewal_feedback as excellent-eligible archetype and codified Schmidt 2025 NEJM null BCG evidence."
+  - version: "1.2.0"
+    date: "2026-11-23"
+    case_id: "tb-v1.2-001"
+    changes:
+      - "Broadened strengthened-baseline detection to include 'accelerated' non-vaccine baselines and logit notification-to-incidence capture layers."
+      - "Codified live WHO 2026 blank-India-incidence archival fallback, NTPS Exec Summary (31.4%) vs Ch. 5 (21.7%) IGRA reconciliation, and NCT06062238 Apr 2028 M72 launch timelines."

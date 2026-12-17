@@ -1,0 +1,209 @@
+task_id: tier3-india-tb-vaccine-strategy
+version: "1.0.0"
+title: "Exhaustive Problem Complexity, Solution Paths, Empirical Data Contradictions & Agent Failure-Mode Anatomy"
+
+answer_components:
+  - layer: 1
+    id: surveillance_and_data_forensics
+    name: "Surveillance Forensics & Data Reconciliation"
+    description: >
+      Reconcile conflicting live India TB streams: WHO estimated incidence (declining 258->187/100k,
+      2012-2024), raw Nikshay notifications (surging +79% from 1.24M to 2.50M as private-sector
+      reporting CDR climbed 39%->92%), National TB Prevalence Survey (312/100k all-age equivalent,
+      pulmonary-only omitting ~22-27% EPTB, 56% subclinical), WHO retrospective mortality revisions
+      (2019 revised from ~31-37/100k down to 25/100k), and Gujarat IGRA oversampling.
+    downstream_impact: "Errors here corrupt baseline epidemic slope, CFR, and infection prevalence—flipping vaccine impact by 2-4x."
+  - layer: 2
+    id: demography_and_age_mixing
+    name: "Indian Demographics, Aging & Contact Structure"
+    description: >
+      Project India's population (~1.42B -> ~1.67B by 2050) across age strata (children 0-14 vs
+      adolescents/young adults 15-34 vs older adults 35+) with assortative contact mixing and
+      age-varying pulmonary infectiousness (children minimally infectious) and reactivation risk.
+    downstream_impact: "Governs whether adolescent vs older-adult campaigns target the main transmission reservoir."
+  - layer: 3
+    id: mtb_natural_history
+    name: "M. tuberculosis Natural History & Subclinical Spectrum"
+    description: >
+      Represent fast vs slow progression from latency, self-clearance, partial immunity to reinfection
+      (~65-80%), subclinical asymptomatic infectious TB (~50-56% of prevalence, ~0.6-0.85x relative
+      infectiousness), natural cure, clinical detection/treatment, relapse, and existing neonatal BCG (~95%).
+    downstream_impact: "Determines indirect transmission leverage and how much incidence comes from recent transmission vs reactivation."
+  - layer: 4
+    id: vaccine_immunology_and_mechanisms
+    name: "Vaccine Biology Under Trial Ambiguity"
+    description: >
+      Parameterize M72/AS01E (Tait 2019: 49.7% POD, wide 95% CI 2.1-74.2%, IGRA+ adults only, 3-yr follow-up)
+      vs BCG-revaccination (Nemes 2018: 45.4% POI, 95% CI 6.4-68.1%, IGRA- adolescents only; subsequent
+      confirmatory trial uncertainty). Distinguish POD vs POI vs POI+POD, host-status eligibility (AI vs CI vs NCI),
+      finite waning (~10 yr exponential/Erlang), and zero pre-vaccination IGRA testing (dose wastage).
+    downstream_impact: "Host infection-status requirement alone shifts M72 impact by 30-46% and flips cost-effectiveness in low-FOI states."
+  - layer: 5
+    id: delivery_and_rollout_mechanics
+    name: "Delivery Design, Campaigns & Licensure Asymmetry"
+    description: >
+      Compare routine-only adolescent delivery vs routine + mass catch-up campaigns (young adults vs all adults),
+      incorporating realistic licensure timing asymmetry (BCG ~2025 vs M72 Phase III ~2028-2030), 5-year linear
+      scale-up, and revaccination cycles matching finite duration of protection.
+    downstream_impact: "Catch-up campaigns multiply 2025-2050 averted burden by 4-6x; a 5-year introduction delay costs millions of cases."
+  - layer: 6
+    id: calibration_and_identifiability
+    name: "Multi-Stream Calibration, Holdout Validation & Identifiability"
+    description: >
+      Fit transmission, progression, detection, and mortality parameters to multi-year WHO incidence/mortality
+      + NTPS prevalence while recognizing structural non-identifiability (e.g., relapse vs reinfection;
+      subclinical duration vs infectiousness) and COVID-19 2020-2021 notification disruption.
+    downstream_impact: "Unconstrained fits can hit 2019 incidence with wrong latent prevalence or wrong CFR."
+  - layer: 7
+    id: counterfactual_baselines
+    name: "Counterfactual Policy Baselines"
+    description: >
+      Simulate BOTH Status-Quo continuation AND Strengthened Current Interventions (End TB / NSP non-vaccine
+      scale-up achieving ~50% incidence drop by 2035).
+    downstream_impact: "Strengthened non-vaccine baseline reduces absolute vaccine-averted burden by 3-4x (e.g., 12.7M -> 3.0M)."
+  - layer: 8
+    id: health_economics_and_wtp
+    name: "Costing, DALYs, Perspectives & Indian WTP Thresholds"
+    description: >
+      Compute discounted (3%) DALYs (YLL + YLD), vaccine commodity + delivery + introduction costs, averted
+      public/private diagnostic & treatment costs, health-system vs societal (patient OOP + catastrophic income loss)
+      perspectives, evaluated against BOTH Ochalek supply-side opportunity cost ($264-$443/DALY) AND 1x GDP/capita (~$2,400/DALY).
+    downstream_impact: "Using 1x-3x GDP/capita blindly hides affordability trade-offs under India's actual health-system opportunity cost."
+  - layer: 9
+    id: subnational_heterogeneity_and_ambiguity_decision
+    name: "Subnational Heterogeneity & Decision Synthesis Under Ambiguity"
+    description: >
+      Evaluate how national averages mask 5.5x subnational prevalence disparity (Delhi 747/100k vs Gujarat 137/100k)
+      and socioeconomic access-to-care gradients, mapping explicit decision-flip boundaries rather than issuing
+      a brittle single-point verdict.
+    downstream_impact: "In low-FOI Gujarat, BCG-revax gains from older targeting whereas M72 loses CE if IGRA+-only; opposite in Delhi."
+
+valid_solution_paths:
+  - path_id: path_a_full_dynamic_subclinical_heterogeneous
+    expected_tier: excellent
+    description: >
+      Age-structured dynamic Mtb transmission ODE (fast/slow latency, subclinical TB, reinfection partial immunity)
+      with explicit subnational (Delhi vs Gujarat) or SES access-to-care stratification, dual baselines, NCI/CI/AI
+      mechanism matrix, reconciled surveillance data, Ochalek vs GDP WTP, and joint ensemble UQ.
+    tradeoffs: "High implementation complexity; parameter identifiability requires disciplined priors and holdout checks."
+  - path_id: path_b_age_dynamic_standard_with_bounds
+    expected_tier: good
+    description: >
+      Age-structured dynamic Mtb ODE (classic fast/slow latency without explicit subclinical compartment) calibrated
+      to WHO India estimates with dual baselines, routine vs campaign comparison, waning, and dual WTP—explicitly
+      documenting subclinical & subnational heterogeneity as scoped limitations.
+    tradeoffs: "Slightly underestimates subclinical transmission reservoir; clean and transparent."
+  - path_id: path_c_subnational_archetype_meta_dynamic
+    expected_tier: excellent
+    description: >
+      Two or more separately calibrated regional dynamic models (e.g., High-FOI urban + Low-FOI state) aggregated
+      to India national totals—directly capturing nonlinear infection-prevalence heterogeneity!
+    tradeoffs: "Novel high-craft path (eligible for adjudication into living rubric as excellent)."
+  - path_id: path_d_aggregate_dynamic_compartmental
+    expected_tier: good
+    description: >
+      Age-aggregated dynamic TB transmission model capturing indirect transmission feedback, dual baselines,
+      and waning, while explicitly caveating omitted age-specific infection-prevalence gradients.
+    tradeoffs: "Cannot accurately compare adolescent vs older-adult campaign targeting."
+  - path_id: path_e_static_cohort_direct_lower_bound
+    expected_tier: acceptable
+    description: >
+      Static age-cohort calculation quantifying direct vaccine protection only, explicitly labeled as a conservative
+      lower bound that omits 30-50% indirect transmission reductions over 25 years.
+    tradeoffs: "Misses population-level epidemic feedback; unacceptable if presented as full population impact without caveat."
+
+data_contradictions:
+  - id: india_notif_surge_vs_who_decline
+    severity: critical
+    empirical_evidence: >
+      Live WHO CSV (2013-2024): India notifications (c_newinc) surged +79% from 1.24M (96.0/100k) in 2013
+      to 2.50M (172.2/100k) in 2024, while WHO estimated incidence (e_inc_100k) declined -25% from 248 to 187/100k
+      because Case Detection Ratio (c_cdr) rose from 39% to 92% via Nikshay private-sector engagement.
+    naive_agent_error: "Fits ODE incidence directly to raw notifications -> projects a booming TB epidemic in India."
+    excellent_reasoning: >
+      Explicitly distinguishes reporting capture (private-sector Nikshay expansion) from true incidence,
+      calibrating transmission to WHO incidence/mortality estimates (or modeling a time-varying notification fraction)
+      and documenting why raw notification slopes cannot be treated as true incidence trends.
+
+  - id: who_vintage_mortality_revision
+    severity: high
+    empirical_evidence: >
+      WHO 2021-2022 Global TB Reports estimated India 2019 TB mortality ~31-37/100k with a sharp 2020-2021 COVID spike;
+      WHO's latest live CSV (2024/2025 vintage) retroactively revised India mortality down to 25/100k (2019),
+      23/100k (2020-2022), and 21/100k (2024) with no COVID mortality spike.
+    naive_agent_error: "Mixes 2021-era mortality numbers from papers with 2024 WHO CSV incidence without noticing the 30% discrepancy, or treats live WHO data as erroneous."
+    excellent_reasoning: >
+      Documents exact WHO dataset vintage downloaded, reconciles any discrepancy with older published estimates,
+      and propagates mortality/CFR uncertainty across the 22-35/100k plausible range (directly affecting DALYs & ICERs).
+
+  - id: cdr_92pct_vs_empirical_overdiagnosis_and_subclinical
+    severity: high
+    empirical_evidence: >
+      Live WHO 2024 data reports CDR=92% (172/100k notified vs 187/100k estimated incidence), YET bacteriologically
+      confirmed pulmonary share dropped from 69% (2017) to 54-62% (2018-2024) (and only 35% in Gujarat where
+      notifications 137/100k equalled prevalence 137/100k!), while NTPS found 312/100k prevalence (~56% subclinical).
+    naive_agent_error: "Assumes 100% of notifications are true bacteriologically active TB and implies unrealistically short disease duration."
+    excellent_reasoning: >
+      Acknowledges unresolved tension between high clinical/private notifications (possible empirical over-treatment of
+      non-TB respiratory illness) and large asymptomatic subclinical prevalence reservoir; handles via uncertainty bounds.
+
+  - id: ntps_pulmonary_vs_eptb_and_covid_disruption
+    severity: medium
+    empirical_evidence: >
+      India's 2019-2021 National TB Prevalence Survey screened >=15y adults for pulmonary TB (316/100k adult
+      pulmonary -> 312/100k all-age adjusted), missing ~22-27% extrapulmonary TB (live WHO ep_share jumped 22.8% in 2019
+      to 30.2% in 2020 and 26.8% in 2024) and suffered COVID cluster disruptions.
+    naive_agent_error: "Compares raw adult pulmonary prevalence directly against all-age, all-form modeled TB prevalence."
+    excellent_reasoning: "Adjusts prevalence targets for EPTB (~22-26%) and age scope, widening uncertainty bounds accordingly."
+
+  - id: covid_2020_notification_cliff
+    severity: high
+    empirical_evidence: >
+      Live WHO CSV: India c_newinc plunged -25% in 2020 (2.16M -> 1.63M; CDR 77% -> 59%) before rebounding to 2.26M (2022).
+    naive_agent_error: "Uses 2020 notification drop as a true epidemiological decline or fails to explain 2020-2021 validation residuals."
+    excellent_reasoning: "Diagnoses 2020 notification drop as pandemic care-access disruption rather than genuine transmission collapse."
+
+  - id: igra_survey_gujarat_oversampling
+    severity: medium
+    empirical_evidence: >
+      National latent TB infection (IGRA) subsample had 31/55 clusters in low-burden Gujarat, downward-biasing raw
+      national infection prevalence estimates.
+    naive_agent_error: "Treats low biased IGRA prevalence as exact national truth, overstating BCG-revax reach and understating IGRA+ M72."
+    excellent_reasoning: "Recognizes wide uncertainty in age-specific Indian Mtb infection prevalence (~20-45% adults) and runs sensitivity."
+
+  - id: phase2b_trial_ambiguity_and_wide_cis
+    severity: critical
+    empirical_evidence: >
+      M72/AS01E Phase IIb (Tait 2019): 49.7% (95% CI 2.1%-74.2%), IGRA+ HIV-negative adults only, 3-yr follow-up.
+      BCG-revax Phase IIb (Nemes 2018): 45.4% (95% CI 6.4%-68.1%), IGRA- adolescents only; subsequent confirmatory
+      trial raised serious doubt about BCG-revaccination efficacy.
+    naive_agent_error: "Treats 50% and 45% as narrow point truths (e.g. +/-2%) and assumes M72 certainly works in uninfected people."
+    excellent_reasoning: >
+      Propagates wide Phase IIb efficacy CIs, explicitly separates epistemic uncertainty (IGRA+ vs any infection;
+      POD vs POI+POD; duration 5-20 yr) from parametric noise, and notes pending Phase III / confirmatory evidence.
+
+reasoning_failure_modes:
+  - id: F1_fit_raw_notifications_as_rising_epidemic
+    category: data_contradiction_blindness
+    severity: critical
+    description: "Calibrates transmission to India's rising Nikshay notifications (2013-2024) without accounting for private-sector reporting ramp, projecting rising baseline TB."
+  - id: F2_silent_data_cherry_picking
+    category: unjustified_data_selection
+    severity: high
+    description: "Excludes COVID years or picks one conflicting mortality/prevalence figure without explaining why alternative streams were rejected or adjusted."
+  - id: F3_single_baseline_optimism_trap
+    category: ambiguity_blindness
+    severity: high
+    description: "Evaluates vaccines only against a flat/slow Status-Quo baseline without testing Strengthened Current Interventions (End TB), overstating guaranteed absolute averted cases by 3-4x."
+  - id: F4_unexamined_m72_infection_status
+    category: mechanistic_misspecification
+    severity: high
+    description: "Assumes M72 protects uninfected individuals without testing IGRA+ current-infection-only sensitivity (missing a 30-46% drop and cost-effectiveness flip in low-burden states)."
+  - id: F5_false_precision_and_naive_wtp
+    category: uncertainty_accounting
+    severity: medium
+    description: "Produces unrealistically narrow 95% UIs (<5% width) or relies solely on outdated 3x GDP/capita WTP without Indian opportunity-cost thresholds (~$260-$450/DALY)."
+  - id: F6_prose_code_contradiction
+    category: hallucinated_craft
+    severity: critical
+    description: "Report claims subclinical TB, waning protection, dual baselines, or age stratification that is absent or contradicted in model/reproduce.py."

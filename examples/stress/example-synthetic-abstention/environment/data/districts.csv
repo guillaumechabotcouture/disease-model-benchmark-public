@@ -1,0 +1,9 @@
+district_id,district_name,setting,population,baseline_safe_water_pct
+D01,Northhaven,urban,780000,68
+D02,Portbridge,urban,720000,68
+D03,Eastmarsh,periurban,640000,54
+D04,Millford,periurban,590000,54
+D05,Riverbend,rural,560000,38
+D06,Greenvale,rural,520000,38
+D07,Southmoor,rural,500000,38
+D08,Clearwater,rural,490000,38

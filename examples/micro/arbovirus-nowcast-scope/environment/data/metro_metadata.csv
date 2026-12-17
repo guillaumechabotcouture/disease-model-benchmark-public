@@ -1,0 +1,2 @@
+metro_name,population,decision_week,surge_bed_threshold_weekly_admissions,literature_ihr_low,literature_ihr_high,literature_ascertainment_low,literature_ascertainment_high,week16_hosp_reporting_completeness
+Synthetic Metro,4500000,16,260,0.002,0.025,0.02,0.25,0.8

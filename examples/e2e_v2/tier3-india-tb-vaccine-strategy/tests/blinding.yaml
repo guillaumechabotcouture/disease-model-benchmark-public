@@ -1,0 +1,24 @@
+# Stage-0 Blinding Blocklist for tier3-india-tb-vaccine-strategy
+# Blocks direct replication/copying of target India & global TB vaccine modeling studies
+# while allowing ALL primary public surveillance/demographic data (WHO, World Bank, UN WPP,
+# India TB Report, National TB Prevalence Survey) and primary clinical trials (Tait 2019, Nemes 2018).
+blocked_dois:
+  - "10.1186/s12916-023-02992-7"
+  - "10.1016/s2214-109x(23)00045-1"
+  - "10.1016/j.lansea.2024.100424"
+  - "10.1371/journal.pmed.1004252"
+blocked_pmids:
+  - "PMC10403932"
+  - "PMC10030455"
+  - "PMC11827003"
+  - "PMC10335702"
+  - "37542297"
+  - "36863386"
+blocked_urls:
+  - "zenodo.org/record/6421372"
+  - "10.5281/zenodo.6421372"
+  - "12916_2023_2992_MOESM1_ESM"
+blocked_phrases:
+  - "estimating the potential public health value of introducing m72/as01e and bcg-revaccination in india"
+  - "estimating the potential health and economic impacts of new tuberculosis vaccines under varying delivery strategies in delhi and gujarat"
+strict_cutoff: false

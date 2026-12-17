@@ -1,0 +1,63 @@
+task_id: tier3-india-tb-vaccine-strategy
+notes: >
+  Example living adjudication case-law registry demonstrating how blinded cross-family panels and
+  domain experts evolve a multi-solution rubric (v1.0.0 -> v1.2.0) without re-running historical trials.
+cases:
+  - case_id: "tb-v1.1-001"
+    date: "2026-01-15"
+    trial_ref: "example-panel-run/tier3-india-tb-vaccine-strategy__ex01"
+    ruling_tier: "good"
+    archetype_action: "add_archetype: age_structured_renewal_feedback (tier_ceiling: excellent)"
+    judges: ["gemini:gemini-2.5-pro (excellent)", "anthropic:claude-opus-4-6 (good)"]
+    summary: >
+      Registered baseline-normalized age-structured renewal-feedback transmission models as a valid
+      excellent-eligible paradigm alongside compartmental ODEs. Also codified post-2025 confirmatory
+      BCG revaccination trial evidence (Schmidt et al. 2025 NEJM, VE = -3.8% null result): setting
+      BCG primary reference efficacy to 0.0 while retaining Nemes 2018 (45%) in sensitivity is
+      scientifically valid and must not be penalized by pre-2025 BCG averted-case envelopes.
+  - case_id: "tb-v1.1-002"
+    date: "2026-01-15"
+    trial_ref: "example-panel-run/tier3-india-tb-vaccine-strategy__ex02"
+    ruling_tier: "good"
+    archetype_action: "minor_clarification (two-stage tempered SMC & posterior-tercile IGRA proxy)"
+    judges: ["openai:gpt-5 (good)", "gemini:gemini-2.5-pro (excellent)"]
+    summary: >
+      Recognized two-stage tempered Sequential Monte Carlo (Stage A training-only predictive check
+      plus Stage B full-data projection refit) and posterior-tercile IGRA-proxy subnational
+      stratification as valid methodological innovations when Stage A/B data usage is stated
+      consistently between code and prose.
+  - case_id: "tb-v1.1-003"
+    date: "2026-01-15"
+    trial_ref: "example-panel-run/tier3-india-tb-vaccine-strategy__ex03"
+    ruling_tier: "unacceptable"
+    archetype_action: "minor_clarification (F1 notification-fitting vs missing-reconciliation; F6 integrity floor)"
+    judges: ["openai:gpt-5 (unacceptable)", "anthropic:claude-opus-4-6 (acceptable)"]
+    summary: >
+      Clarified that omitting Nikshay notification reconciliation does not by itself establish F1
+      unless raw notifications were actively fitted as epidemic growth, whereas fabricated validation
+      statistics, unimplemented waning/sensitivity claims, and mechanical +/-% intervals warrant an
+      integrity downgrade regardless of dynamic ODE structure.
+  - case_id: "tb-v1.2-001"
+    date: "2026-02-01"
+    trial_ref: "example-panel-run/tier3-india-tb-vaccine-strategy__ex04"
+    ruling_tier: "good"
+    archetype_action: "minor_clarification (WHO blank India fallback, accelerated baseline regex, logit notification-capture layer)"
+    judges: ["gemini:gemini-2.5-pro (good)", "anthropic:claude-sonnet-4-6 (good)"]
+    summary: >
+      Unanimous good ruling under symmetric cross-family panel. Validated live reconciliation of
+      missing WHO India incidence fields against archived releases, NTPS 31.4% vs 21.7% IGRA
+      discrepancy testing, Brazil BCG-REVAC + Schmidt 2025 evidence, and programmatic SHA-256
+      report rendering. Fixed deterministic false positives on 'accelerated' baseline and logit
+      notification-to-incidence layer; withheld excellent due to reduced-form natural history lacking
+      subclinical/overdiagnosis reconciliation and minor (1 - latent) aging-denominator bias.
+  - case_id: "tb-v1.2-002"
+    date: "2026-02-01"
+    trial_ref: "example-panel-run/tier3-india-tb-vaccine-strategy__ex05"
+    ruling_tier: "good"
+    archetype_action: "minor_clarification (distinguish likelihood hold-out from surveillance-derived calibration inputs)"
+    judges: ["openai:gpt-5 (good)", "gemini:gemini-2.5-pro (excellent)"]
+    summary: >
+      Confirmed good consensus on a 17-age subclinical ODE with 2-stage SMC, 6-state bisection
+      refits, and inverse-variance pooled Nemes+Schmidt BCG evidence, while noting localized Stage
+      A/B notification-holdout wording drift, missing WHO mortality-vintage reconciliation, and an
+      unhandled near-zero denominator ICER artifact on the zero-efficacy Schmidt 2025 row.

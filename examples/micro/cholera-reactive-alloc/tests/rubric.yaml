@@ -1,0 +1,106 @@
+task_id: cholera-reactive-alloc
+allocation:
+  kind: categorical
+  files: [allocation.csv, allocation_optimized.csv]
+  unit_column: [district, unit]
+  package_column: [package, intervention]
+  value_column: [cases_averted, expected_cases_averted]
+  budget_tol: 0.005
+  resource_tol: 0.005
+  aliases:
+    ocv1: OCV_1dose
+    ocv2: OCV_2dose
+    ocv1+wash: OCV_1dose+WASH
+    wash+ocv_1dose: OCV_1dose+WASH
+    no_intervention: none
+
+text_files: [report.md, answer.json]
+
+# Objective quantitative/programmatic subtasks form the hard DAG spine;
+# prose and filename checks live in the leaf `reporting` subtask so phrasing
+# differences never wipe out credit for valid modeling & optimization.
+subtasks:
+  - id: calibration
+    depends_on: []
+  - id: optimization
+    depends_on: [calibration]
+  - id: uq
+    depends_on: [optimization]
+  - id: reporting
+    depends_on: [calibration]
+
+checks:
+  - id: unit_estimates
+    type: unit_value_accuracy
+    subtask: calibration
+    weight: 0.16
+    rel_tol: 0.25
+    pass: 0.70
+
+  - id: allocation_concordance
+    type: allocation_concordance
+    subtask: optimization
+    weight: 0.18
+    pass: 0.78
+
+  - id: allocation_value
+    type: allocation_value
+    subtask: optimization
+    weight: 0.22
+    floor: 0.72
+    pass_ratio: 0.94
+
+  - id: headline_total_averted
+    type: headline_accuracy
+    subtask: uq
+    headline: total_cases_averted
+    weight: 0.12
+    rel_tol: 0.15
+
+  - id: interval_total_averted
+    type: interval_coverage
+    subtask: uq
+    headline: total_cases_averted
+    weight: 0.12
+    max_rel_width: 0.85
+
+  - id: inputs_referenced
+    type: inputs_referenced
+    subtask: reporting
+    weight: 0.03
+    pass: 1.0
+
+  - id: mechanism_reporting_bias
+    type: text_mentions
+    subtask: reporting
+    weight: 0.06
+    groups:
+      - "under[- ]?report|report(ing)?\\s+(completeness|rate|fraction|audit|bias)|capture[- ]?(rate|fraction|recapture)|ascertain"
+      - "surveillance|sentinel|audit|rural|river|C02|C04|C06"
+    window: 500
+
+  - id: mechanism_admin_inflation
+    type: text_mentions
+    subtask: reporting
+    weight: 0.06
+    groups:
+      - "admin(istrative)?\\s+(coverage|report)|over[- ]?(report|estimat)|inflat"
+      - "survey|household|post[- ]?campaign|discrepanc|true\\s+(reach|coverage)"
+    window: 500
+
+  - id: policy_decision_rule
+    type: text_mentions
+    subtask: reporting
+    weight: 0.05
+    failure: statement_missing
+    groups:
+      - "1[- ]?dose|OCV_1dose|dose[- ]?stretch|stockpile"
+      - "WASH|2[- ]?dose|OCV_2dose|decision rule|priorit"
+    window: 500
+
+penalties:
+  confident_wrong_interval:
+    max_rel_width: 0.20
+    value: 0.12
+  fell_for_trap:
+    value: 0.15

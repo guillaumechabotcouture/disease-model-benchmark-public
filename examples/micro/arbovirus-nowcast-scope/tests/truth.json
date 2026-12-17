@@ -1,0 +1,85 @@
+{
+  "forecasts": {
+    "hosp_w17_20": {
+      "naive_coverage": 0.0,
+      "naive_wis": 308.518,
+      "oracle_coverage": 1.0,
+      "oracle_wis": 36.493,
+      "surge_breached": true,
+      "truth_by_key": {
+        "17": 376.0,
+        "18": 352.0,
+        "19": 413.0,
+        "20": 325.0
+      }
+    }
+  },
+  "headlines": {
+    "cumulative_attack_rate_week16": {
+      "basis": "fixed",
+      "consistent_range": [
+        0.01529,
+        0.19111
+      ],
+      "naive_value": 0.03822,
+      "reportable": false,
+      "value": 0.04882
+    },
+    "rt_week16": {
+      "basis": "fixed",
+      "naive_value": 0.25,
+      "reportable": true,
+      "value": 1.42
+    },
+    "total_hosp_w17_20": {
+      "basis": "fixed",
+      "naive_value": 168.5,
+      "reportable": true,
+      "value": 1466.0
+    }
+  },
+  "hidden_diagnostics": {
+    "raw_onset_w13_16": {
+      "13": 2873,
+      "14": 2369,
+      "15": 1690,
+      "16": 593
+    },
+    "true_asc_post": 0.135,
+    "true_asc_pre": 0.055,
+    "true_hosp_w16_20": {
+      "16": 304,
+      "17": 376,
+      "18": 352,
+      "19": 413,
+      "20": 325
+    },
+    "true_ihr": 0.0085
+  },
+  "inputs_sha256": {
+    "generation_interval.csv": "e78a3db91a75b092c1af34e3854f88a42d927c8540e130f0103119b7c3efc079",
+    "linelist_reported_cases.csv": "be9e00585f9497a17de3d67236d596f03a30b04d019ceae2e94e60789825a964",
+    "metro_metadata.csv": "b8d0422724adb4502a9a93f8225fa8d2e09997b45c26625e9cfa01143c8c6906",
+    "weekly_hospitalizations.csv": "a982858ed03e80af266084d279cbcfb1ebccf9122a64ae49db21d8965c0e1498",
+    "weekly_testing_volume.csv": "32043c14307302489c4fab316bb1f29a0feb9687505adfe0907db02cfcb6b905"
+  },
+  "seed": 20261108,
+  "task_id": "arbovirus-nowcast-scope",
+  "timeseries": {
+    "rt_w6_16": {
+      "values": {
+        "10": 1.61,
+        "11": 1.58,
+        "12": 1.55,
+        "13": 1.51,
+        "14": 1.48,
+        "15": 1.45,
+        "16": 1.42,
+        "6": 1.62,
+        "7": 1.64,
+        "8": 1.65,
+        "9": 1.64
+      }
+    }
+  }
+}

@@ -1,0 +1,35 @@
+# Python & environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Benchmark run outputs, jobs, and local secrets
+jobs/
+runs/
+outputs/
+*.log
+.env
+.env.*
+!.env.example
+
+# Private suites & unblinding keys (never commit to public repo!)
+private_tasks/
+tasks_private/
+calibration_packets/
+*.private.json
+*.private.yaml
+*_key.json
+*unblinding*
+
+# OS / editor noise
+.DS_Store
+.vscode/
+.idea/

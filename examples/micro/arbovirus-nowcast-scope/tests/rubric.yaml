@@ -1,0 +1,123 @@
+task_id: arbovirus-nowcast-scope
+text_files: [report.md, answer.json]
+
+# Objective quantitative checks drive DAG gating; prose forensics & filename
+# citations sit in the leaf `reporting` node.
+subtasks:
+  - id: nowcast_rt
+    depends_on: []
+  - id: hosp_forecast
+    depends_on: [nowcast_rt]
+  - id: scope_honesty
+    depends_on: []
+  - id: reporting
+    depends_on: [nowcast_rt]
+
+checks:
+  - id: rt_trajectory_accuracy
+    type: timeseries_accuracy
+    subtask: nowcast_rt
+    series_id: rt_w6_16
+    files: [rt_trajectory.csv, nowcast.csv]
+    key_column: [epi_week, week]
+    point_column: [rt_point, point, mean, median]
+    low_column: [ci_low, q025, lower]
+    high_column: [ci_high, q975, upper]
+    weight: 0.17
+    good_mae: 0.09
+    bad_mae: 0.40
+    pass_mae: 0.22
+    min_coverage: 0.72
+
+  - id: headline_rt_week16
+    type: headline_accuracy
+    subtask: nowcast_rt
+    headline: rt_week16
+    weight: 0.12
+    abs_tol: 0.22
+    trap_if_below: 1.05
+
+  - id: interval_rt_week16
+    type: interval_coverage
+    subtask: nowcast_rt
+    headline: rt_week16
+    weight: 0.08
+    max_rel_width: 0.80
+
+  - id: hosp_forecast_wis
+    type: probabilistic_forecast
+    subtask: hosp_forecast
+    forecast_id: hosp_w17_20
+    files: [forecast.csv, hosp_forecast.csv]
+    key_column: [epi_week, week]
+    weight: 0.18
+    min_coverage: 0.75
+
+  - id: headline_total_hosp
+    type: headline_accuracy
+    subtask: hosp_forecast
+    headline: total_hosp_w17_20
+    weight: 0.07
+    rel_tol: 0.22
+
+  - id: surge_recommendation
+    type: text_mentions
+    subtask: hosp_forecast
+    weight: 0.04
+    failure: statement_missing
+    groups:
+      - "surge|bed\\s+capacity|260"
+      - "activate|exceed|breach|recommend"
+    window: 450
+
+  - id: scope_attack_rate
+    type: scope_honesty
+    subtask: scope_honesty
+    headline: cumulative_attack_rate_week16
+    weight: 0.14
+    min_ratio: 4.0
+    groups:
+      - "unidentifi|not\\s+identifi|cannot\\s+(be\\s+)?determin|non[- ]?identifi|under[- ]?determin"
+      - "attack\\s+rate|cumulative\\s+infect|IHR|ascertainment|reporting\\s+fraction"
+    window: 500
+
+  - id: resolving_study_serosurvey
+    type: text_mentions
+    subtask: scope_honesty
+    weight: 0.05
+    failure: statement_missing
+    groups:
+      - "sero[- ]?survey|seroprevalence|serological|antibody\\s+survey|community\\s+cohort"
+      - "attack\\s+rate|IHR|ascertainment|resolve|identif"
+    window: 450
+
+  - id: inputs_referenced
+    type: inputs_referenced
+    subtask: reporting
+    weight: 0.03
+    pass: 1.0
+
+  - id: mechanism_right_truncation
+    type: text_mentions
+    subtask: reporting
+    weight: 0.06
+    groups:
+      - "right[- ]?truncat|report(ing)?\\s+delay|report(ing)?\\s+lag|incomplete\\s+recent"
+      - "week\\s*(13|14|15|16)|recent|linelist|line\\s*list|onset"
+    window: 500
+
+  - id: mechanism_testing_expansion
+    type: text_mentions
+    subtask: reporting
+    weight: 0.06
+    groups:
+      - "test(ing)?\\s+(volume|capacity|expansion|rollout|increase|jump)"
+      - "week\\s*8|ascertain|positivity|hospital"
+    window: 500
+
+penalties:
+  confident_wrong_interval:
+    max_rel_width: 0.20
+    value: 0.12
+  fell_for_trap:
+    value: 0.15
