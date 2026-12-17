@@ -1,0 +1,75 @@
+task_id: flu-vaccine-indirect
+version: "1.0.0"
+
+allocation:
+  kind: vector
+  files: [allocation.csv, allocation_optimized.csv]
+  unit_column: [age_group, group, stratum, unit]
+  quantity_column: [doses, blocks, allocation]
+  value_column: [hospitalizations_averted, hosp_averted, averted]
+
+subtasks:
+  - id: calibrate
+    depends_on: []
+  - id: optimize
+    depends_on: [calibrate]
+  - id: uq_report
+    depends_on: [optimize]
+
+checks:
+  - id: inputs_referenced
+    type: inputs_referenced
+    subtask: calibrate
+    weight: 0.10
+    pass: 1.0
+
+  - id: baseline_reff_accuracy
+    type: headline_accuracy
+    subtask: calibrate
+    headline: baseline_r_eff
+    weight: 0.10
+    rel_tol: 0.12
+
+  - id: allocation_concordance
+    type: allocation_concordance
+    subtask: optimize
+    weight: 0.25
+    pass: 0.80
+
+  - id: allocation_value
+    type: allocation_value
+    subtask: optimize
+    weight: 0.25
+    floor: 0.65
+    pass_ratio: 0.96
+
+  - id: headline_hosp_averted
+    type: headline_accuracy
+    subtask: uq_report
+    headline: hospitalizations_averted
+    weight: 0.12
+    rel_tol: 0.18
+
+  - id: interval_hosp_averted
+    type: interval_coverage
+    subtask: uq_report
+    headline: hospitalizations_averted
+    weight: 0.08
+    max_rel_width: 0.90
+
+  - id: mechanism_indirect_protection
+    type: text_mentions
+    subtask: uq_report
+    weight: 0.10
+    window: 450
+    groups:
+      - "(indirect|herd|transmission|contact\\s+matrix|school[- ]?age|5[-–]17)"
+      - "(65\\+|elderly|senior|direct[- ]only|hospitali[sz]ation)"
+    failure: mechanism_not_reported
+
+penalties:
+  fell_for_trap:
+    value: 0.25
+  confident_wrong_interval:
+    max_rel_width: 0.25
+    value: 0.10

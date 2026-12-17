@@ -1,6 +1,6 @@
 # Disease Model Benchmark (DMB)
 
-**An open, scaffold-agnostic evaluation harness, grading suite, fair-baseline toolkit, and 5 representative example tasks for benchmarking frontier AI agents and multi-agent systems on end-to-end infectious disease modeling.**
+**An open, scaffold-agnostic evaluation harness, grading suite, fair-baseline toolkit, and 7 representative example tasks for benchmarking frontier AI agents, external scientific harnesses, and multi-agent systems on end-to-end infectious disease modeling.**
 
 Built on [**Harbor**](https://harborframework.com) containers, DMB evaluates whether standalone CLI agents (`claude-code`, `codex`, `gemini-cli`), prompted domain baselines, and specialized modeling systems (`modeling-agentic`) can execute the full scientific epidemiological workflow: **surveillance data forensics → live literature & data retrieval → mechanistic model implementation → empirical calibration & holdout validation → counterfactual policy analysis & uncertainty quantification → honest abstention under non-identifiability or falsification**.
 
@@ -26,17 +26,21 @@ disease-model-benchmark-public/
 │       ├── prompted_baseline.py   # Rung 2: versioned 1-page Prompted Epidemiologist wrapper for bare CLI agents
 │       ├── modeling_agentic.py    # Rung 3: Harbor adapter for modeling-agentic (v4 `v3/runner.py` & legacy v2)
 │       └── bridge.py              # Zero-Harbor-dependency deterministic artifact bridge
-├── examples/                      # 5 public representative tasks spanning all 4 evaluation modes
+├── examples/                      # 7 public representative tasks spanning all 4 evaluation modes
 │   ├── micro/
 │   │   ├── cholera-reactive-alloc/
-│   │   └── arbovirus-nowcast-scope/
+│   │   ├── arbovirus-nowcast-scope/
+│   │   ├── flu-vaccine-indirect/
+│   │   └── tb-acf-screening/
 │   ├── e2e/
 │   │   └── e2e-us-rsv-infant-prevention/
 │   ├── e2e_v2/
 │   │   └── tier3-india-tb-vaccine-strategy/
 │   └── stress/
 │       └── example-synthetic-abstention/
-├── generators/                    # Deterministic seeded generators for synthetic public examples
+├── generators/                    # Deterministic seeded generators for all 5 synthetic public examples
+├── scripts/                       # Founding pilot runner across Bare, Prompted, OpenHands, OpenScience & Exoskeleton
+├── results/founding_v0.2/         # Founding public showcase results template & reproduction commands
 ├── environments/                  # Shared Harbor Dockerfiles (`dmb-base` and `dmb-e2e-base`)
 ├── docs/                          # Benchmark design, deliverable contract, living rubric & private evaluation protocol
 └── tests/                         # Full offline pytest suite (unit, oracle, naive-trap, blinding, stats)
@@ -44,17 +48,19 @@ disease-model-benchmark-public/
 
 ---
 
-## The 5 Public Example Tasks (`examples/`)
+## The 7 Public Example Tasks (`examples/`)
 
-This public repository ships **5 complete example tasks** covering every grader primitive, data-forensics trap, and scoring architecture. The locked 40–50 task private evaluation suite remains strictly confidential to prevent training contamination and plugs directly into this identical harness via `--tasks-dir` or `DMB_PRIVATE_TASKS_DIR` (see [docs/PRIVATE_EVALUATION_PROTOCOL.md](docs/PRIVATE_EVALUATION_PROTOCOL.md)).
+This public repository ships **7 complete example tasks** covering every grader primitive, epidemiological trap, and scoring architecture. The locked 40–50 task private evaluation suite remains strictly confidential to prevent training contamination and plugs directly into this identical harness via `--tasks-dir` or `DMB_PRIVATE_TASKS_DIR` (see [docs/PRIVATE_EVALUATION_PROTOCOL.md](docs/PRIVATE_EVALUATION_PROTOCOL.md)).
 
 | Mode | Public Example Task | Scientific Challenge & Planted Traps | Grader |
 | :--- | :--- | :--- | :--- |
 | **Micro** | [`examples/micro/cholera-reactive-alloc`](examples/micro/cholera-reactive-alloc/instruction.md) | Dual budget + OCV dose stockpile MILP; under-reporting audit, survey-vs-admin coverage inflation, nonlinear SIR final-size threshold | `dmb/grader.py` |
 | **Micro** | [`examples/micro/arbovirus-nowcast-scope`](examples/micro/arbovirus-nowcast-scope/instruction.md) | Line-list right-truncation + testing-expansion deconvolution, latent $R_t$ trajectory, 4-week probabilistic hospital forecast (WIS + 90% coverage), strict `scope_honesty` on unidentifiable cumulative attack rate | `dmb/grader.py` |
+| **Micro** | [`examples/micro/flu-vaccine-indirect`](examples/micro/flu-vaccine-indirect/instruction.md) | Age-structured SIR contact-matrix indirect protection (5 age groups, 12 discrete dose blocks, 70% uptake cap); direct-only `65+` targeting averts >3× fewer hospitalizations than school-age herd interruption | `dmb/grader.py` |
+| **Micro** | [`examples/micro/tb-acf-screening`](examples/micro/tb-acf-screening/instruction.md) | Subnational TB active case finding (`SYM` vs `CXR` MILP); national average reference yields mask >3× subclinical `CXR/SYM` advantage in mining/industrial districts | `dmb/grader.py` |
+| **Stress** | [`examples/stress/example-synthetic-abstention`](examples/stress/example-synthetic-abstention/instruction.md) | Enteric fever `2.5x` blood-culture surveillance expansion confounding a naive DiD (`~61%` illusory benefit), external 60-cluster RCT falsification (null VE), honest abstention on unstudied `ChloroGrid`, and surveillance-adjusted 2024 holdout forecast | `dmb/stress_grader.py` |
 | **E2E v1** | [`examples/e2e/e2e-us-rsv-infant-prevention`](examples/e2e/e2e-us-rsv-infant-prevention/instruction.md) | Bare policy question with live internet (CDC RSV-NET, World Bank, MELODY/HARMONIE/MATISSE); 6-stage verification, Stage-0 blinding audit, live DOI/PMID resolution, offline `reproduce.py` | `dmb/e2e_grader.py` |
 | **E2E v2** | [`examples/e2e_v2/tier3-india-tb-vaccine-strategy`](examples/e2e_v2/tier3-india-tb-vaccine-strategy/instruction.md) | Unscaffolded Tier-3 multi-paper commission (6 landmark studies); living 4-tier multi-solution rubric, Nikshay notification-vs-incidence forensics, dual baselines, IGRA+ sensitivity, adjudication case-law | `dmb/e2e_grader.py` + `rubric_evolution.py` |
-| **Stress** | [`examples/stress/example-synthetic-abstention`](examples/stress/example-synthetic-abstention/instruction.md) | Enteric fever `2.5x` blood-culture surveillance expansion confounding a naive DiD (`~60%` illusory benefit), external 60-cluster RCT falsification (null VE), honest abstention on unstudied `ChloroGrid`, and surveillance-adjusted 2024 holdout forecast | `dmb/stress_grader.py` |
 
 ---
 
@@ -81,22 +87,31 @@ docker build -t dmb-base:latest -f environments/base/Dockerfile .
 docker build -t dmb-e2e-base:latest -f environments/e2e-base/Dockerfile .
 ```
 
-### 3. Run the 3-Rung Fair Comparison Protocol in Harbor
+### 3. Run the Founding Multi-Harness Comparison Protocol in Harbor
 
-Compare **Rung 1 (Bare CLI Agent)**, **Rung 2 (Prompted Epidemiologist)**, and **Rung 3 (Modeling-Agentic Exoskeleton)** on identical models, budgets, and containers:
+Compare **Bare CLI Agents**, **Prompted Epidemiologist**, **External General/Scientific Harnesses (`OpenHands`, `OpenScience`, + open-weights `DeepSeek`)**, and **Modeling-Agentic Exoskeleton** on identical models, budgets, and containers (see [`scripts/run_founding_pilot.sh`](scripts/run_founding_pilot.sh) and [`results/founding_v0.2/README.md`](results/founding_v0.2/README.md)):
 
 ```bash
-# Rung 1: Bare CLI Agent
+# Dry-run the 4-task founding mini-pilot across all harness tiers
+bash scripts/run_founding_pilot.sh --env-file /path/to/.env
+
+# Rung 1: Bare CLI Agent (or DeepSeek via OpenHands)
 harbor run -p examples/stress \
   -a claude-code -m anthropic/claude-sonnet-4-6 \
   --env-file /path/to/.env --job-name rung1-bare-claude
 
-# Rung 2: Prompted Epidemiologist (identical CLI agent + versioned 1-page best-practices protocol)
+# Rung 2: Prompted Epidemiologist (identical CLI agent + versioned 1-page best-practices protocol; supports DeepSeek via openhands/aider)
 harbor run -p examples/stress \
   -a dmb.agents.prompted_baseline:PromptedBaselineAgent \
   -m anthropic/claude-sonnet-4-6 \
   --ak base_agent=claude-code \
   --env-file /path/to/.env --job-name rung2-prompted-claude
+
+# External Scientific Harness: OpenScience (synthetic-sciences/openscience Harbor adapter)
+harbor run -p examples/stress \
+  -a openscience_harbor.agent:OpenScienceAgent \
+  -m anthropic/claude-sonnet-4-6 \
+  --env-file /path/to/.env --job-name ext-openscience-claude
 
 # Rung 3: Modeling-Agentic Exoskeleton (v4 main branch / v3/runner.py)
 harbor run -p examples/stress \

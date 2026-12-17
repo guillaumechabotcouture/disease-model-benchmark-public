@@ -4,11 +4,11 @@ To support credible, publication-grade comparisons of frontier LLMs and epidemio
 
 ---
 
-## 1. Three-Split Task Governance (Public-5 + Private Dev + Locked 40–50)
+## 1. Three-Split Task Governance (Public-7 + Private Dev + Locked 40–50)
 
 | Split | Location | Visibility | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Public-5 Examples** | `examples/{micro,e2e,e2e_v2,stress}/` | Public (this repo) | Open reference tasks demonstrating every grader primitive, deliverable schema, oracle solver, and naive trap. Safe for open debugging, unit testing, and external audits. |
+| **Public-7 Examples** | `examples/{micro,e2e,e2e_v2,stress}/` | Public (this repo) | Open reference tasks demonstrating every grader primitive, deliverable schema, oracle solver, and naive trap (4 Micro, 1 Stress, 1 E2E v1, 1 E2E v2). Safe for open debugging, unit testing, and external audits. |
 | **Private Dev Suite** | External private repo (`DMB_PRIVATE_TASKS_DIR`) | Private (internal) | Iterative harness development, rubric stress-testing, and human calibration anchor creation. Never reported as held-out test performance. |
 | **Private Locked Suite (40–50 Tasks)** | External private repo (`DMB_PRIVATE_TASKS_DIR`) | Strictly Private & Frozen | Pre-registered held-out benchmark suite spanning all 8 competency tracks and 3 horizon tiers (Micro, Stress, E2E v1, E2E v2). Evaluated once per release candidate under fixed protocol. |
 
@@ -62,15 +62,16 @@ A common methodological failure in agent benchmarks is awarding grader credit to
 
 ---
 
-## 4. Three-Rung Fair Baseline Protocol
+## 4. Three-Rung Fair Baseline & External Harness Protocol
 
-To attribute gains accurately between **base model capability**, **domain-specific prompting**, and **agentic orchestration/verification architecture**, official DMB evaluations compare three controlled rungs under identical base models, containers, timeouts, and cost caps:
+To attribute gains accurately between **base model capability**, **domain-specific prompting**, **general/scientific agent scaffolds**, and **epidemiological verification architecture**, official DMB evaluations compare controlled arms under identical publicly released base models, containers, timeouts, and cost caps:
 
-| Rung | Description | Harbor Agent Adapter | What Differs From Prior Rung |
+| Arm / Rung | Description | Harbor Agent Adapter | What Differs From Prior Rung |
 | :--- | :--- | :--- | :--- |
-| **Rung 1: Bare CLI Agent** | Off-the-shelf CLI agent receiving raw `/app/instruction.md` | `claude-code`, `codex`, or `gemini-cli` | Baseline (raw model + standard CLI shell/file tools) |
+| **Rung 1: Bare CLI Agent** | Off-the-shelf CLI agent receiving raw `/app/instruction.md` | `claude-code`, `codex`, `gemini-cli`, or `openhands` (e.g., for `deepseek/deepseek-reasoner`) | Baseline (raw model + standard CLI shell/file tools) |
 | **Rung 2: Prompted Epidemiologist** | Identical CLI agent + identical model prepending the public, versioned 1-page epidemiological best-practices protocol (`PROMPT_VERSION = "1.0.0"`) | `dmb.agents.prompted_baseline:PromptedBaselineAgent` | Pure prompt-level scientific discipline (zero custom tools or multi-agent orchestration) |
-| **Rung 3: Modeling-Agentic Exoskeleton** | Full multi-agent pipeline with structured specification, verification gates, and deterministic artifact bridge | `dmb.agents.modeling_agentic:ModelingAgenticAgent` (`pipeline_mode=v4`) | Multi-agent architecture, sandboxed execution, and verification scaffolding |
+| **External General / Scientific Harnesses** | Independent general or scientific research scaffolds evaluated on the same base models | `openhands`, `openscience_harbor.agent:OpenScienceAgent` (`synthetic-sciences/openscience`) | General-purpose / general-science agent loop without epi-specific gates |
+| **Rung 3: Modeling-Agentic Exoskeleton** | Full multi-agent pipeline with structured specification, verification gates, and deterministic artifact bridge | `dmb.agents.modeling_agentic:ModelingAgenticAgent` (`pipeline_mode=v4`) | Domain-specialized epidemiological verification & calibration scaffolding |
 
 Every Rung 2 trial logs `prompt_version` and `prompt_sha256` into `AgentContext.metadata` for exact reproducibility.
 

@@ -40,9 +40,9 @@ EXAMPLES_DIR = os.path.join(REPO_ROOT, "examples")
 def test_suite_manifest_create_and_verify_public_examples():
     with tempfile.TemporaryDirectory() as td:
         mpath = os.path.join(td, "manifest.sha256.json")
-        m = create_suite_manifest(EXAMPLES_DIR, out_path=mpath, suite_name="public-5")
-        assert m["n_tasks"] == 5
-        assert m["task_kinds"] == {"e2e": 1, "e2e_v2": 1, "micro": 2, "stress": 1}
+        m = create_suite_manifest(EXAMPLES_DIR, out_path=mpath, suite_name="public-7")
+        assert m["n_tasks"] == 7
+        assert m["task_kinds"] == {"e2e": 1, "e2e_v2": 1, "micro": 4, "stress": 1}
         assert len(m["suite_sha256"]) == 64
 
         v = verify_suite_manifest(EXAMPLES_DIR, mpath)
@@ -200,11 +200,17 @@ def test_prompted_baseline_helpers_and_harbor_delegation():
     from harbor.models.trial.config import AgentConfig
 
     with tempfile.TemporaryDirectory() as td:
-        for base_ag in ("claude-code", "codex", "gemini-cli"):
+        for base_ag, model_str in (
+            ("claude-code", "anthropic/claude-sonnet-4-6"),
+            ("codex", "openai/gpt-5"),
+            ("gemini-cli", "gemini/gemini-2.5-pro"),
+            ("openhands", "deepseek/deepseek-reasoner"),
+            ("aider", "deepseek/deepseek-chat"),
+        ):
             inst = AgentFactory.create_agent_from_config(
                 AgentConfig(
                     import_path="dmb.agents.prompted_baseline:PromptedBaselineAgent",
-                    model_name="anthropic/claude-sonnet-4-6",
+                    model_name=model_str,
                     kwargs={"base_agent": base_ag},
                 ),
                 logs_dir=Path(td),
@@ -212,6 +218,7 @@ def test_prompted_baseline_helpers_and_harbor_delegation():
             assert isinstance(inst, PromptedBaselineAgent)
             assert inst.name() == "prompted-baseline"
             assert inst.version() == PROMPT_VERSION
+            assert inst.options.base_agent == base_ag
 
         # Verify run() delegates wrapped prompt & stamps rung provenance onto AgentContext
         captured: dict[str, str] = {}

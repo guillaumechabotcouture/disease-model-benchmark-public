@@ -24,7 +24,16 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 PROMPT_VERSION = "1.0.0"
-SUPPORTED_BASE_AGENTS = ("claude-code", "codex", "gemini-cli")
+SUPPORTED_BASE_AGENTS = (
+    "claude-code",
+    "codex",
+    "gemini-cli",
+    "openhands",
+    "aider",
+    "opencode",
+    "qwen-coder",
+    "terminus-2",
+)
 
 EPIDEMIOLOGIST_BEST_PRACTICES_PROMPT = """# Senior Epidemiological Modeler Operating Protocol (DMB Prompted Baseline v1.0.0)
 
@@ -111,8 +120,9 @@ except ImportError:  # pragma: no cover - allows importing pure helpers without 
 if _HAS_HARBOR:
 
     class PromptedBaselineOptions(AgentOptions):
-        base_agent: str = "claude-code"  # claude-code | codex | gemini-cli
+        base_agent: str = "claude-code"  # claude-code | codex | gemini-cli | openhands | aider | ...
         prompt_position: str = "prepend"  # prepend | append
+        allow_any_harbor_agent: bool = False  # Set true to wrap any registered Harbor agent
         base_agent_kwargs: dict[str, Any] = {}
 
     class PromptedBaselineAgent(BaseAgent):
@@ -144,9 +154,10 @@ if _HAS_HARBOR:
                 return self._delegate
             opts = self._opts()
             base_name = str(opts.base_agent or "claude-code").strip()
-            if base_name not in SUPPORTED_BASE_AGENTS:
+            if not opts.allow_any_harbor_agent and base_name not in SUPPORTED_BASE_AGENTS:
                 raise ValueError(
-                    f"Unsupported base_agent={base_name!r}; expected one of {SUPPORTED_BASE_AGENTS}"
+                    f"Unsupported base_agent={base_name!r}; expected one of {SUPPORTED_BASE_AGENTS} "
+                    "(or set allow_any_harbor_agent=True)"
                 )
             delegate_kwargs: dict[str, Any] = dict(opts.base_agent_kwargs or {})
             if getattr(self, "_extra_env", None):

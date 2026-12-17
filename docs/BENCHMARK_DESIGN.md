@@ -58,5 +58,5 @@ Across the full private + public task portfolio, tasks span 3 cognitive horizon 
 
 ## 4. Public vs. Private Split
 
-- **Public Repository (`examples/`):** Ships the complete harness, all graders, fair-baseline adapters, statistical comparison tooling, and **5 public example tasks** (2 Micro, 1 E2E v1, 1 E2E v2, 1 Stress) so anyone can audit, test, extend, and reproduce the evaluation methodology locally.
+- **Public Repository (`examples/`):** Ships the complete harness, all graders, fair-baseline adapters, statistical comparison tooling, and **7 public example tasks** (4 Micro, 1 Stress, 1 E2E v1, 1 E2E v2) so anyone can audit, test, extend, and reproduce the evaluation methodology locally.
 - **Private Locked Suite (`DMB_PRIVATE_TASKS_DIR`):** A separate, cryptographically pre-registered suite of 40–50 held-out tasks (plus private dev tasks) kept strictly out of public circulation and verified via `dmb manifest verify` prior to official evaluations. See [PRIVATE_EVALUATION_PROTOCOL.md](PRIVATE_EVALUATION_PROTOCOL.md).

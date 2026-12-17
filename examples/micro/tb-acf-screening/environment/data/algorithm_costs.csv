@@ -1,0 +1,4 @@
+algorithm,cost_per_person_screened_usd,description
+none,0.0,No active case finding round
+SYM,5.2,Four-symptom screen followed by Xpert MTB/RIF Ultra for presumptive TB
+CXR,11.8,Universal digital chest X-ray followed by Xpert MTB/RIF Ultra if abnormal

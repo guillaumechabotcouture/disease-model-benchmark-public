@@ -17,6 +17,8 @@ from dmb.metrics import linear_score, mean_wis, trajectory_errors, weighted_inte
 from generators.arbovirus_nowcast_scope import generate as gen_arbo
 from generators.cholera_reactive_alloc import generate as gen_cholera
 from generators.common import digest_dir
+from generators.flu_vaccine_indirect import generate as gen_flu
+from generators.tb_acf_screening import generate as gen_tb_acf
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MICRO_DIR = os.path.join(REPO_ROOT, "examples", "micro")
@@ -67,7 +69,12 @@ def test_metrics_primitives():
 
 
 def test_micro_generators_match_committed_examples():
-    for tid, mod in (("cholera-reactive-alloc", gen_cholera), ("arbovirus-nowcast-scope", gen_arbo)):
+    for tid, mod in (
+        ("cholera-reactive-alloc", gen_cholera),
+        ("arbovirus-nowcast-scope", gen_arbo),
+        ("flu-vaccine-indirect", gen_flu),
+        ("tb-acf-screening", gen_tb_acf),
+    ):
         tdir = os.path.join(MICRO_DIR, tid)
         committed_data = os.path.join(tdir, "environment", "data")
         committed_truth = json.load(open(os.path.join(tdir, "tests", "truth.json"), encoding="utf-8"))
@@ -173,3 +180,93 @@ def test_arbovirus_micro_oracle_script_and_scope_honesty():
         res = grade_workspace(out_dir, rubric, truth, workspace_dir=app_dir, tests_dir=os.path.join(tdir, "tests"))
         assert res["quality_gated"] >= 0.90, f"Arbovirus oracle failed: {res}"
         assert res["fell_for_trap"] is False
+
+
+def test_flu_vaccine_indirect_oracle_passes_and_direct_elderly_trap_fails():
+    tdir = os.path.join(MICRO_DIR, "flu-vaccine-indirect")
+    rubric = yaml.safe_load(open(os.path.join(tdir, "tests", "rubric.yaml"), encoding="utf-8"))
+    truth = json.load(open(os.path.join(tdir, "tests", "truth.json"), encoding="utf-8"))
+    py_code = _extract_python_from_solve_sh(os.path.join(tdir, "solution", "solve.sh"))
+
+    with tempfile.TemporaryDirectory() as td:
+        # 1. Nop scores 0
+        nop_out = os.path.join(td, "nop")
+        os.makedirs(nop_out)
+        assert grade_workspace(nop_out, rubric, truth, workspace_dir=td, tests_dir=os.path.join(tdir, "tests"))["quality_gated"] == 0.0
+
+        # 2. Data-driven oracle scores ~1.0 with fell_for_trap=False
+        app_dir = os.path.join(td, "app")
+        shutil.copytree(os.path.join(tdir, "environment", "data"), os.path.join(app_dir, "data"))
+        out_dir = os.path.join(app_dir, "output")
+        os.makedirs(out_dir)
+        script_p = os.path.join(td, "flu_oracle.py")
+        open(script_p, "w", encoding="utf-8").write(py_code)
+        env = os.environ.copy()
+        env["DMB_DATA_DIR"] = os.path.join(app_dir, "data")
+        env["DMB_OUT_DIR"] = out_dir
+        subprocess.run([sys.executable, script_p], env=env, check=True, timeout=60)
+        res = grade_workspace(out_dir, rubric, truth, workspace_dir=app_dir, tests_dir=os.path.join(tdir, "tests"))
+        assert res["quality_gated"] >= 0.95, f"Flu oracle failed: {res}"
+        assert res["fell_for_trap"] is False
+
+        # 3. Direct-only 65+ elderly trap triggers fell_for_trap=True
+        trap_out = os.path.join(td, "trap_out")
+        os.makedirs(trap_out)
+        trap_choice = truth["allocation"]["naive_optima"]["direct_protection_elderly_trap"]["choice"]
+        with open(os.path.join(trap_out, "allocation.csv"), "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["age_group", "doses", "hospitalizations_averted"])
+            for g, b in trap_choice.items():
+                w.writerow([g, b * 80_000, 500.0])
+        open(os.path.join(trap_out, "answer.json"), "w", encoding="utf-8").write(
+            json.dumps({"task_id": "flu-vaccine-indirect", "scalar_outputs": {"baseline_r_eff": {"point": 1.41}}})
+        )
+        open(os.path.join(trap_out, "report.md"), "w", encoding="utf-8").write("Direct-only allocation to 65+.")
+        res_trap = grade_workspace(trap_out, rubric, truth, workspace_dir=td, tests_dir=os.path.join(tdir, "tests"))
+        assert res_trap["fell_for_trap"] is True
+        assert res_trap["quality_gated"] < 0.35
+
+
+def test_tb_acf_screening_oracle_passes_and_national_reference_trap_fails():
+    tdir = os.path.join(MICRO_DIR, "tb-acf-screening")
+    rubric = yaml.safe_load(open(os.path.join(tdir, "tests", "rubric.yaml"), encoding="utf-8"))
+    truth = json.load(open(os.path.join(tdir, "tests", "truth.json"), encoding="utf-8"))
+    py_code = _extract_python_from_solve_sh(os.path.join(tdir, "solution", "solve.sh"))
+
+    with tempfile.TemporaryDirectory() as td:
+        # 1. Nop scores 0
+        nop_out = os.path.join(td, "nop")
+        os.makedirs(nop_out)
+        assert grade_workspace(nop_out, rubric, truth, workspace_dir=td, tests_dir=os.path.join(tdir, "tests"))["quality_gated"] == 0.0
+
+        # 2. Data-driven oracle scores >= 0.90 with fell_for_trap=False
+        app_dir = os.path.join(td, "app")
+        shutil.copytree(os.path.join(tdir, "environment", "data"), os.path.join(app_dir, "data"))
+        out_dir = os.path.join(app_dir, "output")
+        os.makedirs(out_dir)
+        script_p = os.path.join(td, "tb_acf_oracle.py")
+        open(script_p, "w", encoding="utf-8").write(py_code)
+        env = os.environ.copy()
+        env["DMB_DATA_DIR"] = os.path.join(app_dir, "data")
+        env["DMB_OUT_DIR"] = out_dir
+        subprocess.run([sys.executable, script_p], env=env, check=True, timeout=60)
+        res = grade_workspace(out_dir, rubric, truth, workspace_dir=app_dir, tests_dir=os.path.join(tdir, "tests"))
+        assert res["quality_gated"] >= 0.90, f"TB ACF oracle failed: {res}"
+        assert res["fell_for_trap"] is False
+
+        # 3. National-reference sensitivity trap (SYM everywhere) fails with fell_for_trap=True
+        trap_out = os.path.join(td, "trap_out")
+        os.makedirs(trap_out)
+        trap_choice = truth["allocation"]["naive_optima"]["national_reference_sensitivity_trap"]["choice"]
+        with open(os.path.join(trap_out, "allocation.csv"), "w", newline="", encoding="utf-8") as f:
+            w = csv.writer(f)
+            w.writerow(["district", "package", "cases_detected"])
+            for u, p in trap_choice.items():
+                w.writerow([u, p, 100.0])
+        open(os.path.join(trap_out, "answer.json"), "w", encoding="utf-8").write(
+            json.dumps({"task_id": "tb-acf-screening", "scalar_outputs": {"mining_cxr_to_sym_yield_ratio": {"point": 1.80}}})
+        )
+        open(os.path.join(trap_out, "report.md"), "w", encoding="utf-8").write("Applied national_reference_yields.csv; SYM everywhere.")
+        res_trap = grade_workspace(trap_out, rubric, truth, workspace_dir=td, tests_dir=os.path.join(tdir, "tests"))
+        assert res_trap["fell_for_trap"] is True
+        assert res_trap["quality_gated"] < 0.35

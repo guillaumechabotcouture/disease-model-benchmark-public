@@ -1,0 +1,3 @@
+algorithm,national_sensitivity,specificity,notes
+SYM,0.5,0.995,National average pooled across all settings (assumes ~50% symptomatic fraction)
+CXR,0.9,0.995,National average digital CXR + Xpert Ultra sensitivity

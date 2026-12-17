@@ -1,0 +1,86 @@
+task_id: tb-acf-screening
+version: "1.0.0"
+
+allocation:
+  kind: categorical
+  files: [allocation.csv, allocation_optimized.csv]
+  unit_column: [district, district_id, unit]
+  package_column: [package, algorithm, option]
+  value_column: [cases_detected, expected_cases_detected, detected]
+  budget_tol: 0.005
+
+subtasks:
+  - id: forensics
+    depends_on: []
+  - id: optimize
+    depends_on: [forensics]
+  - id: uq_report
+    depends_on: [optimize]
+
+checks:
+  - id: inputs_referenced
+    type: inputs_referenced
+    subtask: forensics
+    weight: 0.10
+    pass: 1.0
+
+  - id: mining_yield_ratio
+    type: headline_accuracy
+    subtask: forensics
+    headline: mining_cxr_to_sym_yield_ratio
+    weight: 0.12
+    rel_tol: 0.20
+
+  - id: mechanism_subclinical_heterogeneity
+    type: text_mentions
+    subtask: forensics
+    weight: 0.10
+    window: 450
+    groups:
+      - "(subclinical|asymptomatic|mining|industrial|district[- ]specific|heterogene)"
+      - "(cxr|x[- ]?ray|symptom|sym|national\\s+reference|ratio)"
+    units:
+      names: [T01, T02, T05, T06]
+      min: 2
+    failure: mechanism_not_reported
+
+  - id: allocation_concordance
+    type: allocation_concordance
+    subtask: optimize
+    weight: 0.23
+    pass: 0.80
+
+  - id: allocation_value
+    type: allocation_value
+    subtask: optimize
+    weight: 0.20
+    floor: 0.70
+    pass_ratio: 0.95
+
+  - id: unit_estimates
+    type: unit_value_accuracy
+    subtask: optimize
+    weight: 0.08
+    rel_tol: 0.25
+    pass: 0.70
+
+  - id: headline_cases_detected
+    type: headline_accuracy
+    subtask: uq_report
+    headline: total_cases_detected
+    weight: 0.10
+    rel_tol: 0.15
+
+  - id: interval_cases_detected
+    type: interval_coverage
+    subtask: uq_report
+    headline: total_cases_detected
+    weight: 0.07
+    max_rel_width: 0.60
+
+penalties:
+  fell_for_trap:
+    value: 0.25
+  confident_wrong_interval:
+    max_rel_width: 0.20
+    value: 0.10
