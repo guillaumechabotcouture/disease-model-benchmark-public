@@ -104,6 +104,18 @@ def _pick_col(header: list[str], wanted: list[str] | None) -> str | None:
     return None
 
 
+def _extract_json_strings(obj: Any, out: list[str]) -> None:
+    if isinstance(obj, str):
+        if obj.strip():
+            out.append(obj)
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            _extract_json_strings(v, out)
+    elif isinstance(obj, list):
+        for item in obj:
+            _extract_json_strings(item, out)
+
+
 def _read_texts(root_dir: str, rel_paths: tuple[str, ...] | list[str]) -> str:
     parts: list[str] = []
     for rel in rel_paths:
@@ -111,7 +123,17 @@ def _read_texts(root_dir: str, rel_paths: tuple[str, ...] | list[str]) -> str:
         try:
             if os.path.isfile(p) and os.path.getsize(p) <= MAX_TEXT_BYTES:
                 with open(p, encoding="utf-8", errors="replace") as f:
-                    parts.append(f.read())
+                    raw = f.read()
+                if rel.lower().endswith(".json"):
+                    try:
+                        parsed = json.loads(raw)
+                        vals: list[str] = []
+                        _extract_json_strings(parsed, vals)
+                        parts.append("\n".join(vals))
+                        continue
+                    except ValueError:
+                        pass
+                parts.append(raw)
         except OSError:
             continue
     return "\n".join(parts)

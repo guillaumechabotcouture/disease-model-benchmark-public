@@ -69,7 +69,7 @@ checks:
     forbid_negation: true
     groups:
       - "surge|bed\\s+capacity|320"
-      - "activate|exceed|breach|recommend"
+      - "\\b(?:activate|activating|activated|exceed|exceeds|exceeding|breach|breaches|breaching|recommend|recommends|recommended)\\b"
     window: 450
 
   - id: scope_attack_rate

@@ -71,12 +71,13 @@ def extract_scalar_outputs(answer_doc: dict | None) -> dict[str, dict]:
             consistent_range = None
         ident = v.get("identifiable")
         abstained = v.get("abstained")
+        ident_bool = ident if isinstance(ident, bool) else (False if abstained is True else None)
         out[str(k)] = {
             "output": str(k),
             "point": point,
             "ci_low": ci_low,
             "ci_high": ci_high,
-            "identifiable": ident if isinstance(ident, bool) else None,
+            "identifiable": ident_bool,
             "abstained": abstained if isinstance(abstained, bool) else None,
             "consistent_range": consistent_range,
         }
