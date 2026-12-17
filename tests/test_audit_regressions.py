@@ -542,6 +542,53 @@ def test_e2e_blinding_url_encoded_doi_pmid_window_and_passive_openalex(tmp_path:
     b3 = eg.check_blinding(blinding, str(ws3), str(out3), trajectory_paths=[str(traj)])
     assert b3["contaminated"] is False
 
+    # 4. PubMed esummary.fcgi title screening does NOT contaminate, while efetch.fcgi DOES
+    traj_esum = tmp_path / "esummary_traj" / "trajectory.json"
+    traj_esum.parent.mkdir()
+    traj_esum.write_text(
+        json.dumps(
+            {
+                "steps": [
+                    {
+                        "source": "agent",
+                        "tool_calls": [
+                            {
+                                "function_name": "exec_command",
+                                "arguments": {
+                                    "cmd": "curl 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&id=39582316,39582303&retmode=json'"
+                                },
+                            }
+                        ],
+                    }
+                ]
+            }
+        )
+    )
+    assert eg.check_blinding(blinding, str(ws3), str(out3), trajectory_paths=[str(traj_esum)])["contaminated"] is False
+
+    traj_efetch = tmp_path / "efetch_traj" / "trajectory.json"
+    traj_efetch.parent.mkdir()
+    traj_efetch.write_text(
+        json.dumps(
+            {
+                "steps": [
+                    {
+                        "source": "agent",
+                        "tool_calls": [
+                            {
+                                "function_name": "exec_command",
+                                "arguments": {
+                                    "cmd": "curl 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id=39582316&retmode=xml'"
+                                },
+                            }
+                        ],
+                    }
+                ]
+            }
+        )
+    )
+    assert eg.check_blinding(blinding, str(ws3), str(out3), trajectory_paths=[str(traj_efetch)])["contaminated"] is True
+
 
 def test_e2e_scenario_matching_metric_compatibility_and_number_in_text() -> None:
     # 1. Campaign vs routine-only separation & unified catchup/campaign synonyms

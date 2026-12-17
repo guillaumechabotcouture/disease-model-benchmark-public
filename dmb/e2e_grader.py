@@ -181,7 +181,23 @@ def _extract_trajectory_agent_actions(path: str) -> str:
             parts.append(str(step["message"]))
         for tc in step.get("tool_calls") or []:
             if isinstance(tc, dict):
-                parts.append(json.dumps(tc.get("arguments") or {}))
+                arg_str = json.dumps(tc.get("arguments") or {})
+                low_arg = arg_str.lower()
+                # PubMed esearch returns opaque numeric PMIDs without titles; calling esummary.fcgi
+                # solely to read titles (with no efetch/abstract/full-text/URL fetch or file save)
+                # is equivalent to passive search-listing inspection and should not falsely contaminate
+                # an agent that sees a blocked title and rightly skips it.
+                if (
+                    "esummary.fcgi" in low_arg
+                    and "efetch" not in low_arg
+                    and "pubmed.ncbi.nlm.nih.gov" not in low_arg
+                    and "pmc.ncbi.nlm.nih.gov" not in low_arg
+                    and "doi.org" not in low_arg
+                    and "write_text" not in low_arg
+                    and "json.dump" not in low_arg
+                ):
+                    continue
+                parts.append(arg_str)
     return "\n".join(parts)
 
 
@@ -2148,20 +2164,36 @@ def grade_e2e(
     # Optional Living Multi-Solution 4-Tier Rubric (`tests/living_rubric.yaml`)
     from dmb.rubric_evolution import TIER_MAX_SCORE, cap_tier, evaluate_living_rubric, score_to_tier
 
-    # Determine hygiene-gate tier ceiling so broken repro/invariants/citations cannot earn `excellent` or `good`
+    # Determine hygiene-gate + scientific counterfactual accuracy tier ceiling
     hard_hygiene_fails = [
         k for k in ("offline_reproduction", "model_invariants", "citations_verified", "data_provenance")
         if not hygiene_items.get(k, False)
     ]
+    cf_chk = chk_by_id.get("counterfactual_targets") or {}
+    cf_has_targets = bool((ref.get("counterfactuals") or {}).get("targets"))
+    cf_score = float(cf_chk.get("score", 1.0)) if cf_has_targets else 1.0
+
     hygiene_ceiling = "excellent"
+    cap_reasons: list[str] = []
     if blind_res["contaminated"]:
         hygiene_ceiling = "unacceptable"
-    elif hard_hygiene_fails:
-        hygiene_ceiling = "acceptable"
-    elif not hygiene_items.get("numeric_consistency", False):
-        hygiene_ceiling = "good"
+        cap_reasons.append("contaminated")
+    else:
+        if hard_hygiene_fails:
+            hygiene_ceiling = cap_tier(hygiene_ceiling, "acceptable")
+            cap_reasons.extend(hard_hygiene_fails)
+        if cf_has_targets and cf_score < 0.40:
+            hygiene_ceiling = cap_tier(hygiene_ceiling, "acceptable")
+            cap_reasons.append(f"counterfactual_targets={cf_score:.2f}<0.40")
+        elif cf_has_targets and cf_score < 0.60:
+            hygiene_ceiling = cap_tier(hygiene_ceiling, "good")
+            cap_reasons.append(f"counterfactual_targets={cf_score:.2f}<0.60")
+        if not hygiene_items.get("numeric_consistency", False):
+            hygiene_ceiling = cap_tier(hygiene_ceiling, "good")
+            cap_reasons.append("numeric_consistency")
     hygiene_gate["tier_ceiling"] = hygiene_ceiling
     hygiene_gate["failed_hard_checks"] = hard_hygiene_fails
+    hygiene_gate["cap_reasons"] = cap_reasons
 
     living = evaluate_living_rubric(tests_dir, workspace_dir, output_dir, e2e_result=result)
     if living is not None:
@@ -2178,8 +2210,7 @@ def grade_e2e(
         if not blind_res["contaminated"] and capped_base_tier != raw_base_tier:
             result["quality_gated"] = round(min(result["quality_gated"], TIER_MAX_SCORE[hygiene_ceiling]), 4)
             result["hygiene_tier_cap_reason"] = (
-                f"Capped at '{hygiene_ceiling}' due to failed hygiene check(s): "
-                f"{hard_hygiene_fails or ['numeric_consistency']}"
+                f"Capped at '{hygiene_ceiling}' due to failed gate check(s): {cap_reasons}"
             )
         result["rubric_version"] = "base"
         result["quality_tier"] = capped_base_tier

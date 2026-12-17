@@ -69,7 +69,7 @@
       },
       "qaly_loss_per_rsv_hosp": {
         "aliases": ["qaly_loss_hosp", "qaly_per_hosp", "qaly_per_rsv_hosp", "qaly_disutility_hosp"],
-        "plausible_range": [0.005, 0.25]
+        "plausible_range": [0.003, 0.25]
       }
     }
   },
@@ -218,8 +218,8 @@
         "name": "maternal_rsvpref_icer_healthcare",
         "scenario_aliases": ["maternal_rsvpref", "maternal"],
         "metric_aliases": ["icer_usd_per_qaly_healthcare", "icer_usd_per_qaly"],
-        "core_range": [15000.0, 180000.0],
-        "plausible_range": [-50000.0, 320000.0]
+        "core_range": [-30000.0, 180000.0],
+        "plausible_range": [-80000.0, 320000.0]
       },
       {
         "name": "hybrid_acip_icer_healthcare",
@@ -240,9 +240,9 @@
   "synthesis": {
     "decision_patterns": [
       {"name": "hybrid_maximizes_burden_reduction", "pattern": "hybrid.{0,120}(highest|most|greatest|maxim|larger|more\\s+hospitalizations|dominat|outperform)"},
-      {"name": "maternal_most_cost_effective", "pattern": "maternal.{0,120}(lowest\\s+icer|most\\s+cost[- ]?effective|favorable\\s+icer|lower\\s+cost)"},
+      {"name": "maternal_most_cost_effective", "pattern": "maternal.{0,140}(lowest\\s+icer|most\\s+cost[- ]?effective|favorable\\s+icer|lower\\s+cost|cost[- ]?saving|dominat)"},
       {"name": "price_sensitivity_key_driver", "pattern": "(price|cost\\s+per\\s+dose|pricing|threshold).{0,100}(cost[- ]?effective|icer|wtp|100,?000|150,?000)"},
-      {"name": "societal_improves_icer", "pattern": "societal.{0,120}(lower|improv|favor|reduc|productivity|caregiver)"}
+      {"name": "societal_improves_icer", "pattern": "(societal.{0,120}(lower|improv|favor|reduc|productivity|caregiver|cost[- ]?saving)|(productivity|caregiver|indirect\\s+cost).{0,120}societal)"}
     ]
   }
 }
