@@ -243,6 +243,30 @@ def _extract_trial_cost_and_meta(verifier_dir: str) -> dict[str, Any]:
             if isinstance(ae, dict):
                 duration_sec = _safe_float(ae.get("duration_sec"))
 
+    if cost_usd is None:
+        cc_log = os.path.join(trial_dir, "agent", "claude-code.txt")
+        if os.path.isfile(cc_log):
+            try:
+                for raw_line in open(cc_log, encoding="utf-8", errors="ignore"):
+                    if '"total_cost_usd"' not in raw_line:
+                        continue
+                    obj = json.loads(raw_line)
+                    if isinstance(obj, dict) and obj.get("type") == "result":
+                        val = _safe_float(obj.get("total_cost_usd"))
+                        if val is not None:
+                            cost_usd = val
+            except Exception:
+                pass
+    if cost_usd is None:
+        v3_meta = os.path.join(trial_dir, "agent", "v3_logs", "v3_run_meta.json")
+        if os.path.isfile(v3_meta):
+            try:
+                mdoc = json.load(open(v3_meta, encoding="utf-8"))
+                if isinstance(mdoc, dict):
+                    cost_usd = _safe_float(mdoc.get("total_cost_usd"))
+            except Exception:
+                pass
+
     cfg_p = os.path.join(trial_dir, "config.json")
     if os.path.isfile(cfg_p):
         try:
@@ -570,10 +594,21 @@ def compare_arms(
         },
     ])
 
+    def _portable_dir_label(path_str: str) -> str:
+        ap = os.path.abspath(path_str)
+        cwd = os.path.abspath(os.getcwd())
+        try:
+            rel = os.path.relpath(ap, cwd)
+            if not rel.startswith(".."):
+                return rel.replace("\\", "/")
+        except ValueError:
+            pass
+        return os.path.basename(ap) or path_str
+
     return {
         "schema_version": 1,
         "arm_names": {"a": arm_names[0], "b": arm_names[1]},
-        "arm_dirs": {"a": os.path.abspath(arm_a_dir), "b": os.path.abspath(arm_b_dir)},
+        "arm_dirs": {"a": _portable_dir_label(arm_a_dir), "b": _portable_dir_label(arm_b_dir)},
         "metric": metric,
         "pass_threshold": pass_threshold,
         "n_paired_tasks": len(paired_ids),

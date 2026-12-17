@@ -35,7 +35,7 @@ ARM="all"
 MA_REPO=""
 JOBS_ROOT="jobs/founding_v0.2"
 CLAUDE_MODEL="anthropic/claude-sonnet-4-6"
-OPENAI_MODEL="openai/gpt-5"
+OPENAI_MODEL="openai/gpt-5.2"
 GEMINI_MODEL="gemini/gemini-2.5-pro"
 DEEPSEEK_MODEL="deepseek/deepseek-reasoner"
 
@@ -83,7 +83,8 @@ run_arm_tasks() {
   for task_path in "${TASKS[@]}"; do
     local tid
     tid="$(basename "$task_path")"
-    run_cmd "${arm_name}/${tid}" harbor run \
+    run_cmd "${arm_name}/${tid}" harbor run -y \
+      --agent-setup-timeout-multiplier 3.0 \
       -p "$task_path" \
       "$@" \
       ${ENV_ARGS[@]+"${ENV_ARGS[@]}"} \
@@ -130,18 +131,18 @@ if should_run "prompted-gemini"; then
 fi
 
 if should_run "openhands-claude"; then
-  run_arm_tasks "openhands-claude" -a openhands -m "$CLAUDE_MODEL"
+  run_arm_tasks "openhands-claude" -a openhands-sdk -m "$CLAUDE_MODEL"
 fi
 
 if should_run "openhands-deepseek"; then
-  run_arm_tasks "openhands-deepseek" -a openhands -m "$DEEPSEEK_MODEL"
+  run_arm_tasks "openhands-deepseek" -a openhands-sdk -m "$DEEPSEEK_MODEL"
 fi
 
 if should_run "prompted-deepseek"; then
   run_arm_tasks "prompted-deepseek" \
     -a dmb.agents.prompted_baseline:PromptedBaselineAgent \
     -m "$DEEPSEEK_MODEL" \
-    --ak base_agent=openhands
+    --ak base_agent=openhands-sdk
 fi
 
 if should_run "openscience-claude"; then
@@ -152,7 +153,7 @@ if should_run "openscience-claude"; then
 fi
 
 if should_run "modeling-agentic-v4"; then
-  MA_ARGS=(--ak pipeline_mode=v4 --ak max_rounds=3 --ak max_budget_usd=35 --ak signoff=lead)
+  MA_ARGS=(--ak pipeline_mode=v4 --ak builder_model=claude-sonnet-4-6 --ak critic_model=gpt-5.2 --ak max_budget_usd=20)
   if [[ -n "$MA_REPO" ]]; then
     MA_ARGS+=(--ak "repo_path=${MA_REPO}")
   fi

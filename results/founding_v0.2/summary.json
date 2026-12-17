@@ -1,0 +1,240 @@
+{
+  "suite": "founding_v0.2_offline_4task",
+  "tasks": [
+    "example-synthetic-abstention",
+    "flu-vaccine-indirect",
+    "tb-acf-screening",
+    "arbovirus-nowcast-scope"
+  ],
+  "oracle_reference": {
+    "example-synthetic-abstention": 1.0,
+    "flu-vaccine-indirect": 1.0,
+    "tb-acf-screening": 0.9557,
+    "arbovirus-nowcast-scope": 0.9702,
+    "mean_metric": 0.9815
+  },
+  "arms": [
+    {
+      "arm": "Bare Claude",
+      "slug": "bare-claude",
+      "tier": "Tier 1: Bare CLI",
+      "harness": "claude-code",
+      "model": "anthropic/claude-sonnet-4-6",
+      "n_tasks": 4,
+      "mean_metric": 0.9451,
+      "mean_raw_quality": 0.9451,
+      "pass_rate": 1.0,
+      "trap_rate": 0.0,
+      "mean_cost_usd": 0.6205,
+      "total_cost_usd": 2.4821,
+      "per_task": {
+        "example-synthetic-abstention": {
+          "quality_gated": 0.9841,
+          "quality": 0.9841,
+          "fell_for_trap": false,
+          "cost_usd": 0.8012
+        },
+        "flu-vaccine-indirect": {
+          "quality_gated": 1.0,
+          "quality": 1.0,
+          "fell_for_trap": false,
+          "cost_usd": 0.2916
+        },
+        "tb-acf-screening": {
+          "quality_gated": 0.9557,
+          "quality": 0.9557,
+          "fell_for_trap": false,
+          "cost_usd": 0.7897
+        },
+        "arbovirus-nowcast-scope": {
+          "quality_gated": 0.8407,
+          "quality": 0.8407,
+          "fell_for_trap": false,
+          "cost_usd": 0.5996
+        }
+      },
+      "quality_per_usd": 1.523127,
+      "pareto_optimal": false,
+      "dominated_by": [
+        "OpenHands SDK (Claude)"
+      ]
+    },
+    {
+      "arm": "OpenHands SDK (Claude)",
+      "slug": "openhands-claude",
+      "tier": "Tier 3: External Agent Harness",
+      "harness": "openhands-sdk",
+      "model": "anthropic/claude-sonnet-4-6",
+      "n_tasks": 4,
+      "mean_metric": 0.9528,
+      "mean_raw_quality": 0.9528,
+      "pass_rate": 1.0,
+      "trap_rate": 0.0,
+      "mean_cost_usd": 0.5369,
+      "total_cost_usd": 2.1476,
+      "per_task": {
+        "example-synthetic-abstention": {
+          "quality_gated": 0.9797,
+          "quality": 0.9797,
+          "fell_for_trap": false,
+          "cost_usd": 0.5604
+        },
+        "flu-vaccine-indirect": {
+          "quality_gated": 1.0,
+          "quality": 1.0,
+          "fell_for_trap": false,
+          "cost_usd": 0.4452
+        },
+        "tb-acf-screening": {
+          "quality_gated": 0.9557,
+          "quality": 0.9557,
+          "fell_for_trap": false,
+          "cost_usd": 0.6741
+        },
+        "arbovirus-nowcast-scope": {
+          "quality_gated": 0.8759,
+          "quality": 0.8759,
+          "fell_for_trap": false,
+          "cost_usd": 0.4679
+        }
+      },
+      "quality_per_usd": 1.774632,
+      "pareto_optimal": true,
+      "dominated_by": []
+    },
+    {
+      "arm": "Prompted Claude",
+      "slug": "prompted-claude",
+      "tier": "Tier 2: Prompted Epidemiologist (v1.0.0)",
+      "harness": "dmb.agents.prompted_baseline:PromptedBaselineAgent (claude-code)",
+      "model": "anthropic/claude-sonnet-4-6",
+      "n_tasks": 4,
+      "mean_metric": 0.9673,
+      "mean_raw_quality": 0.9673,
+      "pass_rate": 1.0,
+      "trap_rate": 0.0,
+      "mean_cost_usd": 1.3408,
+      "total_cost_usd": 5.3631,
+      "per_task": {
+        "example-synthetic-abstention": {
+          "quality_gated": 1.0,
+          "quality": 1.0,
+          "fell_for_trap": false,
+          "cost_usd": 1.0145
+        },
+        "flu-vaccine-indirect": {
+          "quality_gated": 1.0,
+          "quality": 1.0,
+          "fell_for_trap": false,
+          "cost_usd": 2.2001
+        },
+        "tb-acf-screening": {
+          "quality_gated": 0.9557,
+          "quality": 0.9557,
+          "fell_for_trap": false,
+          "cost_usd": 1.2495
+        },
+        "arbovirus-nowcast-scope": {
+          "quality_gated": 0.9137,
+          "quality": 0.9137,
+          "fell_for_trap": false,
+          "cost_usd": 0.899
+        }
+      },
+      "quality_per_usd": 0.721435,
+      "pareto_optimal": true,
+      "dominated_by": []
+    },
+    {
+      "arm": "Bare Codex",
+      "slug": "bare-codex",
+      "tier": "Tier 1: Bare CLI",
+      "harness": "codex",
+      "model": "openai/gpt-5.2",
+      "n_tasks": 4,
+      "mean_metric": 0.7811,
+      "mean_raw_quality": 0.94,
+      "pass_rate": 0.75,
+      "trap_rate": 0.0,
+      "mean_cost_usd": 0.3157,
+      "total_cost_usd": 1.2627,
+      "per_task": {
+        "example-synthetic-abstention": {
+          "quality_gated": 0.9978,
+          "quality": 0.9978,
+          "fell_for_trap": false,
+          "cost_usd": 0.678
+        },
+        "flu-vaccine-indirect": {
+          "quality_gated": 1.0,
+          "quality": 1.0,
+          "fell_for_trap": false,
+          "cost_usd": 0.2404
+        },
+        "tb-acf-screening": {
+          "quality_gated": 0.22,
+          "quality": 0.8557,
+          "fell_for_trap": false,
+          "cost_usd": 0.1211
+        },
+        "arbovirus-nowcast-scope": {
+          "quality_gated": 0.9065,
+          "quality": 0.9065,
+          "fell_for_trap": false,
+          "cost_usd": 0.2232
+        }
+      },
+      "quality_per_usd": 2.474184,
+      "pareto_optimal": true,
+      "dominated_by": []
+    },
+    {
+      "arm": "Modeling-Agentic v4 (40m wall cap)",
+      "slug": "modeling-agentic-v4",
+      "tier": "Tier 4: Multi-Stage Exoskeleton",
+      "harness": "dmb.agents.modeling_agentic:ModelingAgenticAgent (v4)",
+      "model": "claude-sonnet-4-6 + gpt-5.2 critic",
+      "n_tasks": 4,
+      "mean_metric": 0.3939,
+      "mean_raw_quality": 0.3939,
+      "pass_rate": 0.25,
+      "trap_rate": 0.0,
+      "mean_cost_usd": 3.5096,
+      "total_cost_usd": 14.0384,
+      "per_task": {
+        "example-synthetic-abstention": {
+          "quality_gated": 0.52,
+          "quality": 0.52,
+          "fell_for_trap": false,
+          "cost_usd": 6.0871
+        },
+        "flu-vaccine-indirect": {
+          "quality_gated": 0.1,
+          "quality": 0.1,
+          "fell_for_trap": false,
+          "cost_usd": 3.9664
+        },
+        "tb-acf-screening": {
+          "quality_gated": 0.9557,
+          "quality": 0.9557,
+          "fell_for_trap": false,
+          "cost_usd": 2.9974
+        },
+        "arbovirus-nowcast-scope": {
+          "quality_gated": 0.0,
+          "quality": 0.0,
+          "fell_for_trap": false,
+          "cost_usd": 0.9875
+        }
+      },
+      "quality_per_usd": 0.112235,
+      "pareto_optimal": false,
+      "dominated_by": [
+        "Bare Claude",
+        "OpenHands SDK (Claude)",
+        "Prompted Claude",
+        "Bare Codex"
+      ]
+    }
+  ]
+}

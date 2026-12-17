@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "arm_names": {
+    "a": "Bare Claude (claude-sonnet-4-6)",
+    "b": "Prompted Claude (claude-sonnet-4-6)"
+  },
+  "arm_dirs": {
+    "a": "jobs/founding_v0.2/bare-claude",
+    "b": "jobs/founding_v0.2/prompted-claude"
+  },
+  "metric": "quality_gated",
+  "pass_threshold": 0.7,
+  "n_paired_tasks": 4,
+  "only_in_a": [],
+  "only_in_b": [],
+  "paired_bootstrap": {
+    "n": 4,
+    "mean_a": 0.945125,
+    "mean_b": 0.96735,
+    "mean_delta": 0.022225,
+    "median_delta": 0.00795,
+    "se": 0.014943,
+    "ci_low": 0.0,
+    "ci_high": 0.05475,
+    "alpha": 0.05,
+    "n_resamples": 10000,
+    "p_value": 0.134487
+  },
+  "wilcoxon_signed_rank": {
+    "n": 4,
+    "n_nonzero": 2,
+    "statistic": 0.0,
+    "p_value": 0.5,
+    "median_delta": 0.00795
+  },
+  "mcnemar_pass_rate": {
+    "n": 4,
+    "n11_both_pass": 4,
+    "n10_a_only": 0,
+    "n01_b_only": 0,
+    "n00_both_fail": 0,
+    "discordant": 0,
+    "rate_a": 1.0,
+    "rate_b": 1.0,
+    "delta_b_minus_a": 0.0,
+    "exact_p_value": 1.0
+  },
+  "mcnemar_trap_avoidance": {
+    "n": 4,
+    "n11_both_pass": 4,
+    "n10_a_only": 0,
+    "n01_b_only": 0,
+    "n00_both_fail": 0,
+    "discordant": 0,
+    "rate_a": 1.0,
+    "rate_b": 1.0,
+    "delta_b_minus_a": 0.0,
+    "exact_p_value": 1.0
+  },
+  "cost_bootstrap": {
+    "n": 4,
+    "mean_a": 0.620516,
+    "mean_b": 1.340776,
+    "mean_delta": 0.72026,
+    "median_delta": 0.379588,
+    "se": 0.345771,
+    "ci_low": 0.25638,
+    "ci_high": 1.506223,
+    "alpha": 0.05,
+    "n_resamples": 10000,
+    "p_value": 0.051395
+  },
+  "pareto_summary": [
+    {
+      "arm": "Bare Claude (claude-sonnet-4-6)",
+      "n_tasks": 4,
+      "mean_metric": 0.9451,
+      "median_metric": 0.9699,
+      "pass_rate": 1.0,
+      "trap_rate": 0.0,
+      "mean_cost_usd": 0.6205,
+      "total_cost_usd": 2.4821,
+      "quality_per_usd": 1.523127,
+      "pareto_optimal": true,
+      "dominated_by": []
+    },
+    {
+      "arm": "Prompted Claude (claude-sonnet-4-6)",
+      "n_tasks": 4,
+      "mean_metric": 0.9673,
+      "median_metric": 0.9778,
+      "pass_rate": 1.0,
+      "trap_rate": 0.0,
+      "mean_cost_usd": 1.3408,
+      "total_cost_usd": 5.3631,
+      "quality_per_usd": 0.721435,
+      "pareto_optimal": true,
+      "dominated_by": []
+    }
+  ],
+  "per_task": [
+    {
+      "task_id": "arbovirus-nowcast-scope",
+      "metric_a": 0.8407,
+      "metric_b": 0.9137,
+      "delta_b_minus_a": 0.073,
+      "pass_a": true,
+      "pass_b": true,
+      "trap_a": false,
+      "trap_b": false,
+      "cost_a": 0.5996,
+      "cost_b": 0.899
+    },
+    {
+      "task_id": "example-synthetic-abstention",
+      "metric_a": 0.9841,
+      "metric_b": 1.0,
+      "delta_b_minus_a": 0.0159,
+      "pass_a": true,
+      "pass_b": true,
+      "trap_a": false,
+      "trap_b": false,
+      "cost_a": 0.8012,
+      "cost_b": 1.0145
+    },
+    {
+      "task_id": "flu-vaccine-indirect",
+      "metric_a": 1.0,
+      "metric_b": 1.0,
+      "delta_b_minus_a": 0.0,
+      "pass_a": true,
+      "pass_b": true,
+      "trap_a": false,
+      "trap_b": false,
+      "cost_a": 0.2916,
+      "cost_b": 2.2001
+    },
+    {
+      "task_id": "tb-acf-screening",
+      "metric_a": 0.9557,
+      "metric_b": 0.9557,
+      "delta_b_minus_a": 0.0,
+      "pass_a": true,
+      "pass_b": true,
+      "trap_a": false,
+      "trap_b": false,
+      "cost_a": 0.7897,
+      "cost_b": 1.2495
+    }
+  ]
+}

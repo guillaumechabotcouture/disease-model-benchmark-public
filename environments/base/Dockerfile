@@ -39,7 +39,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install the DMB grader package (no truth files or generators are ever copied into the base image)
 WORKDIR /opt/dmb
-COPY pyproject.toml README.md /opt/dmb/
+COPY pyproject.toml README.md LICENSE /opt/dmb/
 COPY dmb /opt/dmb/dmb
 RUN mkdir -p /opt/dmb/generators && touch /opt/dmb/generators/__init__.py && \
     pip install --no-deps -e /opt/dmb

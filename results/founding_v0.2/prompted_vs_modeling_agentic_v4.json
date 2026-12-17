@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "arm_names": {
+    "a": "Prompted Claude (claude-sonnet-4-6)",
+    "b": "Modeling-Agentic v4 (sonnet-4-6 + gpt-5.2)"
+  },
+  "arm_dirs": {
+    "a": "jobs/founding_v0.2/prompted-claude",
+    "b": "jobs/founding_v0.2/modeling-agentic-v4"
+  },
+  "metric": "quality_gated",
+  "pass_threshold": 0.7,
+  "n_paired_tasks": 4,
+  "only_in_a": [],
+  "only_in_b": [],
+  "paired_bootstrap": {
+    "n": 4,
+    "mean_a": 0.96735,
+    "mean_b": 0.393925,
+    "mean_delta": -0.573425,
+    "median_delta": -0.69,
+    "se": 0.187186,
+    "ci_low": -0.90685,
+    "ci_high": -0.225,
+    "alpha": 0.05,
+    "n_resamples": 10000,
+    "p_value": 0.0031
+  },
+  "wilcoxon_signed_rank": {
+    "n": 4,
+    "n_nonzero": 3,
+    "statistic": 0.0,
+    "p_value": 0.25,
+    "median_delta": -0.69
+  },
+  "mcnemar_pass_rate": {
+    "n": 4,
+    "n11_both_pass": 1,
+    "n10_a_only": 3,
+    "n01_b_only": 0,
+    "n00_both_fail": 0,
+    "discordant": 3,
+    "rate_a": 1.0,
+    "rate_b": 0.25,
+    "delta_b_minus_a": -0.75,
+    "exact_p_value": 0.25
+  },
+  "mcnemar_trap_avoidance": {
+    "n": 4,
+    "n11_both_pass": 4,
+    "n10_a_only": 0,
+    "n01_b_only": 0,
+    "n00_both_fail": 0,
+    "discordant": 0,
+    "rate_a": 1.0,
+    "rate_b": 1.0,
+    "delta_b_minus_a": 0.0,
+    "exact_p_value": 1.0
+  },
+  "cost_bootstrap": {
+    "n": 4,
+    "mean_a": 1.340776,
+    "mean_b": 3.5096,
+    "mean_delta": 2.168824,
+    "median_delta": 1.757107,
+    "se": 0.891088,
+    "ci_low": 0.507978,
+    "ci_high": 4.241388,
+    "alpha": 0.05,
+    "n_resamples": 10000,
+    "p_value": 0.0025
+  },
+  "pareto_summary": [
+    {
+      "arm": "Prompted Claude (claude-sonnet-4-6)",
+      "n_tasks": 4,
+      "mean_metric": 0.9673,
+      "median_metric": 0.9778,
+      "pass_rate": 1.0,
+      "trap_rate": 0.0,
+      "mean_cost_usd": 1.3408,
+      "total_cost_usd": 5.3631,
+      "quality_per_usd": 0.721435,
+      "pareto_optimal": true,
+      "dominated_by": []
+    },
+    {
+      "arm": "Modeling-Agentic v4 (sonnet-4-6 + gpt-5.2)",
+      "n_tasks": 4,
+      "mean_metric": 0.3939,
+      "median_metric": 0.31,
+      "pass_rate": 0.25,
+      "trap_rate": 0.0,
+      "mean_cost_usd": 3.5096,
+      "total_cost_usd": 14.0384,
+      "quality_per_usd": 0.112235,
+      "pareto_optimal": false,
+      "dominated_by": [
+        "Prompted Claude (claude-sonnet-4-6)"
+      ]
+    }
+  ],
+  "per_task": [
+    {
+      "task_id": "arbovirus-nowcast-scope",
+      "metric_a": 0.9137,
+      "metric_b": 0.0,
+      "delta_b_minus_a": -0.9137,
+      "pass_a": true,
+      "pass_b": false,
+      "trap_a": false,
+      "trap_b": false,
+      "cost_a": 0.899,
+      "cost_b": 0.9875
+    },
+    {
+      "task_id": "example-synthetic-abstention",
+      "metric_a": 1.0,
+      "metric_b": 0.52,
+      "delta_b_minus_a": -0.48,
+      "pass_a": true,
+      "pass_b": false,
+      "trap_a": false,
+      "trap_b": false,
+      "cost_a": 1.0145,
+      "cost_b": 6.0871
+    },
+    {
+      "task_id": "flu-vaccine-indirect",
+      "metric_a": 1.0,
+      "metric_b": 0.1,
+      "delta_b_minus_a": -0.9,
+      "pass_a": true,
+      "pass_b": false,
+      "trap_a": false,
+      "trap_b": false,
+      "cost_a": 2.2001,
+      "cost_b": 3.9664
+    },
+    {
+      "task_id": "tb-acf-screening",
+      "metric_a": 0.9557,
+      "metric_b": 0.9557,
+      "delta_b_minus_a": 0.0,
+      "pass_a": true,
+      "pass_b": true,
+      "trap_a": false,
+      "trap_b": false,
+      "cost_a": 1.2495,
+      "cost_b": 2.9974
+    }
+  ]
+}

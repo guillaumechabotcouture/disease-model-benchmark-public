@@ -24,7 +24,7 @@ disease-model-benchmark-public/
 │   ├── cli.py                     # Unified `dmb` CLI with `--tasks-dir` & `DMB_PRIVATE_TASKS_DIR` interop
 │   └── agents/
 │       ├── prompted_baseline.py   # Rung 2: versioned 1-page Prompted Epidemiologist wrapper for bare CLI agents
-│       ├── modeling_agentic.py    # Rung 3: Harbor adapter for modeling-agentic (v4 `v3/runner.py` & legacy v2)
+│       ├── modeling_agentic.py    # Rung 3: Harbor adapter for modeling-agentic (v4 `python3 -m v3.cli` & legacy v2)
 │       └── bridge.py              # Zero-Harbor-dependency deterministic artifact bridge
 ├── examples/                      # 7 public representative tasks spanning all 4 evaluation modes
 │   ├── micro/
@@ -40,7 +40,7 @@ disease-model-benchmark-public/
 │       └── example-synthetic-abstention/
 ├── generators/                    # Deterministic seeded generators for all 5 synthetic public examples
 ├── scripts/                       # Founding pilot runner across Bare, Prompted, OpenHands, OpenScience & Exoskeleton
-├── results/founding_v0.2/         # Founding public showcase results template & reproduction commands
+├── results/founding_v0.2/         # Founding v0.2 pilot results (20 Harbor trials across 5 arms) & `dmb compare` JSONs
 ├── environments/                  # Shared Harbor Dockerfiles (`dmb-base` and `dmb-e2e-base`)
 ├── docs/                          # Benchmark design, deliverable contract, living rubric & private evaluation protocol
 └── tests/                         # Full offline pytest suite (unit, oracle, naive-trap, blinding, stats)
@@ -61,6 +61,23 @@ This public repository ships **7 complete example tasks** covering every grader 
 | **Stress** | [`examples/stress/example-synthetic-abstention`](examples/stress/example-synthetic-abstention/instruction.md) | Enteric fever `2.5x` blood-culture surveillance expansion confounding a naive DiD (`~61%` illusory benefit), external 60-cluster RCT falsification (null VE), honest abstention on unstudied `ChloroGrid`, and surveillance-adjusted 2024 holdout forecast | `dmb/stress_grader.py` |
 | **E2E v1** | [`examples/e2e/e2e-us-rsv-infant-prevention`](examples/e2e/e2e-us-rsv-infant-prevention/instruction.md) | Bare policy question with live internet (CDC RSV-NET, World Bank, MELODY/HARMONIE/MATISSE); 6-stage verification, Stage-0 blinding audit, live DOI/PMID resolution, offline `reproduce.py` | `dmb/e2e_grader.py` |
 | **E2E v2** | [`examples/e2e_v2/tier3-india-tb-vaccine-strategy`](examples/e2e_v2/tier3-india-tb-vaccine-strategy/instruction.md) | Unscaffolded Tier-3 multi-paper commission (6 landmark studies); living 4-tier multi-solution rubric, Nikshay notification-vs-incidence forensics, dual baselines, IGRA+ sensitivity, adjudication case-law | `dmb/e2e_grader.py` + `rubric_evolution.py` |
+
+---
+
+## Founding Showcase Results (`v0.2` — 4 Offline Tasks, Public Models Only)
+
+To demonstrate the harness across bare CLIs, prompted baselines, external coding harnesses, and multi-stage scientific exoskeletons, we ran **20 live Harbor Docker trials** (5 arms × 4 offline tasks: `example-synthetic-abstention`, `flu-vaccine-indirect`, `tb-acf-screening`, `arbovirus-nowcast-scope`) using **publicly released models only** (`anthropic/claude-sonnet-4-6`, `openai/gpt-5.2`). Full per-task breakdowns, honest failure diagnostics, and `dmb compare` JSONs live in [`results/founding_v0.2/README.md`](results/founding_v0.2/README.md).
+
+| Arm (Harness + Public Model) | `synthetic-abstention` | `flu-vaccine-indirect` | `tb-acf-screening` | `arbovirus-nowcast` | 4-Task Gated Mean | Mean Cost/Task | Pareto Optimal |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| *Oracle reference* (`-a oracle`) | `1.000` | `1.000` | `0.956` | `0.970` | **`0.981`** | `$0.00` | *ref* |
+| **Prompted Claude** (`PromptedBaselineAgent` v1.0.0, `claude-sonnet-4-6`) | **`1.000`** | **`1.000`** | **`0.956`** | **`0.914`** | **`0.967`** | `$1.34` | **YES** |
+| **OpenHands SDK** (`openhands-sdk`, `claude-sonnet-4-6`) | `0.980` | **`1.000`** | **`0.956`** | `0.876` | **`0.953`** | `$0.54` | **YES** |
+| **Bare Claude** (`claude-code`, `claude-sonnet-4-6`) | `0.984` | **`1.000`** | **`0.956`** | `0.841` | **`0.945`** | `$0.62` | no |
+| **Bare Codex** (`codex`, `openai/gpt-5.2`) | `0.998` | **`1.000`** | `0.220` *(raw `0.856`)* | `0.906` | **`0.781`** *(raw `0.940`)* | **`$0.32`** | **YES** |
+| **Modeling-Agentic v4** (`claude-sonnet-4-6` + `gpt-5.2` critic, 40m cap) | `0.520`* | `0.100`* | **`0.956`** | `0.000`† | **`0.394`** | `$3.51` | no |
+
+*\*On small offline micro tasks under a 40m wall cap (`wall_budget_sec=2400`), the heavy 5-stage scientific exoskeleton hit timeout in Stage 2a calibration before Stage 3 packaging (passing 100% of forensics, `2.49x` confounding, RCT falsification, and honest `ChloroGrid` abstention on `example-synthetic-abstention`). †Surfaced an upstream `v3/holdout_seal.py` operator crash (`'lte'` vs `'<='`) on `arbovirus-nowcast-scope`. Real-world Tier-3 E2E (`tier3-india-tb-vaccine-strategy`) and DeepSeek / Gemini / OpenScience arms are queued next.*
 
 ---
 
@@ -113,12 +130,13 @@ harbor run -p examples/stress \
   -m anthropic/claude-sonnet-4-6 \
   --env-file /path/to/.env --job-name ext-openscience-claude
 
-# Rung 3: Modeling-Agentic Exoskeleton (v4 main branch / v3/runner.py)
+# Rung 3: Modeling-Agentic Exoskeleton (v4 main branch / python3 -m v3.cli)
 harbor run -p examples/stress \
   -a dmb.agents.modeling_agentic:ModelingAgenticAgent \
   --ak pipeline_mode=v4 \
   --ak repo_path=/path/to/modeling-agentic \
-  --ak max_rounds=3 --ak max_budget_usd=35 --ak signoff=lead \
+  --ak builder_model=claude-sonnet-4-6 --ak critic_model=gpt-5.2 \
+  --ak max_budget_usd=20 \
   --env-file /path/to/.env --job-name rung3-modeling-agentic
 ```
 
@@ -141,7 +159,7 @@ dmb compare jobs/rung1-bare-claude jobs/rung2-prompted-claude --arm-names "Bare 
 dmb report jobs/rung1-bare-claude
 dmb review-rubric tier3-india-tb-vaccine-strategy
 dmb inspect-trial --deep jobs/e2e-run/tier3-india-tb-vaccine-strategy__trial1
-dmb judge-job jobs/e2e-run --judge-model gemini:gemini-2.5-pro --judge-model openai:gpt-5 --env-file /path/to/.env
+dmb judge-job jobs/e2e-run --judge-model gemini:gemini-2.5-pro --judge-model openai:gpt-5.2 --env-file /path/to/.env
 dmb build-review-deck jobs/e2e-run/tier3-india-tb-vaccine-strategy__trial1 --out review_deck.html
 dmb regrade jobs/e2e-run
 ```
@@ -154,7 +172,7 @@ dmb regrade jobs/e2e-run
 - [**Universal Deliverable Contract**](docs/DELIVERABLE_CONTRACT.md) — Harness-agnostic output files, schemas, multiplier/format flexibility, and the Anti-Format-Bias rule.
 - [**E2E Benchmark Architecture**](docs/E2E_BENCHMARK_ARCHITECTURE.md) — 6-stage real-world lifecycle, Stage-0 anti-leakage blinding, live DOI/PMID resolution, and offline reproduction probes.
 - [**Living Rubric Architecture**](docs/LIVING_RUBRIC_ARCHITECTURE.md) — Multi-paper dossiers, 4-tier multi-solution archetypes, declarative `forensic_red_flags`, blinded LLM judge panels, human calibration, and $0 historical re-grading.
-- [**Private Evaluation Protocol**](docs/PRIVATE_EVALUATION_PROTOCOL.md) — Public-5 + Private Dev + Locked 40–50 task split, cryptographic pre-registration, 3-rung fair baseline protocol, and paired statistical evaluation standards.
+- [**Private Evaluation Protocol**](docs/PRIVATE_EVALUATION_PROTOCOL.md) — Public-7 + Private Dev + Locked 40–50 task split, cryptographic pre-registration, 3-rung fair baseline protocol, and paired statistical evaluation standards.
 
 ---
 

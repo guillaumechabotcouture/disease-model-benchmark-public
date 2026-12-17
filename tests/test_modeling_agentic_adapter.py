@@ -28,13 +28,15 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def test_modeling_agentic_pipeline_modes_v4_and_v2():
-    """Adapter supports both v4 (main branch, v3/runner.py) and legacy v2 (main.py)."""
+    """Adapter supports both v4 (main branch, python3 -m v3.cli) and legacy v2 (main.py)."""
     opts_v4 = ModelingAgenticOptions()
     assert resolve_pipeline_mode(opts_v4) == "v4"
     assert resolve_repo_ref(opts_v4) == "main"
     cmd_v4 = build_modeling_agentic_command(opts_v4, has_pre_staged_data=False, logs_dir="/logs/agent")
-    assert "python3 v3/runner.py" in cmd_v4
-    assert "--acquire" in cmd_v4
+    assert "python3 -m v3.cli" in cmd_v4
+    assert "--builder-model claude-sonnet-4-6" in cmd_v4
+    assert "--critic-model gpt-5.2" in cmd_v4
+    assert "--instruction-file /tmp/dmb_question.txt" in cmd_v4
 
     opts_v2 = ModelingAgenticOptions(pipeline_mode="v2", dev_unsandboxed_engine=True)
     assert resolve_pipeline_mode(opts_v2) == "v2"

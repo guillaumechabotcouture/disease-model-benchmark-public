@@ -28,7 +28,9 @@ SUPPORTED_BASE_AGENTS = (
     "claude-code",
     "codex",
     "gemini-cli",
+    "openhands-sdk",
     "openhands",
+    "mini-swe-agent",
     "aider",
     "opencode",
     "qwen-coder",
@@ -160,6 +162,8 @@ if _HAS_HARBOR:
                     "(or set allow_any_harbor_agent=True)"
                 )
             delegate_kwargs: dict[str, Any] = dict(opts.base_agent_kwargs or {})
+            if getattr(opts, "disable_web_search", False) and "disable_web_search" not in delegate_kwargs:
+                delegate_kwargs["disable_web_search"] = True
             if getattr(self, "_extra_env", None):
                 delegate_kwargs["extra_env"] = dict(self._extra_env)
             if getattr(self, "_base_url", None):
@@ -179,6 +183,11 @@ if _HAS_HARBOR:
             )
             return self._delegate
 
+        async def set_web_tools_disabled(self, disabled: bool, environment: BaseEnvironment) -> None:
+            await super().set_web_tools_disabled(disabled, environment)
+            if self._delegate is not None:
+                await self._delegate.set_web_tools_disabled(disabled, environment)
+
         async def setup(self, environment: BaseEnvironment) -> None:
             delegate = self._get_delegate()
             await delegate.setup(environment)
@@ -192,7 +201,15 @@ if _HAS_HARBOR:
             opts = self._opts()
             delegate = self._get_delegate()
             wrapped = wrap_instruction(instruction, prompt_position=opts.prompt_position)
-            await delegate.run(wrapped, environment, context)
+            try:
+                await delegate.run(wrapped, environment, context)
+            finally:
+                pop = getattr(delegate, "populate_context_post_run", None)
+                if callable(pop):
+                    try:
+                        pop(context)
+                    except Exception:
+                        pass
             meta = dict(context.metadata or {})
             meta.update(
                 get_rung_metadata(

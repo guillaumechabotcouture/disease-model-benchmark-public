@@ -1,16 +1,16 @@
-"""Harbor custom agent adapter for `modeling-agentic` (v4 `v3/runner.py` and legacy v2 `main.py`).
+"""Harbor custom agent adapter for `modeling-agentic` (v4 `python3 -m v3.cli` and legacy v2 `main.py`).
 
 Allows running `modeling-agentic` head-to-head against standalone CLI agents (Claude Code,
 Codex, Gemini CLI, OpenHands) inside identical Harbor Docker containers:
 
-    harbor run -p examples/e2e_v2 \\
+    harbor run -p examples/stress \\
       -a dmb.agents.modeling_agentic:ModelingAgenticAgent \\
       --ak repo_path=/path/to/modeling-agentic \\
       --ak pipeline_mode=v4 \\
-      --ak max_rounds=3 \\
-      --ak max_budget_usd=35 \\
-      --ak signoff=lead \\
-      --job-name e2e-modeling-agentic
+      --ak builder_model=claude-sonnet-4-6 \\
+      --ak critic_model=gpt-5 \\
+      --ak max_budget_usd=20 \\
+      --job-name stress-modeling-agentic
 
 Architecture:
   1. `setup(environment)`:
@@ -18,17 +18,16 @@ Architecture:
        `runs/`, and `prototype_runs/`) to `/opt/modeling-agentic` inside the container,
        or shallow-clones `repo_url` (branch `main` for `pipeline_mode="v4"`, or `v2` for
        legacy `pipeline_mode="v2"`) if `repo_path` is not provided.
-     - Uploads `dmb/agents/bridge.py` to `/opt/modeling-agentic/_dmb_bridge.py` so the
-       deterministic artifact bridge is always available inside the container.
-     - Installs `bubblewrap` (when available) plus `claude-agent-sdk` and toolkit
-       runtime dependencies inside the container.
+     - In `pipeline_mode="v4"`: registers `/opt/modeling-agentic` on Python's
+       `site-packages` path (`modeling_agentic_v3.pth`) and ensures the configured
+       `claude` / `codex` CLIs and core runtime dependencies are installed.
+     - In `pipeline_mode="v2"`: uploads `dmb/agents/bridge.py` to
+       `/opt/modeling-agentic/_dmb_bridge.py` and installs `claude-agent-sdk` + toolkit deps.
   2. `run(instruction, environment, context)`:
-     - In `pipeline_mode="v4"` (default, `main` branch): invokes `python3 v3/runner.py`.
-     - In `pipeline_mode="v2"` (legacy): invokes `python3 main.py`.
-     - Executes `/opt/modeling-agentic/_dmb_bridge.py` inside the container in
-       non-clobbering mode to translate native run artifacts into `/app/data_collected/`,
-       `/app/model/`, and `/app/output/` without overwriting files already written there.
-     - Populates Harbor's `AgentContext` with spend/status metadata from `metadata.json`.
+     - In `pipeline_mode="v4"` (default, `main` branch): invokes `python3 -m v3.cli`
+       directly against `/app`, then reads `<log_dir>/v3_logs/v3_run_meta.json` for spend/tokens.
+     - In `pipeline_mode="v2"` (legacy): invokes `python3 main.py` and runs the
+       non-clobbering artifact bridge to translate native run artifacts into `/app/output/`.
 """
 from __future__ import annotations
 
@@ -75,8 +74,20 @@ _EXCLUDE_TOP_DIRS = {
 class ModelingAgenticOptions(AgentOptions):
     repo_path: str | None = None
     repo_url: str = "https://github.com/guillaumechabotcouture/modeling-agentic.git"
-    pipeline_mode: str = "v4"  # v4 (main branch, v3/runner.py) | v2 (legacy main.py)
+    pipeline_mode: str = "v4"  # v4 (main branch, python3 -m v3.cli) | v2 (legacy main.py)
     repo_ref: str | None = None  # Defaults to 'main' when pipeline_mode='v4', 'v2' when pipeline_mode='v2'
+    # v4 multi-model exoskeleton options (publicly released model defaults)
+    builder: str = "claude"  # claude | codex
+    builder_model: str = "claude-sonnet-4-6"
+    critic: str = "codex"  # codex | claude
+    critic_model: str = "gpt-5.2"
+    critic_fallback_model: str = ""  # Empty disables fallback so runs stay pinned to declared public models
+    mode: str = "standard"  # standard | deep
+    max_cal_repairs: int = 3
+    max_verify_repairs: int = 2
+    idle_timeout_s: int = 480
+    enable_upfront_lab: bool = True
+    # Shared / legacy v2 options
     max_rounds: int = 3
     max_sessions: int = 4
     max_budget_usd: float = 35.0
@@ -85,9 +96,9 @@ class ModelingAgenticOptions(AgentOptions):
     signoff: str = "lead"
     threads: str = "off"
     compute: str = "local"  # local | auto | coiled (ephemeral ANALYZE burst)
-    model_deep: str | None = None  # Optional override for MA_MODEL_DEEP (e.g. claude-opus-4-6)
-    model_fast: str | None = None  # Optional override for MA_MODEL_FAST
-    wall_budget_sec: int = 9900  # 2h45m deadline so MA_WALL_DEADLINE_EPOCH reserves >=15m before Harbor 3h timeout
+    model_deep: str | None = None  # Optional override for MA_MODEL_DEEP (legacy v2)
+    model_fast: str | None = None  # Optional override for MA_MODEL_FAST (legacy v2)
+    wall_budget_sec: int = 9900  # 2h45m deadline so wall deadline reserves >=15m before Harbor 3h timeout
     psa_wall_budget_sec: int = 2400
     skip_preflight: bool = True
     dev_unsandboxed_derivations: bool = False  # Opt-in for unprivileged Docker containers blocking nested bwrap namespaces
@@ -117,52 +128,67 @@ def build_modeling_agentic_command(
     logs_dir: str,
     container_ma_dir: str = CONTAINER_MA_DIR,
 ) -> str:
-    """Build the container shell invocation for either `v4` (`v3/runner.py`) or legacy `v2` (`main.py`)."""
+    """Build the container shell invocation for either `v4` (`python3 -m v3.cli`) or legacy `v2` (`main.py`)."""
     mode = resolve_pipeline_mode(opts)
-    log_path = f"{logs_dir}/modeling_agentic.log"
 
     if mode == "v4":
+        v3_log_dir = f"{logs_dir}/v3_logs"
+        log_path = f"{logs_dir}/v3_run.log"
+        run_deadline_s = max(300, int(opts.wall_budget_sec))
         flags = [
-            f"--max-rounds {int(opts.max_rounds)}",
-            f"--max-budget-usd {float(opts.max_budget_usd)}",
-            f"--signoff {shlex.quote(opts.signoff)}",
+            "--instruction-file /tmp/dmb_question.txt",
+            "--app-dir /app",
+            f"--builder {shlex.quote(str(opts.builder))}",
+            f"--builder-model {shlex.quote(str(opts.builder_model))}",
+            f"--critic {shlex.quote(str(opts.critic))}",
+            f"--critic-model {shlex.quote(str(opts.critic_model))}",
+            f"--critic-fallback-model {shlex.quote(str(opts.critic_fallback_model or ''))}",
+            f"--mode {shlex.quote(str(opts.mode))}",
+            f"--compute {shlex.quote(str(opts.compute or 'local'))}",
+            f"--max-cal-repairs {int(opts.max_cal_repairs)}",
+            f"--max-verify-repairs {int(opts.max_verify_repairs)}",
+            f"--idle-timeout {int(opts.idle_timeout_s)}",
+            f"--run-deadline {run_deadline_s}",
+            f"--log-dir {shlex.quote(v3_log_dir)}",
         ]
-        if str(opts.compute or "local") != "local":
-            flags.append(f"--compute {shlex.quote(str(opts.compute))}")
-        if opts.acquire and not has_pre_staged_data:
-            flags.append("--acquire")
-        if opts.skip_preflight:
-            flags.append("--skip-preflight")
+        if opts.max_budget_usd is not None and float(opts.max_budget_usd) > 0:
+            flags.append(f"--max-budget-usd {float(opts.max_budget_usd)}")
+        if not opts.enable_upfront_lab:
+            flags.append("--no-upfront-lab")
         if opts.extra_args:
             flags.append(str(opts.extra_args).strip())
-        entrypoint = "v3/runner.py"
-    else:
-        flags = [
-            f"--max-rounds {int(opts.max_rounds)}",
-            f"--max-sessions {int(opts.max_sessions)}",
-            f"--max-budget-usd {float(opts.max_budget_usd)}",
-            f"--engine-build-usd {float(opts.engine_build_usd)}",
-            f"--signoff {shlex.quote(opts.signoff)}",
-            f"--threads {shlex.quote(str(opts.threads))}",
-        ]
-        if str(opts.compute or "local") != "local":
-            flags.append(f"--compute {shlex.quote(str(opts.compute))}")
-        if opts.acquire and not has_pre_staged_data:
-            flags.append("--acquire")
-        if opts.skip_preflight:
-            flags.append("--skip-preflight")
-        if opts.dev_unsandboxed_derivations:
-            flags.append("--dev-unsandboxed-derivations")
-        if opts.dev_unsandboxed_engine:
-            flags.append("--dev-unsandboxed-engine")
-        if opts.extra_args:
-            flags.append(str(opts.extra_args).strip())
-        entrypoint = "main.py"
+        return (
+            f'export PATH="$HOME/.local/bin:/usr/local/bin:$PATH" && '
+            f"mkdir -p {shlex.quote(v3_log_dir)} /app/output /app/data_collected /app/model && "
+            f"PYTHONPATH={shlex.quote(container_ma_dir)} python3 -m v3.cli {' '.join(flags)} "
+            f"> {shlex.quote(log_path)} 2>&1"
+        )
 
+    log_path = f"{logs_dir}/modeling_agentic.log"
+    flags = [
+        f"--max-rounds {int(opts.max_rounds)}",
+        f"--max-sessions {int(opts.max_sessions)}",
+        f"--max-budget-usd {float(opts.max_budget_usd)}",
+        f"--engine-build-usd {float(opts.engine_build_usd)}",
+        f"--signoff {shlex.quote(opts.signoff)}",
+        f"--threads {shlex.quote(str(opts.threads))}",
+    ]
+    if str(opts.compute or "local") != "local":
+        flags.append(f"--compute {shlex.quote(str(opts.compute))}")
+    if opts.acquire and not has_pre_staged_data:
+        flags.append("--acquire")
+    if opts.skip_preflight:
+        flags.append("--skip-preflight")
+    if opts.dev_unsandboxed_derivations:
+        flags.append("--dev-unsandboxed-derivations")
+    if opts.dev_unsandboxed_engine:
+        flags.append("--dev-unsandboxed-engine")
+    if opts.extra_args:
+        flags.append(str(opts.extra_args).strip())
     return (
         f"mkdir -p {logs_dir} /app/output /app/data_collected /app/model && "
         f"cd {container_ma_dir} && "
-        f'python3 {entrypoint} "$(cat /tmp/dmb_question.txt)" {" ".join(flags)} '
+        f'python3 main.py "$(cat /tmp/dmb_question.txt)" {" ".join(flags)} '
         f"> {log_path} 2>&1"
     )
 
@@ -247,8 +273,38 @@ class ModelingAgenticAgent(BaseAgent):
         bridge_src = Path(__file__).with_name("bridge.py")
         await environment.upload_file(source_path=str(bridge_src), target_path=CONTAINER_BRIDGE_PATH)
 
-        # 3. Install bubblewrap (best-effort) so v2 derivation and built-engine sandboxes work in Linux containers.
-        #    Prefer pre-cached .deb files from `opts.cache_dir/apt` when mounted (~0.3s offline), else apt-get over https://.
+        mode = resolve_pipeline_mode(opts)
+        if mode == "v4":
+            needed = {str(opts.builder).strip().lower(), str(opts.critic).strip().lower()}
+            cli_steps = [
+                "set -euo pipefail",
+                'export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"',
+            ]
+            if "claude" in needed:
+                cli_steps.append(
+                    "if ! command -v claude >/dev/null 2>&1; then "
+                    "curl -fsSL https://downloads.claude.ai/claude-code-releases/bootstrap.sh | bash -s -- latest; "
+                    "fi"
+                )
+            if "codex" in needed:
+                cli_steps.append(
+                    "if ! command -v codex >/dev/null 2>&1; then "
+                    "npm install -g @openai/codex@latest --no-audit --no-fund; "
+                    "fi"
+                )
+            cli_steps.append(
+                f"python3 -c \"import site, pathlib; [pathlib.Path(d, 'modeling_agentic_v3.pth').write_text('{CONTAINER_MA_DIR}\\n') for d in site.getsitepackages() if pathlib.Path(d).is_dir()]\""
+            )
+            cli_steps.append(
+                "python3 -m pip install --quiet --no-cache-dir requests python-dotenv Pillow psutil seaborn defusedxml"
+            )
+            cli_steps.append("python3 -c \"import v3.cli, v3.orchestrator, v3.verifier; print('v4 OK')\"")
+            res = await environment.exec(command="; ".join(cli_steps), timeout_sec=1800)
+            if res.return_code != 0:
+                raise RuntimeError(f"Failed setting up modeling-agentic v4 ({res.return_code}): {(res.stderr or res.stdout)[-800:]}")
+            return
+
+        # 3. Legacy v2 setup: install bubblewrap (best-effort) + claude-agent-sdk & v2 toolkit deps.
         cache_dir = shlex.quote(str(opts.cache_dir or "/opt/ma-cache"))
         await environment.exec(
             command=(
@@ -308,16 +364,7 @@ class ModelingAgenticAgent(BaseAgent):
 
         mode = resolve_pipeline_mode(opts)
         if mode == "v4":
-            wrapped_question = (
-                f"{instruction.strip()}\n\n"
-                "HARNESS EXECUTION NOTE:\n"
-                "- Follow the standard modeling-agentic v4 (`v3/runner.py`) workflow inside your run directory. "
-                "Any deliverables written directly to `/app/output/`, `/app/data_collected/`, or `/app/model/` "
-                "are preserved; an automated post-run bridge maps any missing benchmark deliverables from your "
-                "final run directory.\n"
-                "- If `/app/data/` exists and contains input files, inspect and cite those files; otherwise "
-                "acquire unmodified primary public surveillance, demographic, and clinical literature records.\n"
-            )
+            wrapped_question = instruction.strip() + "\n"
         else:
             # Frame the benchmark instruction cleanly for modeling-agentic v2 without asking agents
             # to write outside their run directory (v2 hooks confine all writes inside runs/<run>/).
@@ -357,15 +404,28 @@ class ModelingAgenticAgent(BaseAgent):
         )
         has_pre_staged_data = "HAS_DATA" in (data_check.stdout or "")
 
-        # Resolve Anthropic credentials from host env / explicit extra_env
+        # Resolve Anthropic + OpenAI credentials from host env / explicit extra_env
         run_env: dict[str, str] = {
             "MA_EVAL_ISOLATED": "cloud-worker",
             "IS_SANDBOX": "1",
             "PYTHONUNBUFFERED": "1",
+            "OMP_NUM_THREADS": "2",
+            "OPENBLAS_NUM_THREADS": "2",
+            "MKL_NUM_THREADS": "2",
+            "NUMEXPR_NUM_THREADS": "2",
             "MA_WALL_DEADLINE_EPOCH": str(int(time.time()) + max(600, int(opts.wall_budget_sec))),
             "MA_PSA_WALL_BUDGET_S": str(max(300, int(opts.psa_wall_budget_sec))),
         }
-        for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN"):
+        if mode == "v4":
+            run_env["PYTHONPATH"] = CONTAINER_MA_DIR
+        for key in (
+            "ANTHROPIC_API_KEY",
+            "ANTHROPIC_AUTH_TOKEN",
+            "ANTHROPIC_BASE_URL",
+            "CLAUDE_CODE_OAUTH_TOKEN",
+            "OPENAI_API_KEY",
+            "OPENAI_BASE_URL",
+        ):
             val = self._extra_env.get(key) or os.environ.get(key)
             if val:
                 run_env[key] = val
@@ -402,6 +462,43 @@ class ModelingAgenticAgent(BaseAgent):
             container_ma_dir=CONTAINER_MA_DIR,
         )
         exec_res = await environment.exec(command=cmd, env=run_env)
+
+        if mode == "v4":
+            meta_v4: dict[str, Any] = {}
+            host_meta = self.logs_dir / "v3_logs" / "v3_run_meta.json"
+            if host_meta.is_file():
+                try:
+                    meta_v4 = json.loads(host_meta.read_text(encoding="utf-8"))
+                except ValueError:
+                    meta_v4 = {}
+            if not meta_v4:
+                meta_res = await environment.exec(
+                    command=f"cat {shlex.quote(str(self.environment_logs_dir))}/v3_logs/v3_run_meta.json /app/v3_run_meta.json 2>/dev/null | head -c 200000 || echo '{{}}'",
+                    timeout_sec=60,
+                )
+                try:
+                    meta_v4 = json.loads((meta_res.stdout or "{}").strip())
+                except ValueError:
+                    meta_v4 = {}
+            if isinstance(meta_v4.get("total_cost_usd"), (int, float)):
+                context.cost_usd = float(meta_v4["total_cost_usd"])
+            if isinstance(meta_v4.get("total_input_tokens"), int):
+                context.n_input_tokens = meta_v4["total_input_tokens"]
+            if isinstance(meta_v4.get("total_cached_tokens"), int):
+                context.n_cache_tokens = meta_v4["total_cached_tokens"]
+            if isinstance(meta_v4.get("total_output_tokens"), int):
+                context.n_output_tokens = meta_v4["total_output_tokens"]
+            context.metadata = {
+                "pipeline_mode": "v4",
+                "modeling_agentic_exit_code": exec_res.return_code,
+                "builder": opts.builder,
+                "builder_model": opts.builder_model,
+                "critic": opts.critic,
+                "critic_model": opts.critic_model,
+                **{k: v for k, v in meta_v4.items() if k != "stages"},
+                "n_stages": len(meta_v4.get("stages") or []),
+            }
+            return
 
         # Bridge native v2 artifacts from the terminal run directory into /app/{data_collected,model,output}/
         bridge_py = (

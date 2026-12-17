@@ -12,7 +12,7 @@ RUN pip install --no-cache-dir \
 
 # Refresh installed dmb package (includes dmb/e2e_grader.py)
 WORKDIR /opt/dmb
-COPY pyproject.toml README.md /opt/dmb/
+COPY pyproject.toml README.md LICENSE /opt/dmb/
 COPY dmb /opt/dmb/dmb
 RUN pip install --no-deps -e /opt/dmb
 
