@@ -278,6 +278,32 @@ class ModelingAgenticAgent(BaseAgent):
         mode = resolve_pipeline_mode(opts)
         if mode == "v4":
             needed = {str(opts.builder).strip().lower(), str(opts.critic).strip().lower()}
+            # Optional host-side cached Linux claude binary fast path (~2s upload vs 300MB download)
+            if "claude" in needed:
+                try:
+                    arch_res = await environment.exec(
+                        command='a=$(uname -m); case "$a" in x86_64|amd64) a=x64;; aarch64|arm64) a=arm64;; esac; echo "linux-${a}"',
+                        timeout_sec=15,
+                    )
+                    plat = (arch_res.stdout or "").strip().splitlines()[-1].strip() if arch_res.return_code == 0 and arch_res.stdout else ""
+                    cache_root = Path(
+                        os.environ.get("DMB_CLAUDE_BIN_CACHE_DIR")
+                        or os.environ.get("V3_CLAUDE_BIN_CACHE_DIR")
+                        or (Path.home() / ".cache" / "modeling-agentic-v3" / "claude_bins")
+                    )
+                    if plat and cache_root.is_dir():
+                        cands = [
+                            p for p in cache_root.glob(f"claude-*-{plat}")
+                            if p.is_file() and not p.is_symlink() and p.stat().st_size > 0
+                        ]
+                        if cands:
+                            newest = max(cands, key=lambda p: p.stat().st_mtime)
+                            await environment.exec(command="mkdir -p /root/.local/bin", timeout_sec=15)
+                            await environment.upload_file(source_path=str(newest), target_path="/root/.local/bin/claude")
+                            await environment.exec(command="chmod 755 /root/.local/bin/claude", timeout_sec=15)
+                except Exception:
+                    pass
+
             cli_steps = [
                 "set -euo pipefail",
                 'export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"',
@@ -285,7 +311,9 @@ class ModelingAgenticAgent(BaseAgent):
             if "claude" in needed:
                 cli_steps.append(
                     "if ! command -v claude >/dev/null 2>&1; then "
-                    "curl -fsSL https://downloads.claude.ai/claude-code-releases/bootstrap.sh | bash -s -- latest; "
+                    "for _i in 1 2 3; do "
+                    "curl -fsSL https://downloads.claude.ai/claude-code-releases/bootstrap.sh | bash -s -- latest && break; "
+                    "sleep 5; done; command -v claude >/dev/null 2>&1; "
                     "fi"
                 )
             if "codex" in needed:
