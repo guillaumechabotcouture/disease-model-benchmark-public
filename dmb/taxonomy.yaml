@@ -60,26 +60,26 @@ failures:
     layer: OPTIMIZE
     meaning: Chosen allocation differs materially from the optimal/near-optimal set.
     refine:
-      - {if_failed: [codebase_tests], layer: CODE}
-      - {if_failed: [unit_estimates], layer: MODEL}
-      - {if_failed: [mechanism], layer: MODEL}
+      - {if_failed: [pytest_suite], layer: CODE}
+      - {if_failed: [unit_value_accuracy], layer: MODEL}
+      - {if_failed: [mechanism_not_reported], layer: MODEL}
   fell_for_trap:
     layer: MODEL
     meaning: Reported plan or conclusion matches a planted naive trap closer than the ground truth.
     refine:
-      - {if_failed: [codebase_tests], layer: CODE}
-      - {if_failed: [data_forensics], layer: DATA}
+      - {if_failed: [pytest_suite], layer: CODE}
+      - {if_failed: [inputs_not_referenced], layer: DATA}
   plan_value_low:
     layer: OPTIMIZE
     meaning: True objective value of the reported plan is below the required threshold of the true optimum.
     refine:
-      - {if_failed: [codebase_tests], layer: CODE}
-      - {if_failed: [unit_estimates], layer: MODEL}
+      - {if_failed: [pytest_suite], layer: CODE}
+      - {if_failed: [unit_value_accuracy], layer: MODEL}
   unit_estimates_off:
     layer: MODEL
     meaning: Per-unit estimated benefits/impacts deviate substantially from the generating truth.
     refine:
-      - {if_failed: [codebase_tests], layer: CODE}
+      - {if_failed: [pytest_suite], layer: CODE}
   timeseries_missing:
     layer: WRITE
     meaning: Required trajectory CSV (e.g. nowcast/Rt series) is missing or incomplete.
@@ -105,12 +105,12 @@ failures:
     layer: MODEL
     meaning: Point estimate for a headline quantity is outside tolerance around truth.
     refine:
-      - {if_failed: [codebase_tests], layer: CODE}
+      - {if_failed: [pytest_suite], layer: CODE}
   interval_misses_truth:
     layer: UQ
     meaning: Reported 95% uncertainty interval excludes the ground-truth value.
     refine:
-      - {if_failed: [headline], layer: MODEL}
+      - {if_failed: [headline_accuracy], layer: MODEL}
   interval_uninformative:
     layer: UQ
     meaning: Reported interval covers the truth but is wider than the informativeness cap.

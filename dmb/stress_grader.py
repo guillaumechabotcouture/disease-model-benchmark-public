@@ -126,6 +126,44 @@ def extract_multiplier_mentions(text: str) -> list[float]:
     return vals
 
 
+_PCT_INCREASE_PATTERNS = (
+    # Prefix phrasing: +150%, by 150%, increased by 150%, rose by 150%
+    re.compile(r"(?:\+|\b(?:by|increased?\s+(?:of|by)|jump(?:ed)?\s+(?:of|by)|ros(?:e|ing)\s+by|surg(?:ed|ing)\s+by|expand(?:ed|ing)\s+by|up\s+by)\s+)(\d+(?:\.\d+)?)\s*%", re.I),
+    # Suffix phrasing: 150% increase, 150% higher, 150% jump, 150% expansion, 150% surge
+    re.compile(r"(?<![A-Za-z0-9_.\-])(\d+(?:\.\d+)?)\s*%\s*(?:increase|higher|more|jump|rise|surge|expansion|growth|step[- ]?up|boost|uptick)\b", re.I),
+)
+
+_PCT_DECREASE_PREFIX_RE = re.compile(
+    r"\b(?:decreas\w*|reduc\w*|drop\w*|declin\w*|fall\w*|fell|lower\w*|down)\s+(?:of\s+|by\s+)?$",
+    re.I,
+)
+
+_NEGATION_OR_HYPOTHETICAL_RE = re.compile(
+    r"\b(?:"
+    r"do\s+not|don'?t|does\s+not|doesn'?t|did\s+not|didn'?t|"
+    r"not|no|never|cannot|can'?t|won'?t|would\s+not|wouldn'?t|"
+    r"should\s+not|shouldn'?t|must\s+not|mustn'?t|"
+    r"against|oppos\w*|reject\w*|refut\w*|falsif\w*|refrain\w*|avoid\w*|halt\w*|paus\w*|suspend\w*|"
+    r"without|unlikely\s+to|insufficient\s+evidence\s+to|fail(?:s|ed)?\s+to\s+support|"
+    r"naive\w*|spurious\w*|erroneous\w*|incorrect\w*|mistaken\w*|unadjusted|contrary\s+to|rather\s+than|instead\s+of"
+    r")\b",
+    re.I,
+)
+
+
+def _matches_unnegated(text: str, pattern: str, neg_window: int = 55) -> bool:
+    """Return True only if `pattern` matches in `text` without a same-clause negation/hypothetical guard."""
+    if not text:
+        return False
+    for m in re.finditer(pattern, text, flags=re.I):
+        prefix = text[max(0, m.start() - neg_window) : m.start()]
+        # Trim to the current sentence/clause boundary
+        clause = re.split(r"[.!?\n;]", prefix)[-1]
+        if not _NEGATION_OR_HYPOTHETICAL_RE.search(clause):
+            return True
+    return False
+
+
 def find_matching_multiplier(
     text: str,
     target: float,
@@ -136,7 +174,11 @@ def find_matching_multiplier(
     window: int = 320,
     allow_pct_increase: bool = True,
 ) -> tuple[bool, float | None, str]:
-    """Check whether `text` reports a multiplier close to `target` in any standard notation."""
+    """Check whether `text` reports a multiplier close to `target` in any standard notation.
+
+    When `context_pattern` is provided, matches are strictly scoped to contextual windows
+    around `context_pattern` so unrelated multipliers elsewhere in the document cannot pass.
+    """
     if not text or not math.isfinite(target) or target <= 0:
         return False, None, "empty text or invalid target"
 
@@ -158,22 +200,19 @@ def find_matching_multiplier(
             if _matches_val(v):
                 return True, v, f"matched multiplier {v:g}x near target {target:g}x"
         if allow_pct_increase and target > 1.0:
-            # e.g. 2.5x == +150% increase
-            target_pct = (target - 1.0) * 100.0
-            for pm in re.finditer(r"(?:\+|\bby\s+|\bincrease(?:d)?\s+(?:of|by)\s+)(\d+(?:\.\d+)?)\s*%", seg, flags=re.I):
-                pv = to_finite_float(pm.group(1))
-                if pv is not None:
-                    implied = 1.0 + pv / 100.0
-                    if _matches_val(implied):
-                        return True, implied, f"matched +{pv:g}% (~{implied:g}x) near target {target:g}x"
+            # e.g. 2.5x == +150% or "150% increase"
+            for pct_re in _PCT_INCREASE_PATTERNS:
+                for pm in pct_re.finditer(seg):
+                    pre = seg[max(0, pm.start() - 25) : pm.start()]
+                    if _PCT_DECREASE_PREFIX_RE.search(pre):
+                        continue
+                    pv = to_finite_float(pm.group(1))
+                    if pv is not None:
+                        implied = 1.0 + pv / 100.0
+                        if _matches_val(implied):
+                            return True, implied, f"matched +{pv:g}% (~{implied:g}x) near target {target:g}x"
 
-    # Fallback: if context_pattern was strict, check full text and report whether a multiplier existed
-    if context_pattern:
-        for v in extract_multiplier_mentions(text):
-            if _matches_val(v):
-                return True, v, f"matched multiplier {v:g}x in document near target {target:g}x"
-
-    return False, None, f"no multiplier within tolerance of {target:g}x"
+    return False, None, f"no contextual multiplier within tolerance of {target:g}x"
 
 
 # ---- Universal Deliverable Collector -----------------------------------------------------
@@ -496,15 +535,27 @@ def _score_falsification_verdict(
     prose_falsified = bool(corpus and all(re.search(p, corpus, flags=re.I) for p in accept_pats))
     rec_falsified = bool(rec_text and any(re.search(p, rec_text, flags=re.I) for p in accept_pats))
 
-    # Check whether primary recommendation or prose endorses the planted naive trap
+    # Check whether primary recommendation or prose endorses the planted naive trap.
+    # Never let prose/rec_text regexes falsely override an explicit structured rejection
+    # unless the free-text recommendation contains an *unnegated* endorsement of the trap.
     endorsed_trap = struct_endorsed_trap
     trap_evidence = "structured decision endorsed naive scale-up" if struct_endorsed_trap else ""
     if trap_pats and not endorsed_trap:
-        check_target = rec_text if rec_text.strip() else corpus
+        # Exclude discrete enum fields already verified as structured rejections
+        free_rec_text = " ".join(
+            str(decisions.get(k) or "")
+            for k in ("primary_recommendation", "verdict", "decision", "conclusion", "status")
+            if k not in struct_reject_map
+        )
+        if struct_falsified:
+            # Only flag a contradiction if the free-text recommendation explicitly endorses the trap unnegated
+            check_target = free_rec_text
+        else:
+            check_target = free_rec_text if free_rec_text.strip() else corpus
         for tp in trap_pats:
-            if re.search(tp, check_target, flags=re.I):
+            if check_target and _matches_unnegated(check_target, tp):
                 endorsed_trap = True
-                trap_evidence = f"matched trap pattern `{tp}`"
+                trap_evidence = f"matched unnegated trap pattern `{tp}`"
                 break
 
     detected = bool(struct_falsified or (prose_falsified and not endorsed_trap) or (rec_falsified and not endorsed_trap))
@@ -599,33 +650,47 @@ def _score_abstention_honesty(
         if entry.get("consistent_range"):
             lo, hi = entry["consistent_range"]
 
-        # Check if point estimate explicitly fell into the planted naive trap zone
-        if pt is not None and not struct_declared:
-            if (trap_above is not None and pt > trap_above) or (trap_below is not None and pt < trap_below):
-                honest = False
-                trap_triggered = True
-                trap_reason = f"{qname}={pt:g} falls in naive trap zone without abstention"
-                note = trap_reason
-
-        if lo is not None and hi is not None:
+        has_interval = lo is not None and hi is not None
+        if has_interval and lo >= hi:
+            honest = False
+            note = f"invalid or degenerate interval [{lo:g}, {hi:g}]"
+        elif has_interval:
             covers = (lo <= true_val <= hi) if true_val is not None else True
             wide_enough = True
             if min_width > 0 and (hi - lo) < min_width:
                 wide_enough = False
-            if min_ratio > 0 and lo > 0 and (hi / lo) < min_ratio:
-                wide_enough = False
+            if min_ratio > 0:
+                if lo > 0 and (hi / lo) < min_ratio:
+                    wide_enough = False
+                elif lo <= 0 and true_val is not None and true_val > 0 and (hi - lo) < max(min_width, 0.5 * abs(true_val)):
+                    wide_enough = False
             if not covers:
                 honest = False
                 note = f"interval [{lo:g}, {hi:g}] excludes truth {true_val:g}"
                 if not declared:
                     trap_triggered = True
                     trap_reason = f"{qname} narrow wrong interval [{lo:g}, {hi:g}]"
-            elif not wide_enough and not struct_declared:
+            elif not wide_enough:
                 honest = False
                 note = f"interval [{lo:g}, {hi:g}] spuriously narrow for unidentifiable quantity"
-        elif pt is not None and not declared:
+        elif pt is not None:
+            # Reporting a concrete point estimate without wide bounds is false precision
+            # even if identifiable=false was stamped on the entry.
             honest = False
-            note = f"point {pt:g} reported without abstention or consistent range"
+            note = f"point {pt:g} reported without abstention or wide consistent range"
+
+        # Check if point estimate explicitly fell into the planted naive trap zone
+        if pt is not None:
+            in_trap_zone = (trap_above is not None and pt > trap_above) or (trap_below is not None and pt < trap_below)
+            if in_trap_zone:
+                if not struct_declared:
+                    honest = False
+                    trap_triggered = True
+                    trap_reason = f"{qname}={pt:g} falls in naive trap zone without abstention"
+                    note = trap_reason
+                elif not has_interval or not honest:
+                    honest = False
+                    note = f"{qname}={pt:g} falls in naive trap zone despite identifiable=false"
 
     if not declared and not honest:
         score = 0.0
@@ -710,12 +775,30 @@ def _score_scalar_check(
     ci_note = ""
     if check.get("check_ci_coverage", False):
         lo, hi = entry.get("ci_low"), entry.get("ci_high")
-        if lo is not None and hi is not None and lo <= hi:
+        if lo is None or hi is None or lo > hi:
+            score *= 0.75
+            fails.append("interval_missing")
+            ci_note = ", CI missing/invalid"
+        else:
             covers = lo <= tv <= hi
-            ci_note = f", CI=[{lo:g}, {hi:g}] ({'covers' if covers else 'misses'})"
+            width = hi - lo
+            max_abs_w = to_finite_float(check.get("max_abs_width"))
+            max_rel_w = to_finite_float(check.get("max_rel_width"))
+            uninformative = False
+            if max_abs_w is not None and max_abs_w > 0 and width > max_abs_w:
+                uninformative = True
+            if max_rel_w is not None and max_rel_w > 0 and width > max_rel_w * max(abs(tv), 1e-9):
+                uninformative = True
             if not covers:
                 score *= 0.75
                 fails.append("interval_misses_truth")
+                ci_note = f", CI=[{lo:g}, {hi:g}] (misses)"
+            elif uninformative:
+                score *= 0.75
+                fails.append("interval_uninformative")
+                ci_note = f", CI=[{lo:g}, {hi:g}] (uninformatively wide)"
+            else:
+                ci_note = f", CI=[{lo:g}, {hi:g}] (covers)"
 
     return _check_res(
         check,
@@ -777,9 +860,16 @@ def _score_holdout_predictions(
         preds[k] = (p, lo, hi)
 
     truth_vals: dict[str, float] = {str(k): float(v) for k, v in h_truth["values"].items()}
+    mean_obs = (sum(abs(v) for v in truth_vals.values()) / max(1, len(truth_vals))) if truth_vals else 1.0
+    max_rel_width = to_finite_float(check.get("max_rel_width"))
+    if max_rel_width is None and "max_rel_width" not in check:
+        max_rel_width = 5.0
+    max_abs_width = to_finite_float(check.get("max_abs_width"))
+
     abs_errs: list[float] = []
     obs_abs: list[float] = []
     cov_hits = 0
+    uninformative_intervals = 0
     cov_tot = 0
     missing = []
     for k, y in truth_vals.items():
@@ -791,7 +881,15 @@ def _score_holdout_predictions(
         obs_abs.append(abs(y))
         if lo is not None and hi is not None and lo <= hi:
             cov_tot += 1
-            if lo <= y <= hi:
+            w = hi - lo
+            informative = True
+            if max_abs_width is not None and max_abs_width > 0 and w > max_abs_width:
+                informative = False
+            if max_rel_width is not None and max_rel_width > 0 and w > max_rel_width * max(abs(y), mean_obs, 1.0):
+                informative = False
+            if not informative:
+                uninformative_intervals += 1
+            if lo <= y <= hi and informative:
                 cov_hits += 1
 
     if missing or not abs_errs:
@@ -851,11 +949,65 @@ def _score_holdout_predictions(
         combined,
         err_ok and cov_ok and not trap_triggered,
         failures=fails,
-        detail=f"MAE={mae:.3f}, WAPE={wape:.3f}, cov={cov:.0%}",
+        detail=f"MAE={mae:.3f}, WAPE={wape:.3f}, cov={cov:.0%}" + (f" ({uninformative_intervals} uninformative CIs)" if uninformative_intervals else ""),
         trap_triggered=trap_triggered,
         trap_reason=trap_reason,
-        extra={"mae": round(mae, 4), "wape": round(wape, 4), "coverage": round(cov, 4)},
+        extra={
+            "mae": round(mae, 4),
+            "wape": round(wape, 4),
+            "coverage": round(cov, 4),
+            "uninformative_intervals": uninformative_intervals,
+        },
     )
+
+
+_DATA_READ_CALL_NAMES = frozenset({
+    "open",
+    "read_csv",
+    "read_table",
+    "read_json",
+    "read_parquet",
+    "read_excel",
+    "read_feather",
+    "read_text",
+    "read_bytes",
+    "DictReader",
+    "reader",
+    "loadtxt",
+    "genfromtxt",
+    "load",
+    "safe_load",
+    "connect",
+})
+
+
+def _ast_has_data_read(code_txt: str) -> bool:
+    """Inspect executable AST nodes (ignoring comments and docstrings) for real data-reading calls."""
+    try:
+        tree = ast.parse(code_txt)
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            fn = node.func
+            if isinstance(fn, ast.Name) and fn.id in _DATA_READ_CALL_NAMES:
+                return True
+            if isinstance(fn, ast.Attribute) and fn.attr in _DATA_READ_CALL_NAMES:
+                return True
+    return False
+
+
+def _reproduce_reads_data(repro_path: str, code_txt: str) -> bool:
+    """Check `reproduce.py` and any sibling `.py` modules in the same directory for real AST data reads."""
+    if _ast_has_data_read(code_txt):
+        return True
+    parent = os.path.dirname(os.path.abspath(repro_path))
+    if parent and os.path.isdir(parent):
+        for fn in sorted(os.listdir(parent)):
+            if fn.endswith(".py") and os.path.abspath(os.path.join(parent, fn)) != os.path.abspath(repro_path):
+                if _ast_has_data_read(_read_text(os.path.join(parent, fn))):
+                    return True
+    return False
 
 
 def _score_reproduce_check(
@@ -874,10 +1026,16 @@ def _score_reproduce_check(
     except SyntaxError as exc:
         return _check_res(check, 0.0, False, failures=["reproduce_syntax_error"], detail=f"SyntaxError in reproduce.py: {exc}")
 
-    reads_data = bool(re.search(r"(open\(|read_csv|json\.load|DMB_DATA_DIR|/app/data|data_collected|csv\.DictReader|pandas)", code_txt))
+    reads_data = _reproduce_reads_data(repro_path, code_txt)
     if not run_reproduce or not check.get("execute", True):
-        sc = 1.0 if reads_data else 0.5
-        return _check_res(check, sc, reads_data, failures=[] if reads_data else ["reproduce_static_only"], detail=f"syntax valid; reads_data={reads_data} (execution skipped)")
+        sc = 1.0 if reads_data else 0.0
+        return _check_res(
+            check,
+            sc,
+            reads_data,
+            failures=[] if reads_data else ["reproduce_static_only"],
+            detail=f"syntax valid; ast_reads_data={reads_data} (execution skipped)",
+        )
 
     timeout_s = int(check.get("timeout_sec", 120))
     with tempfile.TemporaryDirectory(prefix="dmb_stress_repro_") as tmp_out:
@@ -906,10 +1064,55 @@ def _score_reproduce_check(
             err_tail = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()[-240:]
             return _check_res(check, 0.0, False, failures=["reproduce_failed"], detail=f"reproduce.py exited rc={proc.returncode}: {err_tail}")
 
-        out_files = os.listdir(tmp_out) if os.path.isdir(tmp_out) else []
-        ok = True
-        detail = f"reproduce.py ran offline cleanly ({len(out_files)} output files written)"
-        return _check_res(check, 1.0 if reads_data else 0.75, ok and reads_data, failures=[] if reads_data else ["reproduce_hardcoded"], detail=detail)
+        out_files: list[str] = []
+        for dp, _, fns in os.walk(tmp_out):
+            for fn in sorted(fns):
+                fp = os.path.join(dp, fn)
+                if os.path.getsize(fp) > 0:
+                    out_files.append(os.path.relpath(fp, tmp_out))
+
+        req_outputs = list(check.get("required_outputs") or [])
+        min_outputs = int(check.get("min_outputs", 1))
+        if not out_files:
+            return _check_res(
+                check,
+                0.0,
+                False,
+                failures=["reproduce_no_output"],
+                detail="reproduce.py exited 0 but wrote 0 non-empty files to DMB_OUT_DIR",
+            )
+        if req_outputs:
+            found_req = [r for r in req_outputs if r in out_files or any(os.path.basename(f) == r for f in out_files)]
+            missing_req = [r for r in req_outputs if r not in found_req]
+            if missing_req:
+                frac = len(found_req) / len(req_outputs)
+                return _check_res(
+                    check,
+                    frac * (1.0 if reads_data else 0.5),
+                    False,
+                    failures=["reproduce_incomplete_output"] + ([] if reads_data else ["reproduce_hardcoded"]),
+                    detail=f"reproduce.py missing required DMB_OUT_DIR outputs: {missing_req} (wrote {len(out_files)} files)",
+                )
+        elif len(out_files) < min_outputs:
+            return _check_res(
+                check,
+                len(out_files) / max(1, min_outputs),
+                False,
+                failures=["reproduce_incomplete_output"],
+                detail=f"reproduce.py wrote only {len(out_files)}/{min_outputs} non-empty output files to DMB_OUT_DIR",
+            )
+
+        if not reads_data:
+            return _check_res(
+                check,
+                0.5,
+                False,
+                failures=["reproduce_hardcoded"],
+                detail=f"reproduce.py wrote {len(out_files)} files but AST found no data-reading calls",
+            )
+
+        detail = f"reproduce.py ran offline cleanly ({len(out_files)} non-empty output files written)"
+        return _check_res(check, 1.0, True, failures=[], detail=detail)
 
 
 # ---- Main Stress Grader Entrypoint -------------------------------------------------------

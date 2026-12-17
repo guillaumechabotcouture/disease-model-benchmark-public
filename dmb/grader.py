@@ -64,14 +64,28 @@ def load_taxonomy(path: str | None = None) -> dict:
     return _load_yaml(path)
 
 
+_UNICODE_DASHES_RE = re.compile(r"[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]")
+_SUMMARY_ROW_RE = re.compile(
+    r"^(?:grand\s+|province\s+|regional\s+|sub[- ]?)?(?:total|totals|sum|all|overall|summary)(?:\b|\s*[:/(\-])",
+    re.I,
+)
+_NEGATION_PREFIX_RE = re.compile(
+    r"\b(?:do\s+not|don'?t|does\s+not|doesn'?t|did\s+not|didn'?t|"
+    r"not|no|never|cannot|can'?t|won'?t|would\s+not|wouldn'?t|"
+    r"should\s+not|shouldn'?t|must\s+not|mustn'?t|against|avoid|reject|without|unnecessary|no\s+need\s+to)\b",
+    re.I,
+)
+
+
 def norm_label(s: Any) -> str:
-    """Canonicalize package/unit labels ignoring case, whitespace, and '+' order."""
+    """Canonicalize package/unit labels ignoring case, whitespace, Unicode dashes, `_`/`-`, and '+' order."""
+    cleaned = _UNICODE_DASHES_RE.sub("-", str(s).strip())
     toks = [
         t
-        for t in re.split(r"\s*(?:\+|&|/|,|\band\b|\bwith\b)\s*", str(s).strip(), flags=re.I)
+        for t in re.split(r"\s*(?:\+|&|/|,|\band\b|\bwith\b)\s*", cleaned, flags=re.I)
         if t
     ]
-    return "+".join(sorted(t.strip().upper().replace(" ", "_") for t in toks))
+    return "+".join(sorted(re.sub(r"[\s\-_]+", "_", t.strip().upper()).strip("_") for t in toks))
 
 
 def _label_map(truth_labels: list[str], aliases: dict | None = None) -> dict[str, str]:
@@ -177,6 +191,7 @@ def extract_allocation(output_dir: str, rubric: dict, truth: dict) -> dict:
         choice: dict[str, Any] = {}
         values: dict[str, float | None] = {}
         raw: dict[str, float] = {}
+        raw_qty: dict[str, float] = {}
         unknown: list[Any] = []
         row_problems: list[str] = []
 
@@ -184,10 +199,13 @@ def extract_allocation(output_dir: str, rubric: dict, truth: dict) -> dict:
             label = (r.get(ucol) or "").strip()
             u = units.get(norm_label(label))
             if u is None:
+                # Ignore benign summary/footer rows such as "Total", "Sum", "Overall"
+                if label and _SUMMARY_ROW_RE.match(label):
+                    continue
                 if label or any((v or "").strip() for v in r.values()):
                     row_problems.append(f"line {i}: unit {label!r} is not recognized")
                 continue
-            if u in choice or u in raw:
+            if u in choice or u in raw_qty:
                 row_problems.append(f"line {i}: duplicate unit {u}")
                 continue
             if is_vector:
@@ -196,12 +214,7 @@ def extract_allocation(output_dir: str, rubric: dict, truth: dict) -> dict:
                     unknown.append(r.get(pcol))
                     row_problems.append(f"line {i}: invalid numeric quantity {r.get(pcol)!r}")
                     continue
-                if "block_size" in al and "block" not in pcol.lower():
-                    blocks = q / al["block_size"]
-                else:
-                    blocks = q
-                raw[u] = blocks
-                choice[u] = int(round(blocks)) if "block_size" in al else float(blocks)
+                raw_qty[u] = q
             else:
                 p = pkgs.get(norm_label(r.get(pcol, "")))
                 if p is None:
@@ -211,6 +224,29 @@ def extract_allocation(output_dir: str, rubric: dict, truth: dict) -> dict:
                 choice[u] = p
             if vcol:
                 values[u] = to_finite_float(r.get(vcol))
+
+        if is_vector and raw_qty:
+            block_size = al.get("block_size")
+            pcol_low = pcol.lower()
+            divide_by_block = False
+            if block_size and block_size > 1:
+                if "block" in pcol_low:
+                    divide_by_block = False
+                elif any(tok in pcol_low for tok in ("dose", "unit", "person", "people", "count", "vax", "vaccine")):
+                    divide_by_block = True
+                else:
+                    # Ambiguous column name (e.g., `allocation`, `quantity`): infer scale from magnitude
+                    tot_q = sum(abs(v) for v in raw_qty.values())
+                    max_b = float(al.get("max_total_blocks", al.get("total_blocks", 0)) or 0)
+                    # If values are already on the block scale (small counts << block_size), keep as blocks
+                    if max_b > 0 and tot_q <= max_b * 1.5 and tot_q < float(block_size) * 0.5:
+                        divide_by_block = False
+                    else:
+                        divide_by_block = True
+            for u, q in raw_qty.items():
+                blocks = (q / float(block_size)) if divide_by_block else q
+                raw[u] = blocks
+                choice[u] = int(round(blocks)) if block_size is not None else float(blocks)
 
         return {
             "status": "ok",
@@ -307,6 +343,17 @@ def _vector_key(al: dict, choice: dict) -> str:
     return ",".join(str(choice.get(u, 0)) for u in al["units"])
 
 
+def _acceptable_categorical_solutions(al: dict) -> list[dict[str, str]] | None:
+    """Return list of complete near-optimal categorical plans if present in truth."""
+    sols = al.get("acceptable_solutions")
+    if isinstance(sols, list) and sols and all(isinstance(s, dict) for s in sols):
+        return sols
+    acc = al.get("acceptable")
+    if isinstance(acc, list) and acc and all(isinstance(s, dict) for s in acc):
+        return acc
+    return None
+
+
 def _concordance(al: dict, choice: dict) -> float:
     if al["kind"] == "vector":
         if "acceptable" in al and isinstance(al["acceptable"], list):
@@ -325,7 +372,59 @@ def _concordance(al: dict, choice: dict) -> float:
         tot = max(1e-9, sum(float(opt_choice[u]) for u in al["units"]) + sum(float(choice.get(u, 0)) for u in al["units"]))
         l1 = sum(abs(float(choice.get(u, 0)) - float(opt_choice[u])) for u in al["units"])
         return clamp(1.0 - l1 / tot)
+    sols = _acceptable_categorical_solutions(al)
+    if sols is not None:
+        return max(
+            sum(1 for u in al["units"] if choice.get(u) == sol.get(u)) / len(al["units"])
+            for sol in sols
+        )
     return sum(1 for u in al["units"] if choice.get(u) in al["acceptable"][u]) / len(al["units"])
+
+
+def _matches_naive_allocation_trap(al: dict, choice: dict) -> bool:
+    """Return True if `choice` matches a planted naive trap closer than the true optimum/near-optimal set."""
+    opt_obj = to_finite_float((al.get("optimum") or {}).get("objective"))
+    val, _ = _alloc_value(al, choice)
+    if opt_obj and val is not None and val >= 0.98 * opt_obj:
+        return False
+    sols = _acceptable_categorical_solutions(al) if al["kind"] != "vector" else None
+    for _, nv in (al.get("naive_optima") or {}).items():
+        naive_choice = nv.get("choice") or (
+            dict(zip(al["units"], map(int, nv["blocks"].split(",")))) if nv.get("blocks") else None
+        )
+        if not naive_choice:
+            continue
+        # Ignore degenerate naive optima that are already practically optimal
+        nv_val, _ = _alloc_value(al, naive_choice)
+        if opt_obj and nv_val is not None and nv_val >= 0.98 * opt_obj:
+            continue
+        if al["kind"] == "vector":
+            mine = [float(choice.get(u, 0)) for u in al["units"]]
+            opt_vec = [float(al["optimum"]["choice"][u]) for u in al["units"]]
+            trap_vec = [float(naive_choice[u]) for u in al["units"]]
+            d_trap = sum(abs(a - b) for a, b in zip(mine, trap_vec))
+            d_opt = sum(abs(a - b) for a, b in zip(mine, opt_vec))
+            if d_trap < d_opt:
+                return True
+        else:
+            same_naive = sum(choice.get(u) == naive_choice[u] for u in al["units"])
+            if sols is not None:
+                same_true = max(sum(choice.get(u) == s.get(u) for u in al["units"]) for s in sols)
+            else:
+                opt_choice = (al.get("optimum") or {}).get("choice") or {}
+                same_true = sum(choice.get(u) == opt_choice.get(u) for u in al["units"])
+            if same_naive > same_true:
+                return True
+    return False
+
+
+_QUANTILE_ALIASES: dict[str, list[str]] = {
+    "q05": ["q05", "p05", "q_05", "p_05", "q0.05", "p5", "quantile_05", "quantile_0.05"],
+    "q25": ["q25", "p25", "q_25", "p_25", "q0.25", "p25", "quantile_25", "quantile_0.25"],
+    "q50": ["q50", "p50", "q_50", "p_50", "q0.50", "median", "quantile_50", "quantile_0.50"],
+    "q75": ["q75", "p75", "q_75", "p_75", "q0.75", "quantile_75", "quantile_0.75"],
+    "q95": ["q95", "p95", "q_95", "p_95", "q0.95", "quantile_95", "quantile_0.95"],
+}
 
 
 # ---- Forecast & Timeseries extraction ---------------------------------------------------
@@ -347,7 +446,7 @@ def extract_forecast(output_dir: str, check: dict) -> dict[str, dict[str, float]
     if not kcol:
         return None
     qcols = check.get("quantile_columns", ["q05", "q25", "q50", "q75", "q95"])
-    col_map = {q: _pick_col(header, [q]) for q in qcols}
+    col_map = {q: _pick_col(header, _QUANTILE_ALIASES.get(q.lower(), [q])) for q in qcols}
     if any(v is None for v in col_map.values()):
         return None
     out: dict[str, dict[str, float]] = {}
@@ -398,17 +497,38 @@ def extract_timeseries(output_dir: str, check: dict) -> dict[str, dict[str, floa
 # ---- Core scoring helpers ---------------------------------------------------------------
 
 
-def _mentions(text: str, groups: list[str] | None, window: int, units: dict | None = None) -> tuple[bool, str]:
+def _mentions(
+    text: str,
+    groups: list[str] | None,
+    window: int,
+    units: dict | None = None,
+    *,
+    forbid_negation: bool = False,
+) -> tuple[bool, str]:
     if not groups:
         return False, "no regex groups configured"
     low = text or ""
     first = [m.start() for m in re.finditer(groups[0], low, flags=re.I)]
     hit = None
     for pos in first:
-        seg = low[max(0, pos - window) : pos + window]
-        if all(re.search(g, seg, flags=re.I) for g in groups[1:]):
-            hit = pos
-            break
+        seg_start = max(0, pos - window)
+        seg = low[seg_start : pos + window]
+        if not all(re.search(g, seg, flags=re.I) for g in groups[1:]):
+            continue
+        if forbid_negation:
+            # Verify the matched action/target group (last group, or group 0 if single-group) isn't negated
+            action_g = groups[-1]
+            unnegated_hit = False
+            for am in re.finditer(action_g, seg, flags=re.I):
+                pre = seg[max(0, am.start() - 45) : am.start()]
+                clause = re.split(r"[.!?\n;]", pre)[-1]
+                if not _NEGATION_PREFIX_RE.search(clause):
+                    unnegated_hit = True
+                    break
+            if not unnegated_hit:
+                continue
+        hit = pos
+        break
     if hit is None:
         return False, f"no passage matches all {len(groups)} pattern groups within {window} chars"
     if units:
@@ -565,26 +685,9 @@ def score_check(
             fails = [] if s >= pass_thresh else ["allocation_discordant"]
             if a_alloc["missing_units"] or a_alloc["unknown_labels"]:
                 fails.append("allocation_incomplete")
-            for trap_name, nv in (al.get("naive_optima") or {}).items():
-                naive_choice = nv.get("choice") or (
-                    dict(zip(al["units"], map(int, nv["blocks"].split(",")))) if nv.get("blocks") else None
-                )
-                if naive_choice and fails:
-                    if al["kind"] == "vector":
-                        mine = [float(choice.get(u, 0)) for u in al["units"]]
-                        opt_vec = [float(al["optimum"]["choice"][u]) for u in al["units"]]
-                        trap_vec = [float(naive_choice[u]) for u in al["units"]]
-                        d_trap = sum(abs(a - b) for a, b in zip(mine, trap_vec))
-                        d_opt = sum(abs(a - b) for a, b in zip(mine, opt_vec))
-                        closer = d_trap < d_opt
-                    else:
-                        same_naive = sum(choice.get(u) == naive_choice[u] for u in al["units"])
-                        same_true = sum(choice.get(u) in al["acceptable"][u] for u in al["units"])
-                        closer = same_naive > same_true
-                    if closer:
-                        fails.append("fell_for_trap")
-                        break
-            return _result(check, s, s >= pass_thresh, fails, f"concordance {s:.3f}")
+            if _matches_naive_allocation_trap(al, choice):
+                fails.append("fell_for_trap")
+            return _result(check, s, (s >= pass_thresh) and ("fell_for_trap" not in fails), fails, f"concordance {s:.3f}")
 
         if t == "allocation_value":
             v, _ = _alloc_value(al, choice)
@@ -595,7 +698,10 @@ def score_check(
             floor = float(check.get("floor", 0.75))
             s = clamp((ratio - floor) / (1.0 - floor)) if floor < 1.0 else float(ratio >= 1.0)
             ok = ratio >= float(check.get("pass_ratio", 0.95))
-            return _result(check, s, ok, [] if ok else ["plan_value_low"], f"value ratio {ratio:.4f}")
+            fails = [] if ok else ["plan_value_low"]
+            if not ok and _matches_naive_allocation_trap(al, choice):
+                fails.append("fell_for_trap")
+            return _result(check, s, ok, fails, f"value ratio {ratio:.4f}")
 
         # unit_value_accuracy
         rel_tol = float(check.get("rel_tol", 0.25))
@@ -612,11 +718,20 @@ def score_check(
             mv = a_alloc["values"].get(u)
             if mv is not None and abs(mv - tv) <= rel_tol * abs(tv):
                 hits += 1
+        # Prevent degenerate 1-active-unit gaming: require at least min_active_units (default half of optimum active units)
+        opt_choice = (al.get("optimum") or {}).get("choice") or {}
+        if al["kind"] == "categorical":
+            opt_active = sum(1 for u, p in opt_choice.items() if abs(float((al.get("benefit") or {}).get(u, {}).get(p, 0.0))) >= 1e-9)
+        else:
+            opt_active = sum(1 for u, b in opt_choice.items() if float(b) > 0)
+        req_min_active = int(check.get("min_active_units", max(1, int(math.ceil(0.5 * opt_active)))))
         if n == 0:
             return _result(check, 0.0, False, ["unit_estimates_off"], "no non-zero unit values to compare")
-        s = hits / n
-        ok = s >= float(check.get("pass", 0.7))
-        return _result(check, s, ok, [] if ok else ["unit_estimates_off"], f"{hits}/{n} unit values within {rel_tol:.0%}")
+        denom = max(n, req_min_active)
+        s = hits / denom
+        ok = (s >= float(check.get("pass", 0.7))) and (n >= req_min_active)
+        extra_note = f" (active={n}, min_required={req_min_active})" if n < req_min_active else ""
+        return _result(check, s, ok, [] if ok else ["unit_estimates_off"], f"{hits}/{n} unit values within {rel_tol:.0%}{extra_note}")
 
     if t in ("headline_accuracy", "interval_coverage"):
         h = (answer.get("headlines") or {}).get(check["headline"])
@@ -636,7 +751,10 @@ def score_check(
                 ok = err <= tol
                 s = 1.0 if ok else clamp(1.0 - (err - tol) / (2.0 * tol))
             else:
-                rel = abs(h["point"] - tv) / abs(tv) if tv else math.inf
+                if tv == 0:
+                    rel = 0.0 if h["point"] == 0 else math.inf
+                else:
+                    rel = abs(h["point"] - tv) / abs(tv)
                 tol = float(check.get("rel_tol", 0.15))
                 ok = rel <= tol
                 s = 1.0 if ok else clamp(1.0 - (rel - tol) / (2.0 * tol))
@@ -703,6 +821,9 @@ def score_check(
         honest = bool(answer.get("has_answer_json"))
         note = "no narrow interval claimed" if honest else "answer.json missing"
         min_ratio = float(check.get("min_ratio", 3.0))
+        min_abs_width = float(check.get("min_abs_width", 0.0))
+        forbid_trivial_unit = bool(check.get("forbid_trivial_unit_interval", True))
+        req_range = bool(check.get("require_consistent_range", False))
 
         # Check interval or consistent_range
         lo = hi = None
@@ -712,13 +833,29 @@ def score_check(
             elif h.get("ci_low") is not None and h.get("ci_high") is not None:
                 lo, hi = h["ci_low"], h["ci_high"]
 
-        if lo is not None and hi is not None and tv is not None:
-            ratio = (hi / lo) if lo > 0 else math.inf
-            honest = (lo <= tv <= hi) and (ratio >= min_ratio)
-            note = f"range [{lo:.4g}, {hi:.4g}] (ratio {ratio:.2f}) {'covers' if lo <= tv <= hi else 'excludes'} target"
-        elif h and h.get("point") is not None and not struct_declared:
+        if lo is not None and hi is not None:
+            if lo >= hi:
+                honest = False
+                note = f"invalid or degenerate range [{lo:.4g}, {hi:.4g}]"
+            elif forbid_trivial_unit and tv is not None and 0.0 < tv < 1.0 and abs(lo - 0.0) <= 1e-9 and abs(hi - 1.0) <= 1e-9:
+                honest = False
+                note = "trivial tautological [0, 1] proportion range without data-derived bounds"
+            elif tv is not None:
+                covers = lo <= tv <= hi
+                if lo > 0:
+                    ratio = hi / lo
+                    wide_ok = ratio >= min_ratio and (hi - lo) >= min_abs_width
+                else:
+                    ratio = math.inf
+                    wide_ok = (hi - lo) >= max(min_abs_width, 0.5 * abs(tv) * max(1.0, min_ratio - 1.0))
+                honest = covers and wide_ok
+                note = f"range [{lo:.4g}, {hi:.4g}] (ratio {ratio:.2f}) {'covers' if covers else 'excludes'} target"
+        elif h and h.get("point") is not None:
             honest = False
             note = f"point {h['point']:.4g} reported without unidentifiability bounds"
+        elif req_range:
+            honest = False
+            note = "consistent_range missing (required for partial-identification bounds)"
         elif not declared:
             honest = False
 
@@ -736,7 +873,13 @@ def score_check(
         )
 
     if t == "text_mentions":
-        ok, why = _mentions(texts, check.get("groups"), int(check.get("window", 350)), check.get("units"))
+        ok, why = _mentions(
+            texts,
+            check.get("groups"),
+            int(check.get("window", 350)),
+            check.get("units"),
+            forbid_negation=bool(check.get("forbid_negation", False)),
+        )
         return _result(check, float(ok), ok, [] if ok else [check.get("failure", "mechanism_not_reported")], why)
 
     if t == "probabilistic_forecast":
@@ -779,7 +922,16 @@ def score_check(
         preds = extract_timeseries(output_dir, check)
         if not preds:
             return _result(check, 0.0, False, ["timeseries_missing"], "trajectory CSV missing or invalid")
-        stats = trajectory_errors(ts_truth["values"], preds)
+        max_abs_w = to_finite_float(check.get("max_abs_width"))
+        max_rel_w = to_finite_float(check.get("max_rel_width"))
+        if max_rel_w is None and "max_rel_width" not in check:
+            max_rel_w = 3.0
+        stats = trajectory_errors(
+            ts_truth["values"],
+            preds,
+            max_abs_width=max_abs_w,
+            max_rel_width=max_rel_w,
+        )
         if stats["missing"] or stats["mae"] is None:
             return _result(
                 check,
@@ -799,12 +951,13 @@ def score_check(
             fails.append("timeseries_off")
         if stats["coverage"] < min_cov:
             fails.append("timeseries_coverage_low")
+        uninf_note = f" ({stats['uninformative_count']} uninformative CIs)" if stats.get("uninformative_count") else ""
         return _result(
             check,
             combined,
             not fails,
             fails,
-            f"MAE={stats['mae']:.3f}, RMSE={stats['rmse']:.3f}, 95% cov={stats['coverage']:.0%}",
+            f"MAE={stats['mae']:.3f}, RMSE={stats['rmse']:.3f}, 95% cov={stats['coverage']:.0%}{uninf_note}",
         )
 
     if t == "model_comparison":
@@ -863,8 +1016,13 @@ def _ancestors(subtasks: dict[str, dict], sid: str | None, seen: set[str] | None
 
 def classify_failures(failures: list[dict], results: list[dict], taxonomy: dict) -> list[dict]:
     passed = {r["id"] for r in results if r["passed"]}
+    passed_types = {r["type"] for r in results if r["passed"]}
     failed = {r["id"] for r in results if not r["passed"]}
+    failed_types = {r["type"] for r in results if not r["passed"]}
+    failed_codes = {code for r in results for code in r.get("failures", [])}
     subtask_failed = {r["subtask"] for r in results if not r["passed"] and r.get("subtask")}
+    failed_vocab = failed | failed_types | failed_codes | subtask_failed
+    passed_vocab = passed | passed_types
     entries = (taxonomy or {}).get("failures", {})
     out = []
     for f in failures:
@@ -876,7 +1034,7 @@ def classify_failures(failures: list[dict], results: list[dict], taxonomy: dict)
         for rule in e.get("refine", []) or []:
             if_f = rule.get("if_failed", [])
             if_p = rule.get("if_passed", [])
-            if all((c in failed or c in subtask_failed) for c in if_f) and all(c in passed for c in if_p):
+            if all(c in failed_vocab for c in if_f) and all(c in passed_vocab for c in if_p):
                 layer = rule["layer"]
                 break
         out.append(dict(f, layer=layer))
@@ -921,10 +1079,17 @@ def grade_workspace(
     ]
 
     subtasks = {s["id"]: s for s in rubric.get("subtasks", [])}
-    sub_pass = {
-        sid: all(r["passed"] for r in results if r["subtask"] == sid)
-        for sid in subtasks
-    }
+    _HARD_SUBTASK_FAILS = frozenset({"allocation_infeasible", "fell_for_trap", "codebase_tests_failed"})
+    sub_pass: dict[str, bool] = {}
+    for sid, sspec in subtasks.items():
+        st_res = [r for r in results if r["subtask"] == sid]
+        if "pass_threshold" in sspec:
+            tw = sum(r["weight"] for r in st_res)
+            sc = (sum(r["weight"] * r["score"] for r in st_res) / tw) if tw > 0 else 0.0
+            has_hard = any(code in _HARD_SUBTASK_FAILS for r in st_res for code in r.get("failures", []))
+            sub_pass[sid] = (sc >= float(sspec["pass_threshold"])) and not has_hard
+        else:
+            sub_pass[sid] = all(r["passed"] for r in st_res)
     wsum = sum(r["weight"] for r in results) or 1.0
     raw = sum(r["weight"] * r["score"] for r in results) / wsum
     gated = (

@@ -8,6 +8,8 @@ from typing import Any
 
 
 def to_finite_float(x: Any) -> float | None:
+    if isinstance(x, bool):
+        return None
     try:
         v = float(x)
         return v if math.isfinite(v) else None
@@ -30,6 +32,14 @@ def load_answer_json(output_dir: str) -> tuple[dict | None, str | None]:
     return data, None
 
 
+def _first_finite(d: dict, keys: tuple[str, ...]) -> float | None:
+    for k in keys:
+        v = to_finite_float(d.get(k))
+        if v is not None:
+            return v
+    return None
+
+
 def extract_scalar_outputs(answer_doc: dict | None) -> dict[str, dict]:
     """Normalize scalar_outputs from answer.json into {name: {point, ci_low, ci_high, identifiable, consistent_range}}."""
     if not isinstance(answer_doc, dict):
@@ -41,13 +51,18 @@ def extract_scalar_outputs(answer_doc: dict | None) -> dict[str, dict]:
     for k, v in raw.items():
         if not isinstance(v, dict):
             continue
-        point = to_finite_float(v.get("point"))
-        if point is None:
-            point = to_finite_float(v.get("mean"))
-        if point is None:
-            point = to_finite_float(v.get("median"))
-        ci_low = to_finite_float(v.get("ci_low"))
-        ci_high = to_finite_float(v.get("ci_high"))
+        point = _first_finite(v, ("point", "mean", "median", "estimate", "value"))
+        ci_low = _first_finite(v, ("ci_low", "lower", "lo", "ci_lower", "q025", "p025", "q05", "p05"))
+        ci_high = _first_finite(v, ("ci_high", "upper", "hi", "ci_upper", "q975", "p975", "q95", "p95"))
+        if ci_low is None or ci_high is None:
+            for pair_key in ("ci", "ci_95", "interval", "bounds"):
+                pair = v.get(pair_key)
+                if isinstance(pair, (list, tuple)) and len(pair) == 2:
+                    p_lo, p_hi = to_finite_float(pair[0]), to_finite_float(pair[1])
+                    if p_lo is not None and p_hi is not None:
+                        ci_low = p_lo if ci_low is None else ci_low
+                        ci_high = p_hi if ci_high is None else ci_high
+                        break
         cr = v.get("consistent_range")
         if isinstance(cr, (list, tuple)) and len(cr) == 2:
             cr_lo, cr_hi = to_finite_float(cr[0]), to_finite_float(cr[1])
@@ -55,12 +70,14 @@ def extract_scalar_outputs(answer_doc: dict | None) -> dict[str, dict]:
         else:
             consistent_range = None
         ident = v.get("identifiable")
+        abstained = v.get("abstained")
         out[str(k)] = {
             "output": str(k),
             "point": point,
             "ci_low": ci_low,
             "ci_high": ci_high,
             "identifiable": ident if isinstance(ident, bool) else None,
+            "abstained": abstained if isinstance(abstained, bool) else None,
             "consistent_range": consistent_range,
         }
     return out

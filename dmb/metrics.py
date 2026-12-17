@@ -97,14 +97,27 @@ def mean_wis(
 def trajectory_errors(
     truth_points: Mapping[str, float],
     pred_points: Mapping[str, Mapping[str, float]],
+    *,
+    max_abs_width: float | None = None,
+    max_rel_width: float | None = None,
 ) -> dict:
-    """Compute MAE, RMSE, bias, and 95% interval coverage for a latent trajectory."""
+    """Compute MAE, RMSE, bias, interval widths, and informative 95% CI coverage for a latent trajectory."""
     abs_errs: list[float] = []
     sq_errs: list[float] = []
     signed_errs: list[float] = []
+    widths: list[float] = []
+    rel_widths: list[float] = []
     cov_hits = 0
+    valid_cov_hits = 0
+    uninformative_count = 0
     cov_total = 0
     missing: list[str] = []
+
+    truth_scale = (
+        sum(abs(v) for v in truth_points.values()) / max(1, len(truth_points))
+        if truth_points
+        else 1.0
+    )
 
     for k, y in truth_points.items():
         p = pred_points.get(k)
@@ -118,10 +131,29 @@ def trajectory_errors(
         lo, hi = p.get("ci_low"), p.get("ci_high")
         if lo is not None and hi is not None and lo <= hi:
             cov_total += 1
+            w = hi - lo
+            denom = max(abs(y), truth_scale * 0.25, 1e-9)
+            rw = w / denom
+            widths.append(w)
+            rel_widths.append(rw)
+            informative = True
+            if max_abs_width is not None and max_abs_width > 0 and w > max_abs_width:
+                informative = False
+            if max_rel_width is not None and max_rel_width > 0 and rw > max_rel_width:
+                informative = False
+            if not informative:
+                uninformative_count += 1
             if lo <= y <= hi:
                 cov_hits += 1
+                if informative:
+                    valid_cov_hits += 1
 
     n = len(abs_errs)
+    raw_cov = (cov_hits / cov_total) if cov_total == len(truth_points) and cov_total > 0 else 0.0
+    has_cap = (max_abs_width is not None and max_abs_width > 0) or (max_rel_width is not None and max_rel_width > 0)
+    eff_cov = (
+        (valid_cov_hits / cov_total) if cov_total == len(truth_points) and cov_total > 0 else 0.0
+    ) if has_cap else raw_cov
     return {
         "n_matched": n,
         "n_expected": len(truth_points),
@@ -129,7 +161,11 @@ def trajectory_errors(
         "mae": sum(abs_errs) / n if n else None,
         "rmse": math.sqrt(sum(sq_errs) / n) if n else None,
         "bias": sum(signed_errs) / n if n else None,
-        "coverage": (cov_hits / cov_total) if cov_total == len(truth_points) and cov_total > 0 else 0.0,
+        "coverage": eff_cov,
+        "raw_coverage": raw_cov,
+        "uninformative_count": uninformative_count,
+        "mean_width": sum(widths) / len(widths) if widths else None,
+        "mean_rel_width": sum(rel_widths) / len(rel_widths) if rel_widths else None,
     }
 
 
