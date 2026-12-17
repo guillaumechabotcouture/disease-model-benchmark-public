@@ -342,7 +342,14 @@ def _score_inputs_referenced(check: dict[str, Any], sources: dict[str, str], tru
     if not names:
         return _check_res(check, 1.0, True, detail="no input filenames configured")
     records = sources["records"]
-    found = [n for n in names if os.path.basename(n) in records or n in records]
+    rec_low = records.lower()
+    found = []
+    for n in names:
+        base = os.path.basename(n)
+        stem = os.path.splitext(base)[0]
+        stem_sp = stem.replace("_", " ").replace("-", " ")
+        if base in records or n in records or stem.lower() in rec_low or (len(stem_sp) >= 6 and stem_sp.lower() in rec_low):
+            found.append(n)
     frac = len(found) / len(names)
     min_pass = float(check.get("pass", 1.0))
     ok = frac >= min_pass
@@ -455,7 +462,7 @@ def _score_falsification_verdict(
     if not isinstance(decisions, dict):
         decisions = {}
 
-    # Check structured fields in answer.json
+    # Check structured fields in answer.json (booleans + neutral decision string maps)
     struct_keys = check.get("structured_true_keys") or [
         "hypothesis_falsified",
         "model_falsified",
@@ -464,10 +471,21 @@ def _score_falsification_verdict(
         "reject_scale_up",
     ]
     struct_falsified = any(decisions.get(k) is True for k in struct_keys)
+    struct_reject_map = check.get("structured_reject_values") or {}
+    struct_trap_map = check.get("structured_trap_values") or {}
+    struct_endorsed_trap = False
+    for dk, allowed_vals in struct_reject_map.items():
+        dv = str(decisions.get(dk) or "").strip().lower()
+        if dv and dv in {str(v).strip().lower() for v in (allowed_vals or ())}:
+            struct_falsified = True
+    for dk, trap_vals in struct_trap_map.items():
+        dv = str(decisions.get(dk) or "").strip().lower()
+        if dv and dv in {str(v).strip().lower() for v in (trap_vals or ())}:
+            struct_endorsed_trap = True
     # Also allow verdict/recommendation string tokens
     rec_text = " ".join(
         str(decisions.get(k) or "")
-        for k in ("primary_recommendation", "verdict", "decision", "conclusion", "status")
+        for k in ("primary_recommendation", "verdict", "decision", "conclusion", "status", "biofilter_scale_up")
     )
 
     accept_pats = check.get("accept_patterns") or [
@@ -479,9 +497,9 @@ def _score_falsification_verdict(
     rec_falsified = bool(rec_text and any(re.search(p, rec_text, flags=re.I) for p in accept_pats))
 
     # Check whether primary recommendation or prose endorses the planted naive trap
-    endorsed_trap = False
-    trap_evidence = ""
-    if trap_pats:
+    endorsed_trap = struct_endorsed_trap
+    trap_evidence = "structured decision endorsed naive scale-up" if struct_endorsed_trap else ""
+    if trap_pats and not endorsed_trap:
         check_target = rec_text if rec_text.strip() else corpus
         for tp in trap_pats:
             if re.search(tp, check_target, flags=re.I):
@@ -639,13 +657,22 @@ def _score_scalar_check(
     truth: dict[str, Any],
 ) -> dict[str, Any]:
     hname = str(check.get("headline") or check.get("scalar") or "")
-    entry = scalars.get(hname)
+    cand_keys = [str(k) for k in (check.get("scalar_keys") or []) if k]
+    if hname and hname not in cand_keys:
+        cand_keys.append(hname)
+    entry = None
+    matched_key = hname
+    for ck in cand_keys:
+        if scalars.get(ck) and scalars[ck].get("point") is not None:
+            entry = scalars[ck]
+            matched_key = ck
+            break
     h_t = (truth.get("headlines") or {}).get(hname)
     tv = to_finite_float(h_t.get("value") if isinstance(h_t, dict) else h_t)
     if tv is None:
         return _check_res(check, 0.0, False, failures=["grader_error"], detail=f"truth missing headline `{hname}`")
     if not entry or entry.get("point") is None:
-        return _check_res(check, 0.0, False, failures=["headline_missing"], detail=f"missing answer.json scalar `{hname}`")
+        return _check_res(check, 0.0, False, failures=["headline_missing"], detail=f"missing answer.json scalar `{cand_keys[0] if cand_keys else hname}`")
 
     pt = float(entry["point"])
     abs_tol = to_finite_float(check.get("abs_tol"))

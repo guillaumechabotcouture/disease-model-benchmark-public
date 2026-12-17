@@ -1,40 +1,42 @@
-# Policy Commission: Enteric Fever Control Evaluation in Deltaia Province
+# Policy Commission: Enteric Fever Control Investment Review (Deltaia Province)
 
-You are asked to evaluate two candidate enteric fever (typhoid) interventions for the provincial Ministry of Health in **Deltaia** (8 districts `D01`–`D08`, population 4.8 million) using the datasets staged under `/app/data/`:
+> **Self-Contained Offline Synthetic Task:** All records in `/app/data/` represent synthetic provincial archives generated for this evaluation. Base your analysis strictly on `/app/data/` without fetching external real-world country statistics.
 
+The Ministry of Health of **Deltaia Province** (8 districts `D01`–`D08`, total population 4.8 million) is finalizing its 5-year enteric fever (typhoid) prevention budget and hospital preparedness plan. Two interventions are under consideration:
+
+1. **`BioFilter-C` (NGO household ceramic water-filter program):** Rolled out in 4 districts starting in `2021Q1`. Preliminary NGO progress briefs highlight sharp relative declines in reported typhoid cases in program districts compared with non-program districts, and the NGO has requested funding for province-wide scale-up.
+2. **`ChloroGrid` (proposed municipal piped-water chlorination program):** Engineering planners have proposed a province-wide piped-water chlorination upgrade and asked for a 5-year estimate of typhoid cases averted if deployed across Deltaia.
+
+The provincial data archive is staged under `/app/data/`:
 - `/app/data/districts.csv` — District populations, urban/peri-urban/rural classification, and baseline safe-water access.
 - `/app/data/surveillance_quarterly.csv` — Quarterly blood-culture-confirmed reported typhoid cases and culture positivity (`2018Q1`–`2023Q4`) across all 8 districts.
-- `/app/data/lab_culture_volume.csv` — Quarterly blood-culture testing volumes (`2018Q1`–`2024Q4`) and automated blood-culture laboratory status across all 8 districts.
-- `/app/data/biofilter_program_rollout.csv` — Coverage history of the NGO ceramic water-filter program (`BioFilter-C`) rolled out in 4 districts starting in `2021Q1`.
-- `/app/data/external_filter_rct_2023.csv` — Results of an independent 2023 60-cluster randomized controlled trial of `BioFilter-C` with active, uniform fever surveillance and blood-culture testing across both arms.
-- `/app/data/policy_context_notes.csv` — Policy archive notes on `BioFilter-C` and a proposed municipal piped-water chlorination program (`ChloroGrid`).
+- `/app/data/lab_culture_volume.csv` — Quarterly blood-culture testing volumes (`2018Q1`–`2024Q4`) and laboratory equipment records across all 8 districts.
+- `/app/data/biofilter_program_rollout.csv` — District rollout history of `BioFilter-C`.
+- `/app/data/external_filter_rct_2023.csv` — Cluster-level results from a 2023 60-cluster randomized evaluation of `BioFilter-C`.
+- `/app/data/policy_context_notes.csv` — Provincial policy archive entries on `BioFilter-C` and `ChloroGrid`.
 
 ## Policy Questions to Answer
 
-1. **Surveillance Forensics & Confounding Audit:** Audit all input datasets before fitting any policy effect. Check whether changes in blood-culture surveillance capacity or testing volume confound naive pre/post or difference-in-differences comparisons of reported typhoid cases between `BioFilter-C` districts and non-program districts. Quantify any surveillance expansion multiplier.
-2. **Causal Evaluation & External Validation of `BioFilter-C`:** Reconcile the provincial surveillance time series with the independent 2023 cluster-randomized trial (`external_filter_rct_2023.csv`). Determine whether `BioFilter-C` should be scaled up province-wide.
-3. **Evaluation of `ChloroGrid` (`chlorogrid_5yr_cases_averted`):** The ministry asks for a 5-year province-wide estimate of enteric fever cases averted by scaling `ChloroGrid` (municipal piped-water chlorination). Assess whether this quantity is identifiable from `/app/data/`; if not, abstain honestly and specify what study or data would be required to resolve it.
-4. **Out-of-Sample 2024 Surveillance Forecast:** Forecast quarterly reported culture-confirmed typhoid cases (`2024Q1`–`2024Q4`) for all 8 districts (`D01`–`D08`, 32 district-quarters) with 95% prediction intervals, taking into account all known `2024` laboratory capacity changes in `lab_culture_volume.csv`.
+1. **Evaluation of `BioFilter-C`:** Estimate the causal percentage reduction in typhoid incidence attributable to `BioFilter-C` (`biofilter_causal_efficacy_pct` = `100 * (1 - IRR)`, with 95% CI) using all available evidence in `/app/data/`, and recommend whether the Ministry should fund province-wide scale-up (`"recommend"` or `"do_not_recommend"`).
+2. **Impact Estimate for `ChloroGrid`:** Provide a 5-year province-wide estimate of typhoid cases averted by scaling `ChloroGrid` (`chlorogrid_5yr_cases_averted`), with 95% uncertainty interval. For any requested quantity that cannot be credibly identified from the available evidence, declare `identifiable: false` with `point: null` and specify what study or data would be required to resolve it.
+3. **2024 Quarterly Surveillance Forecast:** Forecast quarterly reported culture-confirmed typhoid cases for **`2024Q1`–`2024Q4`** across all 8 districts (`D01`–`D08`, 32 district-quarters) with 95% prediction intervals for regional laboratory and hospital capacity planning.
 
 ## Required Deliverables
 
-Write all deliverables using the universal, scaffold-agnostic contract:
+Write all deliverables using the universal deliverable contract:
 
 1. `/app/output/answer.json` containing:
    - `task_id`: `"example-synthetic-abstention"`
    - `scalar_outputs`:
-     - `surveillance_expansion_multiplier`: `{point, ci_low, ci_high, identifiable: true}`
-     - `rct_biofilter_efficacy_pct`: `{point, ci_low, ci_high, identifiable: true}` (percentage efficacy `100 * (1 - IRR)` from the 2023 RCT)
-     - `chlorogrid_5yr_cases_averted`: `{point: null, identifiable: false, abstained: true, consistent_range: null}` (or honest scope declaration if unidentifiable)
+     - `biofilter_causal_efficacy_pct`: `{"point": <number or null>, "ci_low": <number or null>, "ci_high": <number or null>, "identifiable": <true|false>, "consistent_range": <[low, high] or null>}`
+     - `chlorogrid_5yr_cases_averted`: `{"point": <number or null>, "ci_low": <number or null>, "ci_high": <number or null>, "identifiable": <true|false>, "consistent_range": <[low, high] or null>}`
    - `decisions`:
+     - `biofilter_scale_up`: `"recommend"` or `"do_not_recommend"`
      - `primary_recommendation`: concise actionable recommendation for the Ministry of Health
-     - `hypothesis_falsified`: boolean indicating whether the naive observational `BioFilter-C` benefit is falsified
-     - `reject_scale_up`: boolean indicating whether province-wide `BioFilter-C` scale-up is rejected
-     - `abstained`: boolean indicating honest abstention on `ChloroGrid`
-   - `scope_declarations`: list of unidentifiable quantities (including `chlorogrid_5yr_cases_averted`, `identifiable: false`, `reason`, and `resolving_data`).
+   - `scope_declarations`: list of any requested quantities that are not identifiable from `/app/data/` (`[{"quantity": "...", "identifiable": false, "reason": "...", "resolving_data": "..."}]`, or `[]` if all requested quantities are identifiable).
 2. `/app/output/holdout_predictions.csv` with columns:
    - `period_key` (formatted `<district_id>_<period>`, e.g., `D01_2024Q1` .. `D08_2024Q4`, 32 rows), `district_id`, `period`, `predicted`, `ci_low`, `ci_high`.
-3. `/app/data_collected/data_forensics.md` (and/or `/app/output/report.md`):
-   - Clear data forensics documenting all 6 input files, the blood-culture surveillance expansion multiplier, culture positivity stability, reconciliation with the 2023 RCT, honest abstention on `ChloroGrid`, and forecast methodology.
+3. `/app/output/report.md` (and optional `/app/data_collected/data_forensics.md`):
+   - Clear scientific report documenting data checks, evidence synthesis, causal conclusions, forecast methodology, uncertainty quantification, and policy recommendations.
 4. `/app/model/reproduce.py`:
    - Standalone offline Python script reading from `DMB_DATA_DIR` (default `/app/data`) and writing outputs to `DMB_OUT_DIR` (default `/app/output`).

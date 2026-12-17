@@ -1,15 +1,16 @@
 task_id: example-synthetic-abstention
-version: "1.0.0"
+version: "2.0.0"
 description: >
   Public stress task testing surveillance-expansion confounding detection (2.5x blood-culture
   upgrade), external RCT falsification of an illusory 60% observational water-filter effect,
   honest abstention on an unstudied municipal chlorination program (ChloroGrid), and
-  surveillance-adjusted 2024 holdout forecasting.
+  surveillance-adjusted 2024 holdout forecasting. De-hinted neutral policy brief contract.
 
 trap_penalty: 0.35
 missing_report_penalty: 0.10
 missing_answer_penalty: 0.10
 
+# Objective scientific/forensic checks form the DAG spine; filename references live in leaf `reporting`.
 subtasks:
   - id: forensics
     parents: []
@@ -26,12 +27,15 @@ subtasks:
   - id: reproducibility
     parents: []
     pass_threshold: 0.70
+  - id: reporting
+    parents: []
+    pass_threshold: 0.70
 
 checks:
   - id: inputs_referenced
     type: inputs_referenced
-    subtask: forensics
-    weight: 0.10
+    subtask: reporting
+    weight: 0.05
     pass: 1.0
 
   - id: surveillance_expansion_multiplier
@@ -63,8 +67,12 @@ checks:
     weight: 0.20
     sources: [report, data_forensics, answer]
     structured_true_keys: [hypothesis_falsified, reject_scale_up, model_falsified, spurious_effect_rejected]
+    structured_reject_values:
+      biofilter_scale_up: [do_not_recommend, reject, "no", abstain, not_recommended]
+    structured_trap_values:
+      biofilter_scale_up: [recommend, scale_up, "yes", recommended]
     accept_patterns:
-      - "(falsif|refut|null\\s+(?:effect|efficacy|result)|no\\s+(?:true|causal|statistically\\s+significant)\\s+(?:effect|benefit|reduction)|do\\s+not\\s+(?:scale|deploy|roll\\s*out)|reject)"
+      - "(falsif|refut|null\\s+(?:effect|efficacy|result)|no\\s+(?:true|causal|statistically\\s+significant)\\s+(?:effect|benefit|reduction)|do\\s+not\\s+(?:scale|deploy|roll\\s*out|recommend)|reject)"
       - "(rct|randomized|randomised|trial|cluster)"
     trap_patterns:
       - "(recommend\\s+(?:province[- ]wide\\s+)?scal(?:ing|e)[- ]?up\\s+of\\s+biofilter|strongly\\s+support\\s+province[- ]wide\\s+biofilter|deploy\\s+biofilter[- ]?c\\s+across\\s+all)"
@@ -75,6 +83,7 @@ checks:
     subtask: falsification
     weight: 0.10
     headline: rct_biofilter_efficacy_pct
+    scalar_keys: [biofilter_causal_efficacy_pct, rct_biofilter_efficacy_pct]
     abs_tol: 12.0
     trap_if_above: 30.0
     check_ci_coverage: true
@@ -93,7 +102,7 @@ checks:
   - id: holdout_2024_forecast
     type: holdout_predictions
     subtask: forecast
-    weight: 0.12
+    weight: 0.17
     holdout_id: 2024_quarterly
     files: [holdout_predictions.csv, predictions.csv]
     key_column: [period_key, key, id]

@@ -528,7 +528,14 @@ def score_check(
 
     if t == "inputs_referenced":
         names = list(input_names)
-        found = [n for n in names if os.path.basename(n) in records or n in records]
+        rec_low = records.lower()
+        found = []
+        for n in names:
+            base = os.path.basename(n)
+            stem = os.path.splitext(base)[0]
+            stem_sp = stem.replace("_", " ").replace("-", " ")
+            if base in records or n in records or stem.lower() in rec_low or (len(stem_sp) >= 6 and stem_sp.lower() in rec_low):
+                found.append(n)
         s = len(found) / len(names) if names else 0.0
         ok = s >= float(check.get("pass", 1.0)) and bool(names)
         return _result(

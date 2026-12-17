@@ -109,13 +109,6 @@ answer = {
             "identifiable": True,
             "consistent_range": None,
         },
-        "mining_cxr_to_sym_yield_ratio": {
-            "point": round(ratio_point, 3),
-            "ci_low": round(rat_lo, 3),
-            "ci_high": round(rat_hi, 3),
-            "identifiable": True,
-            "consistent_range": None,
-        },
     },
     "decisions": {
         "primary_recommendation": (

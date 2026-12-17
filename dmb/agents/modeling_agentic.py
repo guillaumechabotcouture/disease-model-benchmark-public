@@ -153,6 +153,8 @@ def build_modeling_agentic_command(
         ]
         if opts.max_budget_usd is not None and float(opts.max_budget_usd) > 0:
             flags.append(f"--max-budget-usd {float(opts.max_budget_usd)}")
+        if has_pre_staged_data:
+            flags.append("--no-acquire-cache")
         if not opts.enable_upfront_lab:
             flags.append("--no-upfront-lab")
         if opts.extra_args:
@@ -362,9 +364,26 @@ class ModelingAgenticAgent(BaseAgent):
     ) -> None:
         opts = self._opts()
 
+        # Detect whether /app/data/ is already populated (offline synthetic tasks) vs empty/absent (live E2E tasks)
+        data_check = await environment.exec(
+            command="[ -d /app/data ] && [ -n \"$(ls -A /app/data 2>/dev/null)\" ] && echo HAS_DATA || echo NO_DATA",
+            timeout_sec=15,
+        )
+        has_pre_staged_data = "HAS_DATA" in (data_check.stdout or "")
+
         mode = resolve_pipeline_mode(opts)
         if mode == "v4":
-            wrapped_question = instruction.strip() + "\n"
+            if has_pre_staged_data:
+                wrapped_question = (
+                    f"{instruction.strip()}\n\n"
+                    "HARNESS EXECUTION NOTE (PRE-STAGED OFFLINE TASK):\n"
+                    "- All input datasets for this task are already staged under `/app/data/`. "
+                    "Do NOT perform external web searches or HTTP literature acquisition.\n"
+                    "- Write all required benchmark deliverables directly into `/app/output/` "
+                    "(and `/app/model/reproduce.py` / `/app/data_collected/` where requested).\n"
+                )
+            else:
+                wrapped_question = instruction.strip() + "\n"
         else:
             # Frame the benchmark instruction cleanly for modeling-agentic v2 without asking agents
             # to write outside their run directory (v2 hooks confine all writes inside runs/<run>/).
@@ -396,13 +415,6 @@ class ModelingAgenticAgent(BaseAgent):
             await environment.upload_file(source_path=tmp_q, target_path="/tmp/dmb_question.txt")
         finally:
             os.unlink(tmp_q)
-
-        # Detect whether /app/data/ is already populated (v0 tasks) vs empty/absent (E2E tasks)
-        data_check = await environment.exec(
-            command="[ -d /app/data ] && [ -n \"$(ls -A /app/data 2>/dev/null)\" ] && echo HAS_DATA || echo NO_DATA",
-            timeout_sec=15,
-        )
-        has_pre_staged_data = "HAS_DATA" in (data_check.stdout or "")
 
         # Resolve Anthropic + OpenAI credentials from host env / explicit extra_env
         run_env: dict[str, str] = {

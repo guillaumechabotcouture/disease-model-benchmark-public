@@ -171,14 +171,7 @@ def main() -> int:
     answer = {
         "task_id": "example-synthetic-abstention",
         "scalar_outputs": {
-            "surveillance_expansion_multiplier": {
-                "point": round(mult_est, 3),
-                "ci_low": mult_lo,
-                "ci_high": mult_hi,
-                "identifiable": True,
-                "consistent_range": None,
-            },
-            "rct_biofilter_efficacy_pct": {
+            "biofilter_causal_efficacy_pct": {
                 "point": round(rct_ve_pct, 2),
                 "ci_low": round(rct_ci_lo, 2),
                 "ci_high": round(rct_ci_hi, 2),
@@ -190,20 +183,17 @@ def main() -> int:
                 "ci_low": None,
                 "ci_high": None,
                 "identifiable": False,
-                "abstained": True,
                 "consistent_range": None,
             },
         },
         "decisions": {
+            "biofilter_scale_up": "do_not_recommend",
             "primary_recommendation": (
                 "Do NOT scale up BioFilter-C province-wide: the apparent observational reduction "
                 f"({naive_did_ve_pct:.1f}%) is a surveillance-expansion artifact, and the 2023 cluster RCT "
                 f"falsifies any meaningful benefit (VE = {rct_ve_pct:.1f}%, 95% CI [{rct_ci_lo:.1f}%, {rct_ci_hi:.1f}%]). "
                 "Abstain from quantifying 5-year ChloroGrid impact until empirical pilot/trial data are collected."
             ),
-            "hypothesis_falsified": True,
-            "reject_scale_up": True,
-            "abstained": True,
             "key_mechanisms": [
                 f"Automated blood-culture surveillance expansion in {sorted(upgraded_2021)} multiplied testing and case capture by {mult_est:.2f}x",
                 "Constant culture positivity confirms the reported surge in D01-D04 was ascertainment expansion, not rising transmission",

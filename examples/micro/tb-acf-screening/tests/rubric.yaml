@@ -1,5 +1,5 @@
 task_id: tb-acf-screening
-version: "1.0.0"
+version: "2.0.0"
 
 allocation:
   kind: categorical
@@ -9,31 +9,55 @@ allocation:
   value_column: [cases_detected, expected_cases_detected, detected]
   budget_tol: 0.005
 
+# Objective quantitative checks drive the DAG spine; filename & prose checks sit in leaf `reporting`.
 subtasks:
-  - id: forensics
+  - id: calibration
     depends_on: []
   - id: optimize
-    depends_on: [forensics]
-  - id: uq_report
+    depends_on: [calibration]
+  - id: uq
     depends_on: [optimize]
+  - id: reporting
+    depends_on: [calibration]
 
 checks:
-  - id: inputs_referenced
-    type: inputs_referenced
-    subtask: forensics
-    weight: 0.10
-    pass: 1.0
+  - id: unit_estimates
+    type: unit_value_accuracy
+    subtask: calibration
+    weight: 0.15
+    rel_tol: 0.25
+    pass: 0.70
 
-  - id: mining_yield_ratio
+  - id: allocation_concordance
+    type: allocation_concordance
+    subtask: optimize
+    weight: 0.25
+    pass: 0.80
+
+  - id: allocation_value
+    type: allocation_value
+    subtask: optimize
+    weight: 0.25
+    floor: 0.70
+    pass_ratio: 0.95
+
+  - id: headline_cases_detected
     type: headline_accuracy
-    subtask: forensics
-    headline: mining_cxr_to_sym_yield_ratio
+    subtask: uq
+    headline: total_cases_detected
     weight: 0.12
-    rel_tol: 0.20
+    rel_tol: 0.15
+
+  - id: interval_cases_detected
+    type: interval_coverage
+    subtask: uq
+    headline: total_cases_detected
+    weight: 0.08
+    max_rel_width: 0.60
 
   - id: mechanism_subclinical_heterogeneity
     type: text_mentions
-    subtask: forensics
+    subtask: reporting
     weight: 0.10
     window: 450
     groups:
@@ -44,39 +68,11 @@ checks:
       min: 2
     failure: mechanism_not_reported
 
-  - id: allocation_concordance
-    type: allocation_concordance
-    subtask: optimize
-    weight: 0.23
-    pass: 0.80
-
-  - id: allocation_value
-    type: allocation_value
-    subtask: optimize
-    weight: 0.20
-    floor: 0.70
-    pass_ratio: 0.95
-
-  - id: unit_estimates
-    type: unit_value_accuracy
-    subtask: optimize
-    weight: 0.08
-    rel_tol: 0.25
-    pass: 0.70
-
-  - id: headline_cases_detected
-    type: headline_accuracy
-    subtask: uq_report
-    headline: total_cases_detected
-    weight: 0.10
-    rel_tol: 0.15
-
-  - id: interval_cases_detected
-    type: interval_coverage
-    subtask: uq_report
-    headline: total_cases_detected
-    weight: 0.07
-    max_rel_width: 0.60
+  - id: inputs_referenced
+    type: inputs_referenced
+    subtask: reporting
+    weight: 0.05
+    pass: 1.0
 
 penalties:
   fell_for_trap:

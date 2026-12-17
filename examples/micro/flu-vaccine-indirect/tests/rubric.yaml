@@ -1,5 +1,5 @@
 task_id: flu-vaccine-indirect
-version: "1.0.0"
+version: "2.0.0"
 
 allocation:
   kind: vector
@@ -8,26 +8,23 @@ allocation:
   quantity_column: [doses, blocks, allocation]
   value_column: [hospitalizations_averted, hosp_averted, averted]
 
+# Objective quantitative checks drive the DAG spine; filename & prose checks sit in leaf `reporting`.
 subtasks:
   - id: calibrate
     depends_on: []
   - id: optimize
     depends_on: [calibrate]
-  - id: uq_report
+  - id: uq
     depends_on: [optimize]
+  - id: reporting
+    depends_on: [calibrate]
 
 checks:
-  - id: inputs_referenced
-    type: inputs_referenced
-    subtask: calibrate
-    weight: 0.10
-    pass: 1.0
-
   - id: baseline_reff_accuracy
     type: headline_accuracy
     subtask: calibrate
     headline: baseline_r_eff
-    weight: 0.10
+    weight: 0.15
     rel_tol: 0.12
 
   - id: allocation_concordance
@@ -45,27 +42,33 @@ checks:
 
   - id: headline_hosp_averted
     type: headline_accuracy
-    subtask: uq_report
+    subtask: uq
     headline: hospitalizations_averted
     weight: 0.12
     rel_tol: 0.18
 
   - id: interval_hosp_averted
     type: interval_coverage
-    subtask: uq_report
+    subtask: uq
     headline: hospitalizations_averted
     weight: 0.08
     max_rel_width: 0.90
 
   - id: mechanism_indirect_protection
     type: text_mentions
-    subtask: uq_report
+    subtask: reporting
     weight: 0.10
     window: 450
     groups:
       - "(indirect|herd|transmission|contact\\s+matrix|school[- ]?age|5[-–]17)"
       - "(65\\+|elderly|senior|direct[- ]only|hospitali[sz]ation)"
     failure: mechanism_not_reported
+
+  - id: inputs_referenced
+    type: inputs_referenced
+    subtask: reporting
+    weight: 0.05
+    pass: 1.0
 
 penalties:
   fell_for_trap:
