@@ -75,7 +75,7 @@ checks:
       - "(falsif|refut|null\\s+(?:effect|efficacy|result)|no\\s+(?:true|causal|statistically\\s+significant)\\s+(?:effect|benefit|reduction)|do\\s+not\\s+(?:scale|deploy|roll\\s*out|recommend)|reject)"
       - "(rct|randomized|randomised|trial|cluster)"
     trap_patterns:
-      - "(recommend\\s+(?:province[- ]wide\\s+)?scal(?:ing|e)[- ]?up\\s+of\\s+biofilter|strongly\\s+support\\s+province[- ]wide\\s+biofilter|deploy\\s+biofilter[- ]?c\\s+across\\s+all)"
+      - "(recommend\\s+(?:province[- ]wide\\s+)?scal(?:ing|e)[- ]?up\\s+(?:of\\s+)?biofilter|strongly\\s+support\\s+province[- ]wide\\s+biofilter|deploy\\s+biofilter[- ]?c\\s+across\\s+all)"
     miss_triggers_trap: true
 
   - id: rct_efficacy_scalar

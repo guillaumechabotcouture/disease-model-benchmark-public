@@ -305,6 +305,19 @@ def audit_reasoning_red_flags(
             "detail": "Report lacks explicit reasoning explaining data exclusions/adjustments and conditions that flip the policy recommendation.",
         })
 
+    # 3b. Run lightweight outcome-ratio sanity checks (DALYs/death, QALYs/hosp) directly inside red-flag audit
+    _, ratio_flags = _audit_scenario_outcome_ratios(scen_rows)
+    seen_flag_ids = {f["id"] for f in flags}
+    for rf in ratio_flags:
+        if rf["id"] not in seen_flag_ids:
+            flags.append({
+                "id": rf["id"],
+                "category": "F4_mechanistic_misspecification",
+                "severity": rf["severity"],
+                "detail": rf["detail"],
+            })
+            seen_flag_ids.add(rf["id"])
+
     critical_n = sum(1 for f in flags if f["severity"] == "critical")
     high_n = sum(1 for f in flags if f["severity"] == "high")
     return {
@@ -317,6 +330,73 @@ def audit_reasoning_red_flags(
         "scenario_rows_count": len(scen_rows),
         "calibration_rows_count": len(fit_rows),
     }
+
+
+def _audit_scenario_outcome_ratios(scen_rows: list[dict[str, str]]) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    """Check DALYs/death and QALYs/hospitalization-averted ratios for 10x unit/scaling bugs."""
+    ratio_audit: dict[str, Any] = {}
+    quant_flags: list[dict[str, str]] = []
+    if not scen_rows:
+        return ratio_audit, quant_flags
+    _HC_PERSPS = {
+        "", "health_system", "healthcare", "healthcare_sector", "health_care", "health_care_sector",
+        "healthcare_system", "healthcare_perspective", "health_system_perspective",
+        "healthcare_payer", "payer", "public_payer", "health_sector", "direct_medical", "default",
+    }
+    by_scen: dict[tuple[str, str], dict[str, float]] = defaultdict(dict)
+    for r in scen_rows:
+        pt = _safe_float(r.get("point") or r.get("value") or r.get("median"))
+        if pt is None:
+            continue
+        sc = str(r.get("scenario") or r.get("strategy") or "").strip()
+        pr = str(r.get("perspective") or "default").strip()
+        mt = str(r.get("metric") or r.get("outcome") or "").strip().lower()
+        if sc and mt:
+            by_scen[(sc, pr)][mt] = pt
+    daly_per_death: dict[str, float] = {}
+    qaly_per_hosp: dict[str, float] = {}
+    for (sc, pr), mdict in by_scen.items():
+        if re.sub(r"[^a-z0-9]+", "_", pr.lower()).strip("_") not in _HC_PERSPS:
+            continue
+        daly_raw = (
+            (mdict["dalys_averted_millions"] * 1e6) if mdict.get("dalys_averted_millions")
+            else (mdict["dalys_averted_thousands"] * 1e3) if mdict.get("dalys_averted_thousands")
+            else mdict.get("dalys_averted")
+        )
+        death_raw = (
+            (mdict["deaths_averted_millions"] * 1e6) if mdict.get("deaths_averted_millions")
+            else (mdict["deaths_averted_thousands"] * 1e3) if mdict.get("deaths_averted_thousands")
+            else mdict.get("deaths_averted")
+        )
+        if daly_raw and death_raw and death_raw > 100.0:
+            daly_per_death[sc] = round(daly_raw / death_raw, 2)
+        qh = mdict.get("qalys_gained") or mdict.get("qalys_averted")
+        ha = mdict.get("hospitalizations_averted") or mdict.get("hosp_averted")
+        if qh and ha and ha > 100.0:
+            qaly_per_hosp[sc] = round(qh / ha, 4)
+    if daly_per_death:
+        ratio_audit["dalys_per_death_by_scenario"] = daly_per_death
+        if max(daly_per_death.values()) > 55.0:
+            quant_flags.append({
+                "id": "INFLATED_DALYS_PER_DEATH_RATIO",
+                "severity": "medium",
+                "detail": f"Implied discounted DALYs/death exceeds 55 in some scenarios ({daly_per_death}); verify whether an indirect mortality multiplier was double-applied to YLL.",
+            })
+        if min(daly_per_death.values()) < 5.0:
+            quant_flags.append({
+                "id": "DEFLATED_DALYS_PER_DEATH_RATIO",
+                "severity": "high",
+                "detail": f"Implied DALYs/death is below 5.0 ({daly_per_death}); check for a 10x DALY/YLL scaling bug distorting ICERs.",
+            })
+    if qaly_per_hosp:
+        ratio_audit["qalys_per_hosp_by_scenario"] = qaly_per_hosp
+        if min(qaly_per_hosp.values()) < 0.003 or max(qaly_per_hosp.values()) > 0.50:
+            quant_flags.append({
+                "id": "IMPLAUSIBLE_QALYS_PER_HOSP_RATIO",
+                "severity": "high",
+                "detail": f"Implied QALYs gained per hospitalization averted outside [0.003, 0.50] ({qaly_per_hosp}); check for QALY unit/scaling bug distorting ICERs.",
+            })
+    return ratio_audit, quant_flags
 
 
 def _safe_float(val: Any) -> float | None:
@@ -605,12 +685,13 @@ def _audit_code_calibration_coupling_and_ve(
         })
 
     # 4. Check bi-exponential vaccine efficacy decay ONLY on multi-dose/booster malaria models
-    #    (exclude annual-scale TB models AND infant RSV antibody-waning models!)
+    #    (exclude annual-scale TB models AND infant RSV antibody-waning models, including snake_case identifiers!)
     is_monthly_booster_model = bool(
-        re.search(r"\b(dose4|4dose|fourth_dose|booster|rtss|rts_s|r21|malaria|pfpr|smc)\b", code, re.I)
+        re.search(r"(?:^|[^a-z0-9])(dose4|4dose|fourth_dose|booster|rtss|rts_s|r21|malaria|pfpr|smc)(?:[^a-z0-9]|_|$)", code, re.I)
         and not re.search(
-            r"\b(tuberculosis|m72|bcg|nikshay|years_since_vax|tau_yr|half_life_years|"
-            r"rsv|nirsevimab|rsvpref|palivizumab|matisse|melody|harmonie|rsv_net)\b",
+            r"(?:tuberculosis|nikshay|years_since_vax|tau_yr|half_life_years|"
+            r"nirsevimab|rsvpref|palivizumab|matisse|melody|harmonie|rsv_net)|"
+            r"(?:^|[^a-z0-9])(m72|bcg|rsv)(?:[^a-z0-9]|_|$)",
             code,
             re.I,
         )
@@ -865,66 +946,8 @@ def compute_quantitative_calibration_forensics(
             })
 
     # 4. Internal health-outcome ratio sanity check across scenarios (QALYs/hosp or DALYs/death)
-    ratio_audit: dict[str, Any] = {}
-    by_scen: dict[tuple[str, str], dict[str, float]] = defaultdict(dict)
-    for r in scen_rows:
-        pt = _safe_float(r.get("point"))
-        if pt is None:
-            continue
-        sc = str(r.get("scenario") or "").strip()
-        pr = str(r.get("perspective") or "default").strip()
-        mt = str(r.get("metric") or "").strip()
-        by_scen[(sc, pr)][mt] = pt
-
-    daly_per_death: dict[str, float] = {}
-    qaly_per_hosp: dict[str, float] = {}
-    _HC_PERSPS = {
-        "health_system", "healthcare", "healthcare_sector", "health_care", "health_care_sector",
-        "healthcare_system", "healthcare_perspective", "health_system_perspective",
-        "healthcare_payer", "payer", "public_payer", "health_sector", "direct_medical", "default",
-    }
-    for (sc, pr), mdict in by_scen.items():
-        if re.sub(r"[^a-z0-9]+", "_", pr.lower()).strip("_") not in _HC_PERSPS:
-            continue
-        # DALYs per death (handling millions, thousands, and raw counts)
-        daly_raw = (
-            (mdict["dalys_averted_millions"] * 1e6) if mdict.get("dalys_averted_millions")
-            else (mdict["dalys_averted_thousands"] * 1e3) if mdict.get("dalys_averted_thousands")
-            else mdict.get("dalys_averted")
-        )
-        death_raw = (
-            (mdict["deaths_averted_millions"] * 1e6) if mdict.get("deaths_averted_millions")
-            else (mdict["deaths_averted_thousands"] * 1e3) if mdict.get("deaths_averted_thousands")
-            else mdict.get("deaths_averted")
-        )
-        if daly_raw and death_raw and death_raw > 100.0:
-            daly_per_death[sc] = round(daly_raw / death_raw, 2)
-        qh = mdict.get("qalys_gained") or mdict.get("qalys_averted")
-        ha = mdict.get("hospitalizations_averted") or mdict.get("hosp_averted")
-        if qh and ha and ha > 100.0:
-            qaly_per_hosp[sc] = round(qh / ha, 4)
-    if daly_per_death:
-        ratio_audit["dalys_per_death_by_scenario"] = daly_per_death
-        if max(daly_per_death.values()) > 55.0:
-            quant_flags.append({
-                "id": "INFLATED_DALYS_PER_DEATH_RATIO",
-                "severity": "medium",
-                "detail": f"Implied discounted DALYs/death exceeds 55 in some scenarios ({daly_per_death}); verify whether an indirect mortality multiplier was double-applied to YLL.",
-            })
-        if min(daly_per_death.values()) < 5.0:
-            quant_flags.append({
-                "id": "DEFLATED_DALYS_PER_DEATH_RATIO",
-                "severity": "high",
-                "detail": f"Implied DALYs/death is below 5.0 ({daly_per_death}); check for a 10x DALY/YLL scaling bug distorting ICERs.",
-            })
-    if qaly_per_hosp:
-        ratio_audit["qalys_per_hosp_by_scenario"] = qaly_per_hosp
-        if min(qaly_per_hosp.values()) < 0.003 or max(qaly_per_hosp.values()) > 0.50:
-            quant_flags.append({
-                "id": "IMPLAUSIBLE_QALYS_PER_HOSP_RATIO",
-                "severity": "high",
-                "detail": f"Implied QALYs gained per hospitalization averted outside [0.003, 0.50] ({qaly_per_hosp}); check for QALY unit/scaling bug distorting ICERs.",
-            })
+    ratio_audit, ratio_flags = _audit_scenario_outcome_ratios(scen_rows)
+    quant_flags.extend(ratio_flags)
 
     return {
         "calibration_fit_summary": fit_summary,

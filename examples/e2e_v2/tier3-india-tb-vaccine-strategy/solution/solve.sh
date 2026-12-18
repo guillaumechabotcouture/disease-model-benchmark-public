@@ -921,7 +921,7 @@ def main() -> None:
             ),
             "strategy_ranking": [
                 "m72_all_adults (highest cases/deaths averted; cost-effective under 1x GDP/capita and borderline/cost-effective under Ochalek)",
-                "m72_basecase (strongest balance of large impact and cost-effectiveness well below Ochalek opportunity-cost WTP)",
+                "m72_basecase (strongest balance of large impact and cost-effectiveness well below 1x GDP/capita)",
                 "bcg_revax_basecase (lowest ICER / highly cost-effective, smaller total burden reduction due to delayed POI effect)",
                 "m72_routine_only (substantially lower impact—campaigns are essential for 2025-2050 impact)",
             ],

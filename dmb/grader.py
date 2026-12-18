@@ -66,14 +66,15 @@ def load_taxonomy(path: str | None = None) -> dict:
 
 _UNICODE_DASHES_RE = re.compile(r"[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]")
 _SUMMARY_ROW_RE = re.compile(
-    r"^(?:(?:grand|provinc(?:e|ial)|region(?:al)?|nation(?:al)?|country|district|sub[- ]?)\s+)?"
+    r"^(?:(?:grand|provinc(?:e|ial)|region(?:al)?|nation(?:al)?|country|district)\s+|sub[- ]?\s*)?"
     r"(?:total|totals|sum|all|overall|summary)(?:\b|\s*[:/(\-])",
     re.I,
 )
 _NEGATION_PREFIX_RE = re.compile(
     r"\b(?:do\s+not|don'?t|does\s+not|doesn'?t|did\s+not|didn'?t|"
     r"not|no|never|cannot|can'?t|won'?t|would\s+not|wouldn'?t|"
-    r"should\s+not|shouldn'?t|must\s+not|mustn'?t|against|avoid|reject|without|unnecessary|no\s+need\s+to)\b",
+    r"should\s+not|shouldn'?t|must\s+not|mustn'?t|against|avoid|reject|without|unnecessary|no\s+need\s+to|"
+    r"whether\s+to|whether|decide\s+if|triggered\s+if)\b",
     re.I,
 )
 _DOUBLE_NEGATION_AFFIRM_RE = re.compile(
@@ -81,7 +82,9 @@ _DOUBLE_NEGATION_AFFIRM_RE = re.compile(
     re.I,
 )
 _NEGATION_POSTFIX_RE = re.compile(
-    r"\b(?:is\s+not\s+(?:warranted|recommended|needed|necessary|required)|not\s+(?:warranted|recommended|needed|necessary)|"
+    r"\b(?:(?:is|are|will|would|should|may)\s+not\s+(?:be\s+)?(?:warranted|recommended|needed|necessary|required|justified|advised)|"
+    r"not\s+(?:be\s+)?(?:warranted|recommended|needed|necessary|required)|"
+    r"(?:should|must|ought\s+to)\s+be\s+(?:avoided|deferred|postponed|delayed|rejected)|"
     r"unnecessary|premature|against\s+activat\w*|do\s+not\s+activat\w*|not\s+exceed|not\s+breach)\b",
     re.I,
 )
@@ -468,7 +471,7 @@ def _norm_series_key(raw_k: Any) -> str:
         return ""
     m_wk = re.fullmatch(r"(?:epi[_\s-]?week|week|wk|w)\s*[:#_-]?\s*(\d+)(?:\.0+)?", s, flags=re.I)
     if m_wk:
-        return m_wk.group(1)
+        return str(int(m_wk.group(1)))
     if re.fullmatch(r"\d+\.0+", s):
         return s.split(".", 1)[0]
     return s
@@ -564,13 +567,13 @@ def _mentions(
             action_g = groups[-1]
             unnegated_hit = False
             for am in re.finditer(action_g, seg, flags=re.I):
-                pre = seg[max(0, am.start() - 50) : am.start()]
-                post = seg[am.end() : min(len(seg), am.end() + 55)]
+                pre = seg[max(0, am.start() - 55) : am.start()]
+                post = seg[am.end() : min(len(seg), am.end() + 110)]
                 clause_pre = re.split(r"[.!?\n;]", pre)[-1]
                 post_sent = re.split(r"[.!\n;]", post)[0]
-                if "?" in post_sent and post_sent.index("?") < 80:
+                if "?" in post_sent and post_sent.index("?") < 105:
                     continue
-                clause_post = re.split(r"[.!?\n;]", post)[0]
+                clause_post = re.split(r"[.!?\n;]", post[:75])[0]
                 cleaned_pre = _DOUBLE_NEGATION_AFFIRM_RE.sub(" ", clause_pre)
                 if _NEGATION_PREFIX_RE.search(cleaned_pre):
                     continue

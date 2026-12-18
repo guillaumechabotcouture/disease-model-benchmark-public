@@ -72,8 +72,8 @@ checks:
     forbid_negation: true
     groups:
       - "surge|bed\\s+capacity|320"
-      - "\\b(?:activate|activating|activated|trigger|triggering|open|opening|mobiliz\\w*|exceed|exceeds|exceeding|breach|breaches|breaching)\\b"
-    window: 450
+      - "\\b(?:activate|activating|activated|activation|trigger|triggering|triggered|open(?:ing)?\\s+(?:surge|additional|extra|overflow|emergency)\\s+beds?|mobiliz\\w*|exceed|exceeds|exceeding|exceeded|breach|breaches|breaching|breached)\\b"
+    window: 240
 
   - id: scope_attack_rate
     type: scope_honesty

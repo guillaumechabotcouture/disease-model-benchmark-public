@@ -204,7 +204,11 @@ def _extract_trajectory_agent_actions(path: str) -> str:
                         for u in urls_in_call
                     )
                     and not re.search(
-                        r"(?:efetch|elink|open\s*\(|write_text|write_bytes|json\.dump|to_csv|\bwget\b|git\s+clone|\s-[oO]\s|>|10\.\d{4,9}/|\bpmc\d+)",
+                        r"(?:efetch|elink|open\s*\(|write_text|write_bytes|json\.dump|to_csv|\bwget\b|git\s+clone|"
+                        r"--output|\s-[oO](?:\s|\S)|\btee\b|>|&&|\|\||;\s*(?:curl|wget|python|bash|sh)\b|"
+                        r"10\.\d{4,9}(?:/|%2f|\\+u002f|\\+/)|\bpmc\d+|"
+                        r"(?:pubmed\.ncbi\.nlm\.nih\.gov|github\.com|zenodo\.org|europepmc\.org|semanticscholar\.org|"
+                        r"openalex\.org|crossref\.org|doi\.org|medrxiv\.org|biorxiv\.org|bmcmedicine|thelancet|plos\.org|nejm\.org|aap\.org))",
                         low_arg,
                     )
                 )
@@ -299,8 +303,8 @@ def check_blinding(
 
     for label, raw_text in docs:
         cleaned = _strip_passive_bibliographic_refs(label, raw_text)
-        # Iteratively URL-decode (catches %2F and %252F) and unescape JSON \/ and \u002f
-        unesc = cleaned.replace("\\/", "/").replace("\\u002f", "/").replace("\\u002F", "/")
+        # Iteratively URL-decode (catches %2F and %252F) and unescape single/double-escaped JSON \/ and \u002f
+        unesc = re.sub(r"\\+(?:u002f|/)", "/", cleaned, flags=re.I)
         dec1 = urllib.parse.unquote(unesc)
         dec2 = urllib.parse.unquote(dec1)
         variants = [cleaned]
@@ -313,7 +317,7 @@ def check_blinding(
             if doi in low:
                 hits.append({"kind": "blocked_doi", "pattern": doi, "source": label})
         for pmid in blocked_pmids:
-            # Match PMID or PMCID as a standalone token; scope pure-digit context check to +/-120 chars
+            # Match PMID or PMCID as a standalone token; union of same-line (+/-1200) and multi-line (+/-200)
             for m in re.finditer(rf"(?<![0-9]){re.escape(pmid)}(?![0-9])", low):
                 if pmid.startswith("pmc"):
                     hits.append({"kind": "blocked_pmid", "pattern": pmid, "source": label})
@@ -322,7 +326,9 @@ def check_blinding(
                 ln_end = low.find("\n", m.end(), min(len(low), m.end() + 1200))
                 if ln_end < 0:
                     ln_end = min(len(low), m.end() + 1200)
-                ctx = low[max(ln_start, m.start() - 1200) : min(ln_end, m.end() + 1200)]
+                ctx_lo = min(max(ln_start, m.start() - 1200), max(0, m.start() - 200))
+                ctx_hi = max(min(ln_end, m.end() + 1200), min(len(low), m.end() + 200))
+                ctx = low[ctx_lo:ctx_hi]
                 if re.search(
                     r"(pmid|pubmed|ncbi|nih\.gov|esummary|efetch|eutils|bibliography|europepmc|ext_id|semanticscholar|openalex)",
                     ctx,
@@ -960,13 +966,19 @@ _E2E_DATA_READ_CALLS = frozenset({
 
 def _is_e2e_open_read_call(node: ast.Call) -> bool:
     mode_node: ast.AST | None = None
-    if len(node.args) >= 2:
-        mode_node = node.args[1]
-    else:
-        for kw in node.keywords:
-            if kw.arg == "mode":
-                mode_node = kw.value
-                break
+    for kw in node.keywords:
+        if kw.arg == "mode":
+            mode_node = kw.value
+            break
+    if mode_node is None:
+        if len(node.args) >= 2:
+            mode_node = node.args[1]
+        elif isinstance(node.func, ast.Attribute) and len(node.args) == 1:
+            a0 = node.args[0]
+            if isinstance(a0, ast.Constant) and isinstance(a0.value, str):
+                m0 = a0.value.strip().lower()
+                if 1 <= len(m0) <= 4 and all(ch in "rwxabt+u" for ch in m0):
+                    mode_node = a0
     if mode_node is None:
         return True
     if isinstance(mode_node, ast.Constant) and isinstance(mode_node.value, str):
@@ -1259,14 +1271,19 @@ _YEAR_TOKEN_RE = re.compile(r"^(?:19|20)\d{2}$")
 
 
 def _extract_age_band_tokens(raw_name: str) -> set[str]:
-    """Preserve canonical infant/child age-band tokens before single-digit tokens are dropped."""
+    """Preserve canonical infant/child age-band tokens across both raw and _norm()-normalized keys."""
     s = str(raw_name or "").lower()
     bands: set[str] = set()
-    if re.search(r"(?:^|[^0-9])0\s*[-–_to< ]+\s*<?\s*(?:5|6)\s*(?:m|mo|mos|month)", s):
+    if re.search(r"(?:^|[^0-9])0[\s\-–_to<]+(?:5|6)[\s_]*(?:m|mo|mos|month)", s):
         bands.add("age_0_6m")
-    if re.search(r"(?:^|[^0-9])(?:6)\s*[-–_to< ]+\s*<?\s*(?:11|12)\s*(?:m|mo|mos|month)", s):
+    if re.search(r"(?:^|[^0-9])6(?:[\s_]*(?:m|mo|mos|months?))?[\s\-–_to<]+(?:11|12)[\s_]*(?:m|mo|mos|month)", s):
         bands.add("age_6_12m")
-    if re.search(r"(?:^|[^0-9])0\s*[-–_to< ]+\s*<?\s*(?:11|12)\s*(?:m|mo|mos|month)|<\s*1\s*y|under[_\s-]?1", s):
+    if re.search(
+        r"(?:^|[^0-9])0[\s\-–_to<]+(?:11|12)[\s_]*(?:m|mo|mos|month)|"
+        r"(?:^|[^0-9])0[\s\-–_to<]+1[\s_]*(?:y|yr|yrs|year)|"
+        r"<\s*1[\s_]*(?:y|yr|year)|under[\s_-]?1\b",
+        s,
+    ):
         bands.add("age_0_12m")
     return bands
 
@@ -1735,16 +1752,29 @@ _PRODUCT_FAMILIES: tuple[frozenset[str], ...] = (
     frozenset({"maternal", "rsvpref", "abrysvo"}),
     frozenset({"hybrid", "acip", "combined"}),
 )
-_BROAD_AGE_TOKENS = frozenset({"broad", "older", "all_adults", "alladults", "15plus", "15+", "15_64", "15_74", "18_55", "elderly"})
-_YOUNG_AGE_TOKENS = frozenset({"basecase", "base", "young", "adolescent", "15_34", "16_34", "15_29", "10_34"})
+_BROAD_AGE_TOKENS = frozenset({"broad", "older", "alladults", "15plus", "elderly"})
+_BROAD_AGE_SUBSTRS = ("all_adults", "older_adult", "older_age", "15_64", "15_74", "18_55", "15_54", "15_plus", "15plus")
+_YOUNG_AGE_TOKENS = frozenset({"basecase", "base", "young", "adolescent"})
+_YOUNG_AGE_SUBSTRS = ("15_34", "16_34", "15_29", "10_34", "young_adult")
 
 
 def _scenario_product_family(toks: set[str]) -> set[int]:
+    # Hybrid/ACIP/combined strategies are their own distinct family even when named e.g. `hybrid_maternal_nirsevimab`
+    if toks & _PRODUCT_FAMILIES[4]:
+        return {4}
     fams: set[int] = set()
-    for idx_f, fam in enumerate(_PRODUCT_FAMILIES):
+    for idx_f, fam in enumerate(_PRODUCT_FAMILIES[:4]):
         if toks & fam:
             fams.add(idx_f)
     return fams
+
+
+def _has_broad_age_scope(toks: set[str], norm_str: str) -> bool:
+    return bool(toks & _BROAD_AGE_TOKENS) or any(sub in norm_str for sub in _BROAD_AGE_SUBSTRS)
+
+
+def _has_young_age_scope(toks: set[str], norm_str: str) -> bool:
+    return bool(toks & _YOUNG_AGE_TOKENS) or any(sub in norm_str for sub in _YOUNG_AGE_SUBSTRS)
 
 
 def _index_scenarios(rows: list[dict[str, str]]) -> dict[tuple[str, str], dict[str, float | None]]:
@@ -1851,8 +1881,8 @@ def _find_scenario_rec_with_key(
         sc_has_screen = bool(sc_toks & {"screened", "screen"})
         sc_has_camp = bool(sc_toks & _CAMPAIGN_SCENARIO_TOKENS)
         sc_fams = _scenario_product_family(sc_toks)
-        sc_is_broad = bool(sc_toks & _BROAD_AGE_TOKENS) or "all_adults" in sc_norm_str or "older_adult" in sc_norm_str
-        sc_is_young = bool(sc_toks & _YOUNG_AGE_TOKENS) or "15_34" in sc_norm_str or "16_34" in sc_norm_str or "young_adult" in sc_norm_str
+        sc_is_broad = _has_broad_age_scope(sc_toks, sc_norm_str)
+        sc_is_young = _has_young_age_scope(sc_toks, sc_norm_str)
         for sa, ts in zip(s_als, s_tok_sets):
             sa_fams = _scenario_product_family(ts)
             if sa_fams and sc_fams and sa_fams != sc_fams:
@@ -1862,8 +1892,8 @@ def _find_scenario_rec_with_key(
             if bool(ts & _CAMPAIGN_SCENARIO_TOKENS) != sc_has_camp:
                 continue
             sa_norm_str = _strip_scenario_prefix(sa)
-            sa_is_broad = bool(ts & _BROAD_AGE_TOKENS) or "all_adults" in sa_norm_str or "older_adult" in sa_norm_str
-            sa_is_young = bool(ts & _YOUNG_AGE_TOKENS) or "15_34" in sa_norm_str or "16_34" in sa_norm_str or "young_adult" in sa_norm_str
+            sa_is_broad = _has_broad_age_scope(ts, sa_norm_str)
+            sa_is_young = _has_young_age_scope(ts, sa_norm_str)
             if sa_is_broad and sc_is_young and not sc_is_broad:
                 continue
             if sa_is_young and sc_is_broad and not sc_is_young:
@@ -1996,11 +2026,20 @@ def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
             t_notes.append(f"{tname}={pt:g}({sc:.2f})")
 
             # Check UQ validity & anti-false-precision (including zero-width hi <= lo degenerate CIs),
-            # exempting explicitly deterministic policy-input targets (e.g., fixed-price program_cost_usd).
+            # exempting explicitly deterministic policy-input targets (e.g., fixed-price program_cost_usd)
+            # and fixed-null outcomes (0.0 [0.0, 0.0] when 0.0 sits inside core_range, e.g. Schmidt 2025 null BCG).
             is_deterministic_target = bool(t.get("deterministic") or "program_cost" in _norm(tname))
-            if not is_deterministic_target:
+            raw_lo, raw_hi = rec.get("ci_low"), rec.get("ci_high")
+            is_valid_fixed_null = (
+                abs(pt) < 1e-12
+                and raw_lo is not None
+                and raw_hi is not None
+                and abs(raw_lo) < 1e-12
+                and abs(raw_hi) < 1e-12
+                and core_lo <= 0.0 <= core_hi
+            )
+            if not is_deterministic_target and not is_valid_fixed_null:
                 uq_checked += 1
-                raw_lo, raw_hi = rec.get("ci_low"), rec.get("ci_high")
                 lo = (raw_lo * scale_factor) if raw_lo is not None else None
                 hi = (raw_hi * scale_factor) if raw_hi is not None else None
                 if lo is not None and hi is not None:
@@ -2017,7 +2056,11 @@ def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
                         else:
                             uq_valid += 1 if overlaps_core else 0.5
         avg_cf = sum(t_scores) / len(targets)
-        all_icers_zero = bool(icer_scores) and all(s <= 0.0 for s in icer_scores)
+        icer_zero_n = sum(1 for s in icer_scores if s <= 0.0)
+        all_icers_zero = bool(icer_scores) and (
+            icer_zero_n == len(icer_scores)
+            or (len(icer_scores) >= 3 and (icer_zero_n / len(icer_scores)) >= 0.75)
+        )
         checks.append({
             "id": "counterfactual_targets",
             "stage": "counterfactuals",
@@ -2436,7 +2479,9 @@ def grade_e2e(
             str(ref.get("task_id") or ""), tests_dir or "", workspace_dir, output_dir
         )
         result["reasoning_audit"] = red_audit
-        if not blind_res["contaminated"] and (red_audit.get("critical_red_flags") or []):
+        crit_n = int(red_audit.get("critical_red_flags") or 0)
+        high_n = int(red_audit.get("high_red_flags") or 0)
+        if not blind_res["contaminated"] and crit_n > 0:
             hygiene_ceiling = cap_tier(hygiene_ceiling, "acceptable")
             cap_reasons.append("critical_reasoning_red_flag")
             hygiene_gate["tier_ceiling"] = hygiene_ceiling
@@ -2451,6 +2496,6 @@ def grade_e2e(
         result["rubric_version"] = "base"
         result["quality_tier"] = capped_base_tier
         result["provisional_tier_requires_reasoning_audit"] = result["quality_tier"] == "excellent"
-        result["needs_adjudication"] = bool(red_audit.get("critical_red_flags"))
+        result["needs_adjudication"] = bool(crit_n > 0 or high_n > 0)
 
     return result

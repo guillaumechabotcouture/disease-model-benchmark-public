@@ -1167,7 +1167,7 @@ def compute_judge_calibration(jobs_dirs: list[str]) -> dict[str, Any]:
     fe_offsets: dict[str, float] = {jn: 0.0 for jn in judge_names}
     if len(active_judges) >= 2 and cojudged:
         b = {jn: 0.0 for jn in active_judges}
-        for _ in range(120):
+        for _ in range(500):
             thetas = [
                 sum(r - b[jn] for jn, r in t["judges"].items()) / len(t["judges"])
                 for t in cojudged
@@ -1177,7 +1177,11 @@ def compute_judge_calibration(jobs_dirs: list[str]) -> dict[str, Any]:
                 resids = [t["judges"][jn] - th for t, th in zip(cojudged, thetas) if jn in t["judges"]]
                 new_b[jn] = sum(resids) / len(resids) if resids else 0.0
             mean_b = sum(new_b.values()) / len(active_judges)
-            b = {jn: new_b[jn] - mean_b for jn in active_judges}
+            next_b = {jn: new_b[jn] - mean_b for jn in active_judges}
+            if max(abs(next_b[jn] - b[jn]) for jn in active_judges) < 1e-9:
+                b = next_b
+                break
+            b = next_b
         for jn, val in b.items():
             fe_offsets[jn] = round(val, 4)
 

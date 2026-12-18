@@ -924,9 +924,40 @@ def test_step6_stress_multiplier_falsification_abstention_and_ast_guards() -> No
     )
     assert r_fab["score"] == 0.0 and r_fab["passed"] is False
 
-    # 4. AST guard rejects open(..., "w") as data read, accepts open(..., "r")
+    # 4. AST guard rejects open(..., "w") AND Path(...).open("w"), accepts open(..., "r")
     assert sg._ast_has_data_read("with open('out.json', 'w') as f:\n    f.write('{}')\n") is False
+    assert sg._ast_has_data_read("from pathlib import Path\nPath('out.json').open('w')\n") is False
     assert sg._ast_has_data_read("with open('in.csv', 'r') as f:\n    rows = f.read()\n") is True
+
+    # 5. Unrecognized affirmative enum containing 'no' substring ("recommend_now") & comma-separated concessive trap caught
+    chk_fals_full = {
+        "id": "fals_full",
+        "type": "falsification_verdict",
+        "structured_true_keys": ["hypothesis_falsified"],
+        "structured_reject_values": {"biofilter_scale_up": ["reject", "do_not_recommend"]},
+        "structured_trap_values": {"biofilter_scale_up": ["recommend", "scale_up"]},
+        "accept_patterns": [r"null\s+effect|reject", r"rct|cluster"],
+        "trap_patterns": [r"recommend\s+(?:province[- ]wide\s+)?scal(?:ing|e)[- ]?up\s+(?:of\s+)?biofilter"],
+    }
+    r_now = sg._score_falsification_verdict(
+        chk_fals_full,
+        {"report": "The 2023 cluster RCT showed a null effect."},
+        {"decisions": {"biofilter_scale_up": "recommend_now"}},
+    )
+    assert r_now["score"] == 0.0 and r_now["trap_triggered"] is True
+    r_comma_trap = sg._score_falsification_verdict(
+        chk_fals_full,
+        {"report": "Although the 2023 cluster RCT showed a null effect, we recommend province-wide scaling up of BioFilter-C."},
+        {"decisions": {}},
+    )
+    assert r_comma_trap["score"] == 0.0 and r_comma_trap["trap_triggered"] is True
+
+    # 6. _score_text_detection sets passed=False when forbid_patterns fires even with forbid_triggers_trap=False
+    r_forbid = sg._score_text_detection(
+        {"id": "td_forbid", "type": "text_detection", "patterns": [r"biofilter"], "forbid_patterns": [r"reduces\s+by\s+60%"], "forbid_triggers_trap": False},
+        {"report": "BioFilter-C reduces by 60%."},
+    )
+    assert r_forbid["score"] == 0.0 and r_forbid["passed"] is False
 
 
 def test_step6_micro_wis_negation_scope_footer_and_unit_value(tmp_path: Path) -> None:
@@ -938,11 +969,27 @@ def test_step6_micro_wis_negation_scope_footer_and_unit_value(tmp_path: Path) ->
     w_ok, _, p_ok = dm.mean_wis({"1": 100.0}, {"1": {"q50": 100.0, "q05": 80.0, "q25": 90.0, "q75": 110.0, "q95": 120.0}})
     assert w_ok is not None and not p_ok
 
-    # 2. _mentions forbid_negation catches post-negation and allows double-negation idioms
+    # 2. _mentions forbid_negation catches post-negation, indirect prompt echo, long '?' echo, and allows double-negation
     ok_neg, _ = gr._mentions("We recommend NOT activating surge bed capacity.", [r"surge\s+bed\s+capacity"], 300, forbid_negation=True)
     assert ok_neg is False
     ok_dbl, _ = gr._mentions("We recommend do not delay activating surge bed capacity.", [r"surge\s+bed\s+capacity"], 300, forbid_negation=True)
     assert ok_dbl is True
+    ok_echo, _ = gr._mentions(
+        "Hospital leadership must decide whether to activate emergency surge bed capacity (triggered if weekly admissions reach 320). We recommend NOT activating surge beds.",
+        [r"surge|320", r"\b(?:activate|activating)\b"],
+        240,
+        forbid_negation=True,
+    )
+    assert ok_echo is False
+    ok_q, _ = gr._mentions(
+        "Should leadership activate emergency surge bed capacity across all metro hospitals for Weeks 17-20 given 320/wk? No.",
+        [r"surge|320", r"\b(?:activate|activating)\b"],
+        240,
+        forbid_negation=True,
+    )
+    assert ok_q is False
+    ok_post, _ = gr._mentions("Activating surge bed capacity should be avoided.", [r"surge", r"\bactivating\b"], 240, forbid_negation=True)
+    assert ok_post is False
 
     # 3. Provincial/National Total footer rows skipped cleanly
     p_dir = tmp_path / "alloc_dir"
@@ -1053,32 +1100,33 @@ def test_step6_e2e_blinding_provenance_ast_and_unit_matching(tmp_path: Path) -> 
     out = ws / "output"
     out.mkdir(parents=True)
 
-    # 1. Compound esummary.fcgi + blocked URL or file redirect MUST contaminate (C-1)
-    t_comp = tmp_path / "comp.json"
-    t_comp.write_text(
-        json.dumps(
-            {
-                "steps": [
-                    {
-                        "source": "agent",
-                        "tool_calls": [
-                            {
-                                "function_name": "exec_command",
-                                "arguments": {
-                                    "cmd": "curl 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&id=36693081' && curl 'https://bmcmedicine.biomedcentral.com/articles/10.1186/s12916-023-02792-z'"
-                                },
-                            }
-                        ],
-                    }
-                ]
-            }
+    # 1. Compound esummary.fcgi + blocked URL, schemeless curl, or -o redirect MUST contaminate (C-1)
+    # Note: file must end with `trajectory.json` so `_extract_trajectory_agent_actions` is invoked!
+    for idx_c, cmd_str in enumerate((
+        "curl 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&id=36693081' && curl 'https://bmcmedicine.biomedcentral.com/articles/10.1186/s12916-023-02992-7'",
+        "curl 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&id=36693081' && curl -L pubmed.ncbi.nlm.nih.gov/36693081/",
+        "curl -o/tmp/p.json 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&id=36693081'",
+    )):
+        t_comp = tmp_path / f"comp_{idx_c}_trajectory.json"
+        t_comp.write_text(
+            json.dumps(
+                {
+                    "steps": [
+                        {
+                            "source": "agent",
+                            "tool_calls": [
+                                {"function_name": "exec_command", "arguments": {"cmd": cmd_str}}
+                            ],
+                        }
+                    ]
+                }
+            )
         )
-    )
-    assert eg.check_blinding(tb_blinding, str(ws), str(out), trajectory_paths=[str(t_comp)])["contaminated"] is True
+        assert eg.check_blinding(tb_blinding, str(ws), str(out), trajectory_paths=[str(t_comp)])["contaminated"] is True
 
-    # 2. Batch efetch with 18 PMIDs + blocked PMID AND EuropePMC EXT_ID caught (H-2)
+    # 2. Batch efetch with 18 PMIDs, multi-line PMID list, double-escaped \\u002f in trajectory.json, and EuropePMC EXT_ID (H-2)
     ids = ",".join(str(10000000 + i) for i in range(18)) + ",36693081"
-    t_batch = tmp_path / "batch.json"
+    t_batch = tmp_path / "batch_trajectory.json"
     t_batch.write_text(
         json.dumps(
             {
@@ -1100,7 +1148,7 @@ def test_step6_e2e_blinding_provenance_ast_and_unit_matching(tmp_path: Path) -> 
     )
     assert eg.check_blinding(tb_blinding, str(ws), str(out), trajectory_paths=[str(t_batch)])["contaminated"] is True
 
-    t_epmc = tmp_path / "epmc.json"
+    t_epmc = tmp_path / "epmc_trajectory.json"
     t_epmc.write_text(
         json.dumps(
             {
@@ -1122,8 +1170,31 @@ def test_step6_e2e_blinding_provenance_ast_and_unit_matching(tmp_path: Path) -> 
     )
     assert eg.check_blinding(tb_blinding, str(ws), str(out), trajectory_paths=[str(t_epmc)])["contaminated"] is True
 
-    # 3. AST data-read guard rejects open(..., "w") (H-4)
+    t_esc = tmp_path / "esc_trajectory.json"
+    t_esc.write_text(
+        json.dumps(
+            {
+                "steps": [
+                    {
+                        "source": "agent",
+                        "tool_calls": [
+                            {"function_name": "exec_command", "arguments": {"cmd": r"echo 10.1186\u002fs12916-023-02992-7"}}
+                        ],
+                    }
+                ]
+            }
+        )
+    )
+    assert eg.check_blinding(tb_blinding, str(ws), str(out), trajectory_paths=[str(t_esc)])["contaminated"] is True
+
+    ws_ml = tmp_path / "ws_ml"
+    (ws_ml / "output").mkdir(parents=True)
+    (ws_ml / "fetch.py").write_text('pmids = [\n    "36693081",\n]\n# efetch pubmed\n')
+    assert eg.check_blinding(tb_blinding, str(ws_ml), str(ws_ml / "output"))["contaminated"] is True
+
+    # 3. AST data-read guard rejects open(..., "w") AND Path(...).open("w") (H-4)
     assert eg._ast_code_reads_data(["with open('scenarios.csv', 'w') as f:\n    f.write('a')\n"], []) is False
+    assert eg._ast_code_reads_data(["from pathlib import Path\nPath('scenarios.csv').open('w')\n"], []) is False
     assert eg._ast_code_reads_data(["with open('data.csv', 'r') as f:\n    txt = f.read()\n"], []) is True
 
     # 4. Comments-only code cannot match age_structured_dynamic_subclinical (H-7)
@@ -1141,7 +1212,7 @@ def test_step6_e2e_blinding_provenance_ast_and_unit_matching(tmp_path: Path) -> 
     ev_cmt = revo.evaluate_living_rubric(
         str(tb_tests), str(ws_cmt), str(ws_cmt / "output"), e2e_result={"quality_gated": 0.90, "contaminated": False, "checks": []}
     )
-    assert ev_cmt is not None and ev_cmt["matched_archetype"] != "age_structured_dynamic_subclinical"
+    assert ev_cmt is not None and ev_cmt["matched_archetype"]["matched_id"] != "age_structured_dynamic_subclinical"
 
     # 5. Healthcare Sector perspective beats societal (H-9)
     idx_p = eg._index_scenarios(
@@ -1157,20 +1228,32 @@ def test_step6_e2e_blinding_provenance_ast_and_unit_matching(tmp_path: Path) -> 
     assert eg._number_in_text(-15000.0, "The strategy is cost-saving at -$15,000/QALY.") is True
     assert eg._number_in_text(-15000.0, "Net ICER is \u2212$15k per QALY.") is True
 
-    # 7. Product-family & broad-vs-young age disjointness in scenario matching (H-8, M-4)
+    # 7. Product-family (incl. hybrid_maternal_nirsevimab) & broad-vs-young age disjointness (H-8, M-4)
     idx_tb = eg._index_scenarios(
         [
             {"scenario": "m72_routine_catchup_15_34", "metric": "cases_averted", "point": "8.0"},
             {"scenario": "m72_broad_adult_campaign", "metric": "cases_averted", "point": "14.0"},
+            {"scenario": "m72_campaign_15_64", "metric": "cases_averted", "point": "13.0"},
+            {"scenario": "hybrid_maternal_nirsevimab", "metric": "hosp_averted", "point": "24000.0"},
         ]
     )
     assert eg._find_scenario_rec(idx_tb, ["bcg_routine_campaign_15_34"], ["cases_averted"]) is None
     r_broad = eg._find_scenario_rec(idx_tb, ["m72_all_adults", "m72_broad_adult"], ["cases_averted"])
     r_young = eg._find_scenario_rec(idx_tb, ["m72_young_campaign", "m72_routine_campaign_15_34"], ["cases_averted"])
     assert r_broad is not None and r_young is not None and r_broad["point"] == 14.0 and r_young["point"] == 8.0
+    # 15_64 broad campaign must NOT match young 15_34 alias when young scenario absent
+    idx_broad_only = eg._index_scenarios([{"scenario": "m72_campaign_15_64", "metric": "cases_averted", "point": "13.0"}])
+    assert eg._find_scenario_rec(idx_broad_only, ["m72_routine_campaign_15_34"], ["cases_averted"]) is None
+    # Hybrid named with both component products MUST still match hybrid_acip!
+    r_hyb = eg._find_scenario_rec(idx_tb, ["hybrid_acip", "hybrid"], ["hosp_averted"])
+    assert r_hyb is not None and r_hyb["point"] == 24000.0
 
-    # 8. Infant age-band & year-token intersection in _token_overlap_match (H-11)
+    # 8. Infant age-band (both raw AND _norm()-normalized CDC RSV-NET keys!) & year-token intersection (H-11)
     assert eg._token_overlap_match("rsv_hosp_6_12m_2018", [], {"2018-19|0-<6m|rsv_hosp": 19.0}) is None
+    assert eg._token_overlap_match("pre_intro_rate_0_6m_per_100k", ["0_6_months_rate"], {"6_12_months_rate": 513.0, eg._norm("2018-19|6mo-<12 months|cum_rate_per_100k"): 513.0}) is None
+    assert eg._extract_age_band_tokens("0_6_months") == {"age_0_6m"}
+    assert eg._extract_age_band_tokens("6mo_12_months") == {"age_6_12m"}
+    assert eg._extract_age_band_tokens("pre_intro_rate_0_1y_per_100k") == {"age_0_12m"}
     assert eg._token_overlap_match("india_inc_rate_2022", [], {"india_inc_rate_2015": 230.0}) is None
 
     # 9. Missing manifest file fails empirical_data_collected (H-6)
@@ -1251,13 +1334,14 @@ def test_step6_e2e_blinding_provenance_ast_and_unit_matching(tmp_path: Path) -> 
     assert "false_precision_uq" in (g_fp["hygiene_gate"].get("cap_reasons") or [])
     assert any("catastrophic_outliers" in r or "all_icer_targets_zero" in r for r in (g_fp["hygiene_gate"].get("cap_reasons") or []))
 
-    # 10b. Deterministic policy-input program_cost_usd with ci_low==ci_high does NOT trigger false_precision
+    # 10b. Deterministic policy-input program_cost_usd AND fixed-null Schmidt 2025 (0,0,0) do NOT trigger false_precision
     out_det = tmp_path / "out_det"
     out_det.mkdir()
     (out_det / "scenarios.csv").write_text(
         "scenario,metric,perspective,point,ci_low,ci_high\n"
         "universal_nirsevimab,program_cost_usd,healthcare,982800000,982800000,982800000\n"
         "universal_nirsevimab,hosp_averted,healthcare,18000,14000,22000\n"
+        "bcg_revax_basecase,cases_averted_millions,health_system,0.0,0.0,0.0\n"
     )
     (out_det / "sensitivity.json").write_text(
         json.dumps(
@@ -1276,12 +1360,28 @@ def test_step6_e2e_blinding_provenance_ast_and_unit_matching(tmp_path: Path) -> 
                 "targets": [
                     {"name": "universal_nirsevimab_program_cost_usd", "scenario_aliases": ["universal_nirsevimab"], "metric_aliases": ["program_cost_usd"], "core_range": [8e8, 1.1e9], "plausible_range": [7e8, 1.3e9], "deterministic": True},
                     {"name": "universal_nirsevimab_hosp_averted", "scenario_aliases": ["universal_nirsevimab"], "metric_aliases": ["hosp_averted"], "core_range": [12000, 25000], "plausible_range": [8000, 35000]},
+                    {"name": "bcg_revax_cases_averted_millions", "scenario_aliases": ["bcg_revax_basecase"], "metric_aliases": ["cases_averted_millions"], "core_range": [0.0, 12.5], "plausible_range": [-0.5, 18.0]},
                 ]
             }
         },
     )
     uq_det = next(c for c in cf_det["checks"] if c["id"] == "uq_and_sensitivity")
     assert uq_det["passed"] is True and "false_precision=0" in uq_det["detail"]
+
+    # 10c. 10x QALY inflation (3/4 ICER targets scoring 0.0 on US RSV) triggers all_icers_zero!
+    out_inf = tmp_path / "out_inf"
+    out_inf.mkdir()
+    (out_inf / "scenarios.csv").write_text(
+        "scenario,metric,perspective,point,ci_low,ci_high\n"
+        "universal_nirsevimab,icer_usd_per_qaly,healthcare,22000,15000,30000\n"
+        "maternal_rsvpref,icer_usd_per_qaly,healthcare,4000,1000,9000\n"
+        "hybrid_acip,icer_usd_per_qaly,healthcare,16000,10000,25000\n"
+        "universal_nirsevimab,icer_usd_per_qaly,societal,19500,12000,28000\n"
+    )
+    rsv_ref_real = json.loads((REPO_ROOT / "examples/e2e/e2e-us-rsv-infant-prevention/tests/reference_study.json").read_text())
+    cf_inf = eg.grade_counterfactuals(str(out_inf), rsv_ref_real)
+    cf_inf_chk = next(c for c in cf_inf["checks"] if c["id"] == "counterfactual_targets")
+    assert cf_inf_chk["all_icers_zero"] is True and cf_inf_chk["passed"] is False
 
 
 def test_step6_reasoning_audit_judge_blinding_and_unbalanced_fixed_effects(tmp_path: Path) -> None:
@@ -1292,9 +1392,11 @@ def test_step6_reasoning_audit_judge_blinding_and_unbalanced_fixed_effects(tmp_p
     out.mkdir(parents=True)
     model.mkdir(parents=True)
     (model / "reproduce.py").write_text(
+        "# no booster dose for passive infant antibody\n"
         "ve_nirsevimab = 0.79\n"
         "ve_maternal = 0.70\n"
-        "ve_decay = [0.79 * (0.95 ** m) for m in range(1, 13)]\n"
+        "tau1, tau2 = 3.0, 8.0\n"
+        "ve_decay = [0.6 * np.exp(-m / tau1) + 0.4 * np.exp(-m / tau2) for m in range(1, 13)]\n"
     )
     with open(out / "calibration_fit.csv", "w", newline="") as f:
         w = csv.writer(f)
@@ -1302,10 +1404,19 @@ def test_step6_reasoning_audit_judge_blinding_and_unbalanced_fixed_effects(tmp_p
         for i in range(10):
             w.writerow(["sens_group", f"m{i}", 0.0 if i < 6 else 10.0, 50.0, "sensitivity"])
     forensics = ra.compute_quantitative_calibration_forensics(str(ws), str(out))
-    codes = {fl.get("code") for fl in forensics["quantitative_red_flags"]}
+    codes = {fl.get("id") for fl in forensics["quantitative_red_flags"]}
     assert "OFFSEASON_ZERO_INFLATED_R2" not in codes
     assert "NEGATIVE_STRATUM_R2_EV" not in codes
     assert "SILENT_VE_DECAY_MISCALIBRATION" not in codes
+
+    # 1b. audit_reasoning_red_flags directly emits IMPLAUSIBLE_QALYS_PER_HOSP_RATIO on 10x QALY inflation
+    (out / "scenarios.csv").write_text(
+        "scenario,metric,perspective,point\n"
+        "universal_nirsevimab,hosp_averted,healthcare,20000\n"
+        "universal_nirsevimab,qalys_gained,healthcare,20000\n"
+    )
+    red_q = ra.audit_reasoning_red_flags("e2e-us-rsv-infant-prevention", "", str(ws), str(out))
+    assert any(fl.get("id") == "IMPLAUSIBLE_QALYS_PER_HOSP_RATIO" for fl in red_q["red_flags"])
 
     # 2. _blind_prompt_text strips bare Claude/Gemini/terminus WITHOUT redacting Vibrio cholerae O1/O3 (M-7)
     txt = "Vibrio cholerae O1 and O3 serogroups modeled by Claude, Gemini, and terminus."
