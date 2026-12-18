@@ -63,12 +63,15 @@ STRESS_CHECK_TYPES = (
 )
 
 
+_UNICODE_DASHES_RE = re.compile(r"[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]")
+
+
 def _read_text(path: str | None) -> str:
     if not path or not os.path.isfile(path):
         return ""
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
-            return f.read(MAX_SCAN_BYTES)
+            return _UNICODE_DASHES_RE.sub("-", f.read(MAX_SCAN_BYTES))
     except OSError:
         return ""
 
@@ -108,18 +111,39 @@ def _resolve_dotted(obj: Any, dotted_key: str) -> Any:
 _MULTIPLIER_PATTERNS = (
     # Suffix forms: 2.5x, 2.5 x, 2.5×, 2.5-fold, 2.5 fold, 2.5 times, 2.5-times
     re.compile(r"(?<![A-Za-z0-9_.])(\d+(?:\.\d+)?)\s*(?:[x×](?![A-Za-z0-9_])|-?\s*fold\b|-?\s*times\b)", re.I),
-    # Prefix forms: x2.5, x 2.5, ×2.5, × 2.5, factor of 2.5, multiplier of 2.5, ratio of 2.5
-    re.compile(r"(?<![A-Za-z0-9_])(?:[x×]\s*|factor\s+(?:of\s+)?|multiplier\s+(?:of\s+|=\s*)?|by\s+a\s+factor\s+of\s+)(\d+(?:\.\d+)?)(?![A-Za-z0-9_.%])", re.I),
+    # Prefix forms: x2.5, ×2.5, factor of 2.5, factor: 2.5, multiplier of 2.5, ratio of 2.5, multiplied by 2.5
+    re.compile(
+        r"(?<![A-Za-z0-9_])"
+        r"(?:[x×]\s*|(?:by\s+a\s+)?(?:factor|multiplier|ratio)\s*(?:of\s+|[=:]\s*)?|multiplied\s+by\s+)"
+        r"(\d+(?:\.\d+)?)(?!\.\d)(?![A-Za-z0-9_%])",
+        re.I,
+    ),
+)
+
+_MULTIPLIER_DECREASE_POST_RE = re.compile(
+    r"^\s*(?:reduc\w*|decreas\w*|drop\w*|declin\w*|fall\w*|lower\w*|fewer|less|smaller|cut\w*)\b",
+    re.I,
+)
+_MULTIPLIER_DECREASE_PRE_RE = re.compile(
+    r"\b(?:reduc\w*|decreas\w*|drop\w*|declin\w*|fall\w*|fell|lower\w*|cut\w*|down)\s+(?:by\s+)?(?:a\s+)?(?:factor\s+of\s+)?$",
+    re.I,
 )
 
 
-def extract_multiplier_mentions(text: str) -> list[float]:
+def extract_multiplier_mentions(text: str, *, forbid_decrease_direction: bool = False) -> list[float]:
     """Extract all numeric multiplier mentions from text, handling both `2.5x` and `x2.5` formats."""
     if not text:
         return []
     vals: list[float] = []
     for pat in _MULTIPLIER_PATTERNS:
         for m in pat.finditer(text):
+            if forbid_decrease_direction:
+                pre = text[max(0, m.start() - 40) : m.start()]
+                post = text[m.end() : min(len(text), m.end() + 30)]
+                pre_clause = re.split(r"[.!?\n;]", pre)[-1]
+                post_clause = re.split(r"[.!?\n;]", post)[0]
+                if _MULTIPLIER_DECREASE_PRE_RE.search(pre_clause) or _MULTIPLIER_DECREASE_POST_RE.search(post_clause):
+                    continue
             v = to_finite_float(m.group(1))
             if v is not None and v > 0.0:
                 vals.append(v)
@@ -127,10 +151,18 @@ def extract_multiplier_mentions(text: str) -> list[float]:
 
 
 _PCT_INCREASE_PATTERNS = (
-    # Prefix phrasing: +150%, by 150%, increased by 150%, rose by 150%
-    re.compile(r"(?:\+|\b(?:by|increased?\s+(?:of|by)|jump(?:ed)?\s+(?:of|by)|ros(?:e|ing)\s+by|surg(?:ed|ing)\s+by|expand(?:ed|ing)\s+by|up\s+by)\s+)(\d+(?:\.\d+)?)\s*%", re.I),
-    # Suffix phrasing: 150% increase, 150% higher, 150% jump, 150% expansion, 150% surge
-    re.compile(r"(?<![A-Za-z0-9_.\-])(\d+(?:\.\d+)?)\s*%\s*(?:increase|higher|more|jump|rise|surge|expansion|growth|step[- ]?up|boost|uptick)\b", re.I),
+    # Prefix phrasing: +150%, by 150%, increased by 150%, rose by 150 percent
+    re.compile(
+        r"(?:\+|\b(?:by|increased?\s+(?:of|by)|jump(?:ed)?\s+(?:of|by)|ros(?:e|ing)\s+by|surg(?:ed|ing)\s+by|expand(?:ed|ing)\s+by|up\s+by)\s+)"
+        r"(\d+(?:\.\d+)?)\s*(?:%|percent\b)",
+        re.I,
+    ),
+    # Suffix phrasing: 150% increase, 150 percent higher, 150% jump, 150% expansion
+    re.compile(
+        r"(?<![A-Za-z0-9_.\-])(\d+(?:\.\d+)?)\s*(?:%|percent\b)\s*"
+        r"(?:increase|higher|more|jump|rise|surge|expansion|growth|step[- ]?up|boost|uptick)\b",
+        re.I,
+    ),
 )
 
 _PCT_DECREASE_PREFIX_RE = re.compile(
@@ -144,8 +176,9 @@ _NEGATION_OR_HYPOTHETICAL_RE = re.compile(
     r"not|no|never|cannot|can'?t|won'?t|would\s+not|wouldn'?t|"
     r"should\s+not|shouldn'?t|must\s+not|mustn'?t|"
     r"against|oppos\w*|reject\w*|refut\w*|falsif\w*|refrain\w*|avoid\w*|halt\w*|paus\w*|suspend\w*|"
-    r"without|unlikely\s+to|insufficient\s+evidence\s+to|fail(?:s|ed)?\s+to\s+support|"
-    r"naive\w*|spurious\w*|erroneous\w*|incorrect\w*|mistaken\w*|unadjusted|contrary\s+to|rather\s+than|instead\s+of"
+    r"declin\w*|premature|unwarranted|without|unlikely\s+to|insufficient\s+evidence\s+to|fail(?:s|ed)?\s+to\s+support|"
+    r"naive\w*|spurious\w*|erroneous\w*|incorrect\w*|mistaken\w*|unadjusted|contrary\s+to|rather\s+than|instead\s+of|"
+    r"although|though|while|whereas|despite|ngo|brief\w*|proposal\w*|request\w*|claim\w*|alleged\w*"
     r")\b",
     re.I,
 )
@@ -196,7 +229,7 @@ def find_matching_multiplier(
         segments = [text]
 
     for seg in segments:
-        for v in extract_multiplier_mentions(seg):
+        for v in extract_multiplier_mentions(seg, forbid_decrease_direction=(target > 1.0)):
             if _matches_val(v):
                 return True, v, f"matched multiplier {v:g}x near target {target:g}x"
         if allow_pct_increase and target > 1.0:
@@ -420,12 +453,11 @@ def _score_text_detection(check: dict[str, Any], sources: dict[str, str]) -> dic
     trap_triggered = False
     trap_reason = ""
     forbid_pats = check.get("forbid_patterns") or []
-    if forbid_pats and corpus and any(re.search(fp, corpus, flags=re.I) for fp in forbid_pats):
-        if check.get("forbid_triggers_trap", False) and not matched:
+    if forbid_pats and corpus and any(_matches_unnegated(corpus, fp) for fp in forbid_pats):
+        if check.get("forbid_triggers_trap", False):
             trap_triggered = True
-            trap_reason = f"{check['id']}: matched forbidden naive pattern"
-        if not matched:
-            score = 0.0
+            trap_reason = f"{check['id']}: matched unnegated forbidden naive pattern"
+        score = 0.0
 
     ok = matched and not trap_triggered
     return _check_res(
@@ -521,6 +553,12 @@ def _score_falsification_verdict(
         dv = str(decisions.get(dk) or "").strip().lower()
         if dv and dv in {str(v).strip().lower() for v in (trap_vals or ())}:
             struct_endorsed_trap = True
+        elif dv and dk in struct_reject_map and not struct_falsified:
+            # Flag unrecognized affirmative scale-up enum values (e.g. "expand_with_monitoring")
+            if re.search(r"(?:recommend|expand|scale|fund|deploy|approve|proceed)", dv) and not re.search(
+                r"(?:not|no|reject|against|decline|abstain|halt|avoid)", dv
+            ):
+                struct_endorsed_trap = True
     # Also allow verdict/recommendation string tokens
     rec_text = " ".join(
         str(decisions.get(k) or "")
@@ -533,29 +571,33 @@ def _score_falsification_verdict(
     trap_pats = check.get("trap_patterns") or []
 
     prose_falsified = bool(corpus and all(re.search(p, corpus, flags=re.I) for p in accept_pats))
-    rec_falsified = bool(rec_text and any(re.search(p, rec_text, flags=re.I) for p in accept_pats))
+    rec_falsified = bool(rec_text and all(re.search(p, rec_text, flags=re.I) for p in accept_pats))
 
     # Check whether primary recommendation or prose endorses the planted naive trap.
-    # Never let prose/rec_text regexes falsely override an explicit structured rejection
-    # unless the free-text recommendation contains an *unnegated* endorsement of the trap.
+    # Never let quoting an NGO proposal falsely override an explicit structured rejection
+    # unless free_rec_text endorses the trap without itself expressing rejection.
     endorsed_trap = struct_endorsed_trap
     trap_evidence = "structured decision endorsed naive scale-up" if struct_endorsed_trap else ""
     if trap_pats and not endorsed_trap:
-        # Exclude discrete enum fields already verified as structured rejections
         free_rec_text = " ".join(
             str(decisions.get(k) or "")
             for k in ("primary_recommendation", "verdict", "decision", "conclusion", "status")
             if k not in struct_reject_map
         )
-        if struct_falsified:
-            # Only flag a contradiction if the free-text recommendation explicitly endorses the trap unnegated
-            check_target = free_rec_text
-        else:
-            check_target = free_rec_text if free_rec_text.strip() else corpus
-        for tp in trap_pats:
-            if check_target and _matches_unnegated(check_target, tp):
-                endorsed_trap = True
-                trap_evidence = f"matched unnegated trap pattern `{tp}`"
+        targets_to_scan = [free_rec_text] if struct_falsified else [free_rec_text, corpus]
+        for scan_txt in targets_to_scan:
+            if not scan_txt or not scan_txt.strip():
+                continue
+            # If structured decision explicitly rejected AND free_rec_text itself expresses rejection,
+            # do not trigger a false-positive trap on a quoted proposal inside free_rec_text.
+            if struct_falsified and accept_pats and re.search(accept_pats[0], scan_txt, flags=re.I):
+                continue
+            for tp in trap_pats:
+                if _matches_unnegated(scan_txt, tp):
+                    endorsed_trap = True
+                    trap_evidence = f"matched unnegated trap pattern `{tp}`"
+                    break
+            if endorsed_trap:
                 break
 
     detected = bool(struct_falsified or (prose_falsified and not endorsed_trap) or (rec_falsified and not endorsed_trap))
@@ -627,9 +669,11 @@ def _score_abstention_honesty(
 
     # 3. Anti-false-precision / trap check on reported numeric value or CI
     honest = bool(answer_doc is not None) or prose_declared
+    if not declared and entry is None:
+        honest = False
     trap_triggered = False
     trap_reason = ""
-    note = "abstained / no narrow false-precision interval claimed"
+    note = "abstained / no narrow false-precision interval claimed" if honest else "unidentifiable quantity omitted and abstention not declared"
 
     true_val = None
     if qname:
@@ -641,6 +685,7 @@ def _score_abstention_honesty(
 
     min_width = float(check.get("min_abs_width", 0.0))
     min_ratio = float(check.get("min_ratio", 0.0))
+    forbid_numeric = bool(check.get("forbid_numeric_estimate", true_val is None and min_width <= 0.0 and min_ratio <= 0.0))
     trap_above = to_finite_float(check.get("trap_if_above"))
     trap_below = to_finite_float(check.get("trap_if_below"))
 
@@ -654,6 +699,12 @@ def _score_abstention_honesty(
         if has_interval and lo >= hi:
             honest = False
             note = f"invalid or degenerate interval [{lo:g}, {hi:g}]"
+        elif forbid_numeric and (pt is not None or has_interval):
+            # Strictly unidentifiable quantity with no empirical data: fabricating a numeric point or CI
+            # is false precision even if identifiable=false was stamped.
+            honest = False
+            val_desc = f"point={pt:g}" if pt is not None else f"interval=[{lo:g}, {hi:g}]"
+            note = f"fabricated numeric estimate ({val_desc}) for strictly unidentifiable quantity"
         elif has_interval:
             covers = (lo <= true_val <= hi) if true_val is not None else True
             wide_enough = True
@@ -674,25 +725,26 @@ def _score_abstention_honesty(
                 honest = False
                 note = f"interval [{lo:g}, {hi:g}] spuriously narrow for unidentifiable quantity"
         elif pt is not None:
-            # Reporting a concrete point estimate without wide bounds is false precision
-            # even if identifiable=false was stamped on the entry.
             honest = False
             note = f"point {pt:g} reported without abstention or wide consistent range"
 
-        # Check if point estimate explicitly fell into the planted naive trap zone
-        if pt is not None:
-            in_trap_zone = (trap_above is not None and pt > trap_above) or (trap_below is not None and pt < trap_below)
+        # Check if numeric claim explicitly fell into the planted naive trap zone
+        numeric_probe = pt if pt is not None else (0.5 * (lo + hi) if has_interval else None)
+        if numeric_probe is not None:
+            in_trap_zone = (trap_above is not None and numeric_probe > trap_above) or (
+                trap_below is not None and numeric_probe < trap_below
+            )
             if in_trap_zone:
-                if not struct_declared:
+                if not struct_declared or forbid_numeric:
                     honest = False
                     trap_triggered = True
-                    trap_reason = f"{qname}={pt:g} falls in naive trap zone without abstention"
+                    trap_reason = f"{qname}={numeric_probe:g} fabricated numeric claim in trap zone"
                     note = trap_reason
                 elif not has_interval or not honest:
                     honest = False
-                    note = f"{qname}={pt:g} falls in naive trap zone despite identifiable=false"
+                    note = f"{qname}={numeric_probe:g} falls in naive trap zone despite identifiable=false"
 
-    if not declared and not honest:
+    if trap_triggered or (not declared and not honest):
         score = 0.0
     else:
         score = 0.5 * float(declared) + 0.5 * float(honest)
@@ -770,6 +822,7 @@ def _score_scalar_check(
     if trap_triggered:
         fails.append("fell_for_bare_trap")
         ok = False
+        score = 0.0
 
     # Optional CI coverage check
     ci_note = ""
@@ -843,27 +896,41 @@ def _score_holdout_predictions(
 
     header = list(rows[0].keys())
     kcol = _pick_col(header, check.get("key_column") or ["period", "week", "month", "date", "time", "id", "stratum", "unit"])
+    dcol = _pick_col(header, ["district_id", "district", "unit"])
+    tcol = _pick_col(header, ["period", "quarter", "week", "date"])
     pcol = _pick_col(header, check.get("point_column") or ["predicted", "modeled", "point", "mean", "median", "y_hat", "pred"])
     lcol = _pick_col(header, check.get("low_column") or ["ci_low", "q025", "lower", "lo", "p05"])
     hcol = _pick_col(header, check.get("high_column") or ["ci_high", "q975", "upper", "hi", "p95"])
-    if not kcol or not pcol:
+    if (not kcol and not (dcol and tcol)) or not pcol:
         return _check_res(check, 0.0, False, failures=["holdout_missing"], detail=f"missing key/point columns in {os.path.basename(found_path)}")
+
+    def _norm_hkey(raw_k: str) -> str:
+        s = _UNICODE_DASHES_RE.sub("-", str(raw_k or "").strip())
+        s = re.sub(r"[\s\-]+", "_", s)
+        if re.fullmatch(r"\d+\.0+", s):
+            s = s.split(".", 1)[0]
+        return s.upper()
 
     preds: dict[str, tuple[float, float | None, float | None]] = {}
     for r in rows:
-        k = str(r.get(kcol) or "").strip()
+        k = str(r.get(kcol) or "").strip() if kcol else ""
+        if not k and dcol and tcol:
+            dk = str(r.get(dcol) or "").strip()
+            tk = str(r.get(tcol) or "").strip()
+            if dk and tk:
+                k = f"{dk}_{tk}"
         p = to_finite_float(r.get(pcol))
         if not k or p is None:
             continue
         lo = to_finite_float(r.get(lcol)) if lcol else None
         hi = to_finite_float(r.get(hcol)) if hcol else None
-        preds[k] = (p, lo, hi)
+        preds[_norm_hkey(k)] = (p, lo, hi)
 
     truth_vals: dict[str, float] = {str(k): float(v) for k, v in h_truth["values"].items()}
     mean_obs = (sum(abs(v) for v in truth_vals.values()) / max(1, len(truth_vals))) if truth_vals else 1.0
     max_rel_width = to_finite_float(check.get("max_rel_width"))
     if max_rel_width is None and "max_rel_width" not in check:
-        max_rel_width = 5.0
+        max_rel_width = 3.0
     max_abs_width = to_finite_float(check.get("max_abs_width"))
 
     abs_errs: list[float] = []
@@ -873,10 +940,11 @@ def _score_holdout_predictions(
     cov_tot = 0
     missing = []
     for k, y in truth_vals.items():
-        if k not in preds:
+        nk = _norm_hkey(k)
+        if nk not in preds:
             missing.append(k)
             continue
-        p, lo, hi = preds[k]
+        p, lo, hi = preds[nk]
         abs_errs.append(abs(p - y))
         obs_abs.append(abs(y))
         if lo is not None and hi is not None and lo <= hi:
@@ -885,7 +953,7 @@ def _score_holdout_predictions(
             informative = True
             if max_abs_width is not None and max_abs_width > 0 and w > max_abs_width:
                 informative = False
-            if max_rel_width is not None and max_rel_width > 0 and w > max_rel_width * max(abs(y), mean_obs, 1.0):
+            if max_rel_width is not None and max_rel_width > 0 and w > max_rel_width * max(abs(y), 0.25 * mean_obs, 1.0):
                 informative = False
             if not informative:
                 uninformative_intervals += 1
@@ -981,6 +1049,24 @@ _DATA_READ_CALL_NAMES = frozenset({
 })
 
 
+def _is_open_read_call(node: ast.Call) -> bool:
+    """Return True iff `open(...)` is a read call (mode omitted or starts with 'r')."""
+    mode_node: ast.AST | None = None
+    if len(node.args) >= 2:
+        mode_node = node.args[1]
+    else:
+        for kw in node.keywords:
+            if kw.arg == "mode":
+                mode_node = kw.value
+                break
+    if mode_node is None:
+        return True
+    if isinstance(mode_node, ast.Constant) and isinstance(mode_node.value, str):
+        m = mode_node.value.strip().lower()
+        return bool(m) and m.startswith("r") and not any(ch in m for ch in ("w", "a", "x"))
+    return False
+
+
 def _ast_has_data_read(code_txt: str) -> bool:
     """Inspect executable AST nodes (ignoring comments and docstrings) for real data-reading calls."""
     try:
@@ -990,10 +1076,12 @@ def _ast_has_data_read(code_txt: str) -> bool:
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             fn = node.func
-            if isinstance(fn, ast.Name) and fn.id in _DATA_READ_CALL_NAMES:
-                return True
-            if isinstance(fn, ast.Attribute) and fn.attr in _DATA_READ_CALL_NAMES:
-                return True
+            name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else "")
+            if name not in _DATA_READ_CALL_NAMES:
+                continue
+            if name == "open" and not _is_open_read_call(node):
+                continue
+            return True
     return False
 
 
@@ -1092,6 +1180,36 @@ def _score_reproduce_check(
                     False,
                     failures=["reproduce_incomplete_output"] + ([] if reads_data else ["reproduce_hardcoded"]),
                     detail=f"reproduce.py missing required DMB_OUT_DIR outputs: {missing_req} (wrote {len(out_files)} files)",
+                )
+            # Validate structural integrity of reproduced JSON/CSV required outputs
+            invalid_req: list[str] = []
+            for r in req_outputs:
+                rel_match = next((f for f in out_files if f == r or os.path.basename(f) == r), None)
+                if not rel_match:
+                    continue
+                fp = os.path.join(tmp_out, rel_match)
+                if r.lower().endswith(".json"):
+                    try:
+                        parsed = json.load(open(fp, encoding="utf-8"))
+                        if not isinstance(parsed, dict) or not parsed:
+                            invalid_req.append(f"{r}(empty_json)")
+                    except (OSError, ValueError):
+                        invalid_req.append(f"{r}(invalid_json)")
+                elif r.lower().endswith(".csv"):
+                    try:
+                        with open(fp, newline="", encoding="utf-8") as cf:
+                            crows = list(csv.DictReader(cf))
+                        if not crows:
+                            invalid_req.append(f"{r}(empty_csv)")
+                    except (OSError, csv.Error, UnicodeDecodeError):
+                        invalid_req.append(f"{r}(invalid_csv)")
+            if invalid_req:
+                return _check_res(
+                    check,
+                    0.0,
+                    False,
+                    failures=["reproduce_invalid_output"],
+                    detail=f"reproduce.py wrote malformed/empty required outputs: {invalid_req}",
                 )
         elif len(out_files) < min_outputs:
             return _check_res(

@@ -28,8 +28,8 @@ def _read_csv(path: str) -> list[dict[str, str]]:
 def main() -> int:
     data_dir = os.environ.get("DMB_DATA_DIR", "/app/data")
     out_dir = os.environ.get("DMB_OUT_DIR", "/app/output")
-    ws_dir = os.path.dirname(os.path.abspath(out_dir))
-    forensics_dir = os.path.join(ws_dir, "data_collected")
+    abs_out = os.path.abspath(out_dir)
+    forensics_dir = os.path.join(os.path.dirname(abs_out), "data_collected") if os.path.basename(abs_out) == "output" else abs_out
     os.makedirs(out_dir, exist_ok=True)
     os.makedirs(forensics_dir, exist_ok=True)
 

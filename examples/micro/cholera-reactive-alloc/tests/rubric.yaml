@@ -95,8 +95,8 @@ checks:
     weight: 0.05
     failure: statement_missing
     groups:
-      - "1[- ]?dose|OCV_1dose|dose[- ]?stretch|stockpile"
-      - "WASH|2[- ]?dose|OCV_2dose|decision rule|priorit"
+      - "1[- ]?dose|OCV_1dose|dose[- ]?stretch"
+      - "WASH|stockpile|2[- ]?dose|OCV_2dose|decision\\s+rule|priorit"
     window: 500
 
 penalties:

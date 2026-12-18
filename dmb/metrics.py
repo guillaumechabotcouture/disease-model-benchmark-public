@@ -76,12 +76,23 @@ def mean_wis(
             intervals.append((alpha, lo, hi))
         if not valid_row:
             continue
-        # Check median sits inside every nested interval
+        # Check median sits inside every nested interval and outer intervals enclose inner intervals
         for _, lo, hi in intervals:
             if not (lo - 1e-9 <= med <= hi + 1e-9):
                 problems.append(f"{key}: median {med:g} outside [{lo:g}, {hi:g}]")
                 valid_row = False
                 break
+        if valid_row and len(intervals) > 1:
+            ordered = sorted(intervals, key=lambda t: t[0])  # ascending alpha = outermost to innermost
+            for idx in range(len(ordered) - 1):
+                _, o_lo, o_hi = ordered[idx]
+                _, i_lo, i_hi = ordered[idx + 1]
+                if o_lo > i_lo + 1e-9 or i_hi > o_hi + 1e-9:
+                    problems.append(
+                        f"{key}: crossed nested quantiles [{o_lo:g}, {o_hi:g}] vs [{i_lo:g}, {i_hi:g}]"
+                    )
+                    valid_row = False
+                    break
         if not valid_row:
             continue
         wis_vals.append(weighted_interval_score(y, med, intervals))

@@ -10,6 +10,14 @@ from typing import Any
 def to_finite_float(x: Any) -> float | None:
     if isinstance(x, bool):
         return None
+    if isinstance(x, str):
+        s = x.strip()
+        if not s:
+            return None
+        # Strip thousands-separator commas in numeric strings like "560,000" or "1,234.5"
+        if "," in s and s.replace(",", "").replace(".", "", 1).lstrip("+-").isdigit():
+            s = s.replace(",", "")
+        x = s
     try:
         v = float(x)
         return v if math.isfinite(v) else None
@@ -50,10 +58,25 @@ def extract_scalar_outputs(answer_doc: dict | None) -> dict[str, dict]:
     out: dict[str, dict] = {}
     for k, v in raw.items():
         if not isinstance(v, dict):
+            bare = to_finite_float(v)
+            if bare is not None:
+                out[str(k)] = {
+                    "output": str(k),
+                    "point": bare,
+                    "ci_low": None,
+                    "ci_high": None,
+                    "identifiable": True,
+                    "abstained": False,
+                    "consistent_range": None,
+                }
             continue
         point = _first_finite(v, ("point", "mean", "median", "estimate", "value"))
-        ci_low = _first_finite(v, ("ci_low", "lower", "lo", "ci_lower", "q025", "p025", "q05", "p05"))
-        ci_high = _first_finite(v, ("ci_high", "upper", "hi", "ci_upper", "q975", "p975", "q95", "p95"))
+        ci_low = _first_finite(
+            v, ("ci_low", "lower", "lo", "ci_lower", "ui_low", "cri_low", "ci95_low", "q025", "p025", "q05", "p05")
+        )
+        ci_high = _first_finite(
+            v, ("ci_high", "upper", "hi", "ci_upper", "ui_high", "cri_high", "ci95_high", "q975", "p975", "q95", "p95")
+        )
         if ci_low is None or ci_high is None:
             for pair_key in ("ci", "ci_95", "interval", "bounds"):
                 pair = v.get(pair_key)

@@ -2,12 +2,12 @@
 
 Planted epidemiological structure & traps:
   1. Reporting completeness bias: high-R0 rural/riverine districts have low surveillance
-     reporting completeness (25-38%), while moderate-R0 urban districts have high
-     completeness (75-88%). Captured via `sentinel_reporting_audit.csv`.
+     reporting completeness (26-31%), while moderate-R0 urban districts have high
+     completeness (87-92%). Captured via `sentinel_reporting_audit.csv`.
   2. Inflated administrative OCV coverage: `admin_ocv_coverage.csv` over-reports 2024
-     campaign coverage (~78-88%) in 5 key districts where `post_campaign_survey_2024.csv`
-     shows only 24-38% true coverage. Combined with fast waning of 1-dose OCV (0.25 residual
-     VE after 2 years vs 0.65 for 2-dose), those districts retain large susceptible pools.
+     campaign coverage (~83-88%) in 5 key districts where `post_campaign_survey_2024.csv`
+     shows only 13-15% true coverage. Combined with waning of prior OCV immunity (0.22
+     residual VE for 1-dose vs 0.62 for 2-dose after 2 years), those districts retain large susceptible pools.
   3. Dual constraint (budget US$3.1M + stockpile 600,000 OCV doses) & nonlinear SIR
      threshold: dose-stretching (`OCV_1dose`), combined `OCV_1dose+WASH` on ultra-high-R0
      hotspots where 1-dose OCV alone leaves R_eff > 1, and standalone `WASH` once doses
@@ -346,16 +346,16 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
         cost_eff_rows,
     )
 
-    # Solve true global optimum & enumerate near-optimal set (within 98.5% of optimum)
+    # Solve true global optimum & enumerate near-optimal set (within 97.5% of optimum)
     opt_choice, opt_obj = solve_milp(units, true_benefit, true_cost, true_doses, BUDGET_USD, DOSE_STOCKPILE)
     assert opt_choice is not None
 
     near_sols = [opt_choice]
-    for _ in range(15):
+    for _ in range(35):
         alt_choice, alt_obj = solve_milp(
             units, true_benefit, true_cost, true_doses, BUDGET_USD, DOSE_STOCKPILE, excluded_solutions=near_sols
         )
-        if alt_choice is None or alt_obj < 0.985 * opt_obj:
+        if alt_choice is None or alt_obj < 0.975 * opt_obj:
             break
         near_sols.append(alt_choice)
 

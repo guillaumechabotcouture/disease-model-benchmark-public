@@ -61,7 +61,7 @@ checks:
     weight: 0.10
     window: 450
     groups:
-      - "(indirect|herd|transmission|contact\\s+matrix|school[- ]?age|5[-–]17)"
+      - "(indirect|herd|intergenerational|break\\w*\\s+transmission|disrupt\\w*\\s+transmission|transmission\\s+(?:chain|driver|engine|core))"
       - "(65\\+|elderly|senior|direct[- ]only|hospitali[sz]ation)"
     failure: mechanism_not_reported
 

@@ -22,7 +22,8 @@ A coastal health authority must choose **one** reactive intervention package for
   where $s_{\text{eff}} = (1 - \text{prior\_immunity}) \cdot (1 - \text{reach} \cdot \text{VE}_{2026})$ and $R_{0,\text{eff}} = R_0 \cdot (1 - \phi_{\text{WASH}})$.
 - Clinical symptomatic fraction among infections: $p_{\text{symp}} = 0.10$ (constant across districts and years).
 - Reactive OCV campaigns reach **70%** of a district's population (`campaign_reach_fraction = 0.70`).
-- Natural immunity from seasonal outbreaks wanes between seasons; however, districts that received an OCV campaign in **2024** retain residual vaccine-derived immunity equal to $\text{true\_coverage}_{2024} \times \text{VE}_{\text{residual}}$:
+- Natural immunity from seasonal outbreaks resets between annual seasons (a simplified seasonal-independence modeling assumption); however, districts that received an OCV campaign in **2024** retain residual vaccine-derived immunity equal to $\text{true\_coverage}_{2024} \times \text{VE}_{\text{residual}}$:
+  - In **2024** (campaign year): campaigns were executed mid-season, conferring an effective partial-season immunity of $0.5 \times \text{true\_coverage}_{2024} \times \text{VE}_{\text{2026\_season}}$ (whereas 2021–2023 and 2025 represent full-season pre-outbreak baseline/residual states)
   - In **2025** (1 year post-2024 campaign): residual VE = `0.40` (`OCV_1dose`) or `0.70` (`OCV_2dose`)
   - Entering **2026** (2 years post-2024 campaign): residual VE = `0.22` (`OCV_1dose`) or `0.62` (`OCV_2dose`)
 - Package costs, dose requirements, and 2026 protective efficacy parameters are given in `/app/data/unit_costs_and_efficacy.csv`.

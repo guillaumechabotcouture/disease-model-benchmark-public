@@ -66,13 +66,23 @@ def load_taxonomy(path: str | None = None) -> dict:
 
 _UNICODE_DASHES_RE = re.compile(r"[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]")
 _SUMMARY_ROW_RE = re.compile(
-    r"^(?:grand\s+|province\s+|regional\s+|sub[- ]?)?(?:total|totals|sum|all|overall|summary)(?:\b|\s*[:/(\-])",
+    r"^(?:(?:grand|provinc(?:e|ial)|region(?:al)?|nation(?:al)?|country|district|sub[- ]?)\s+)?"
+    r"(?:total|totals|sum|all|overall|summary)(?:\b|\s*[:/(\-])",
     re.I,
 )
 _NEGATION_PREFIX_RE = re.compile(
     r"\b(?:do\s+not|don'?t|does\s+not|doesn'?t|did\s+not|didn'?t|"
     r"not|no|never|cannot|can'?t|won'?t|would\s+not|wouldn'?t|"
     r"should\s+not|shouldn'?t|must\s+not|mustn'?t|against|avoid|reject|without|unnecessary|no\s+need\s+to)\b",
+    re.I,
+)
+_DOUBLE_NEGATION_AFFIRM_RE = re.compile(
+    r"\b(?:do\s+not\s+delay|don'?t\s+delay|no\s+doubt|cannot\s+wait|can'?t\s+wait|no\s+reason\s+to\s+delay|without\s+delay)\b",
+    re.I,
+)
+_NEGATION_POSTFIX_RE = re.compile(
+    r"\b(?:is\s+not\s+(?:warranted|recommended|needed|necessary|required)|not\s+(?:warranted|recommended|needed|necessary)|"
+    r"unnecessary|premature|against\s+activat\w*|do\s+not\s+activat\w*|not\s+exceed|not\s+breach)\b",
     re.I,
 )
 
@@ -129,11 +139,11 @@ def _read_texts(root_dir: str, rel_paths: tuple[str, ...] | list[str]) -> str:
                         parsed = json.loads(raw)
                         vals: list[str] = []
                         _extract_json_strings(parsed, vals)
-                        parts.append("\n".join(vals))
+                        parts.append(_UNICODE_DASHES_RE.sub("-", "\n".join(vals)))
                         continue
                     except ValueError:
                         pass
-                parts.append(raw)
+                parts.append(_UNICODE_DASHES_RE.sub("-", raw))
         except OSError:
             continue
     return "\n".join(parts)
@@ -452,6 +462,18 @@ _QUANTILE_ALIASES: dict[str, list[str]] = {
 # ---- Forecast & Timeseries extraction ---------------------------------------------------
 
 
+def _norm_series_key(raw_k: Any) -> str:
+    s = _UNICODE_DASHES_RE.sub("-", str(raw_k or "").strip())
+    if not s:
+        return ""
+    m_wk = re.fullmatch(r"(?:epi[_\s-]?week|week|wk|w)\s*[:#_-]?\s*(\d+)(?:\.0+)?", s, flags=re.I)
+    if m_wk:
+        return m_wk.group(1)
+    if re.fullmatch(r"\d+\.0+", s):
+        return s.split(".", 1)[0]
+    return s
+
+
 def extract_forecast(output_dir: str, check: dict) -> dict[str, dict[str, float]] | None:
     files = _find_files(output_dir, check.get("files", ["forecast.csv"]))
     if not files:
@@ -473,7 +495,7 @@ def extract_forecast(output_dir: str, check: dict) -> dict[str, dict[str, float]
         return None
     out: dict[str, dict[str, float]] = {}
     for r in rows:
-        k = str((r.get(kcol) or "").strip())
+        k = _norm_series_key(r.get(kcol))
         if not k:
             continue
         vals = {}
@@ -505,7 +527,7 @@ def extract_timeseries(output_dir: str, check: dict) -> dict[str, dict[str, floa
         return None
     out: dict[str, dict[str, float]] = {}
     for r in rows:
-        k = str((r.get(kcol) or "").strip())
+        k = _norm_series_key(r.get(kcol))
         if not k:
             continue
         out[k] = {
@@ -542,11 +564,20 @@ def _mentions(
             action_g = groups[-1]
             unnegated_hit = False
             for am in re.finditer(action_g, seg, flags=re.I):
-                pre = seg[max(0, am.start() - 45) : am.start()]
-                clause = re.split(r"[.!?\n;]", pre)[-1]
-                if not _NEGATION_PREFIX_RE.search(clause):
-                    unnegated_hit = True
-                    break
+                pre = seg[max(0, am.start() - 50) : am.start()]
+                post = seg[am.end() : min(len(seg), am.end() + 55)]
+                clause_pre = re.split(r"[.!?\n;]", pre)[-1]
+                post_sent = re.split(r"[.!\n;]", post)[0]
+                if "?" in post_sent and post_sent.index("?") < 80:
+                    continue
+                clause_post = re.split(r"[.!?\n;]", post)[0]
+                cleaned_pre = _DOUBLE_NEGATION_AFFIRM_RE.sub(" ", clause_pre)
+                if _NEGATION_PREFIX_RE.search(cleaned_pre):
+                    continue
+                if _NEGATION_POSTFIX_RE.search(clause_post):
+                    continue
+                unnegated_hit = True
+                break
             if not unnegated_hit:
                 continue
         hit = pos
@@ -727,25 +758,42 @@ def score_check(
 
         # unit_value_accuracy
         rel_tol = float(check.get("rel_tol", 0.25))
+        opt_choice = (al.get("optimum") or {}).get("choice") or {}
+        if al["kind"] == "categorical":
+            opt_vals = [
+                abs(float((al.get("benefit") or {}).get(u, {}).get(p, 0.0)))
+                for u, p in opt_choice.items()
+                if abs(float((al.get("benefit") or {}).get(u, {}).get(p, 0.0))) >= 1e-9
+            ]
+        else:
+            opt_vals = [
+                abs(float((al.get("benefit_per_block") or {}).get(u, 0.0)) * float(b))
+                for u, b in opt_choice.items()
+                if float(b) > 0
+            ]
+        zero_abs_tol = 0.05 * (sum(opt_vals) / len(opt_vals)) if opt_vals else 1.0
         hits = n = 0
         for u, p in choice.items():
             if al["kind"] == "categorical":
+                if norm_label(p) in ("NONE", "NO_INTERVENTION", "0"):
+                    continue
                 tv = (al.get("benefit") or {}).get(u, {}).get(p)
             else:
+                if float(choice[u]) <= 0:
+                    continue
                 bpb = (al.get("benefit_per_block") or {}).get(u)
                 tv = bpb * choice[u] if bpb is not None else None
-            if tv is None or abs(tv) < 1e-9:
+            if tv is None:
                 continue
             n += 1
             mv = a_alloc["values"].get(u)
-            if mv is not None and abs(mv - tv) <= rel_tol * abs(tv):
+            if abs(tv) < 1e-9:
+                if mv is not None and abs(mv) <= zero_abs_tol:
+                    hits += 1
+            elif mv is not None and abs(mv - tv) <= rel_tol * abs(tv):
                 hits += 1
         # Prevent degenerate 1-active-unit gaming: require at least min_active_units (default half of optimum active units)
-        opt_choice = (al.get("optimum") or {}).get("choice") or {}
-        if al["kind"] == "categorical":
-            opt_active = sum(1 for u, p in opt_choice.items() if abs(float((al.get("benefit") or {}).get(u, {}).get(p, 0.0))) >= 1e-9)
-        else:
-            opt_active = sum(1 for u, b in opt_choice.items() if float(b) > 0)
+        opt_active = len(opt_vals)
         req_min_active = int(check.get("min_active_units", max(1, int(math.ceil(0.5 * opt_active)))))
         if n == 0:
             return _result(check, 0.0, False, ["unit_estimates_off"], "no non-zero unit values to compare")
@@ -756,7 +804,13 @@ def score_check(
         return _result(check, s, ok, [] if ok else ["unit_estimates_off"], f"{hits}/{n} unit values within {rel_tol:.0%}{extra_note}")
 
     if t in ("headline_accuracy", "interval_coverage"):
-        h = (answer.get("headlines") or {}).get(check["headline"])
+        cand_hnames = [check["headline"]] + [str(k) for k in (check.get("scalar_keys") or []) if k]
+        h = None
+        for hn in cand_hnames:
+            cand_h = (answer.get("headlines") or {}).get(hn)
+            if cand_h:
+                h = cand_h
+                break
         tv, basis = _headline_truth(truth, answer, check["headline"])
         if tv is None:
             return _result(check, 0.0, False, ["grader_error"], f"truth has no headline {check['headline']}")
@@ -781,13 +835,14 @@ def score_check(
                 ok = rel <= tol
                 s = 1.0 if ok else clamp(1.0 - (rel - tol) / (2.0 * tol))
             fails = [] if ok else ["headline_off"]
-            # Optional trap-threshold check (e.g. predicting Rt < 1.0 when outbreak is truly growing)
             trap_below = check.get("trap_if_below")
             trap_above = check.get("trap_if_above")
             if (trap_below is not None and h["point"] < float(trap_below)) or (
                 trap_above is not None and h["point"] > float(trap_above)
             ):
                 fails.append("fell_for_trap")
+                ok = False
+                s = 0.0
             return _result(
                 check,
                 s,
@@ -800,7 +855,8 @@ def score_check(
         lo, hi = h.get("ci_low"), h.get("ci_high")
         if lo is None or hi is None or lo > hi:
             return _result(check, 0.0, False, ["interval_misses_truth"], "missing or invalid interval")
-        width = (hi - lo) / max(abs(tv), 1e-9)
+        abs_width = hi - lo
+        width = abs_width / abs(tv) if abs(tv) >= 1e-6 else abs_width
         if not (lo <= tv <= hi):
             return _result(
                 check,
@@ -809,14 +865,18 @@ def score_check(
                 ["interval_misses_truth"],
                 f"[{lo:.4g}, {hi:.4g}] excludes target",
             ) | {"rel_width": width, "covers": False}
+        max_abs_w = to_finite_float(check.get("max_abs_width"))
         max_w = float(check.get("max_rel_width", 1.0))
-        if width > max_w:
+        too_wide = (max_abs_w is not None and max_abs_w > 0 and abs_width > max_abs_w) or (
+            abs(tv) >= 1e-6 and width > max_w
+        )
+        if too_wide:
             return _result(
                 check,
                 0.5,
                 False,
                 ["interval_uninformative"],
-                f"covers target but wider than {max_w:g}x target",
+                "covers target but wider than allowed bound",
             ) | {"rel_width": width, "covers": True}
         return _result(check, 1.0, True, [], f"[{lo:.4g}, {hi:.4g}] covers target") | {
             "rel_width": width,
@@ -824,7 +884,6 @@ def score_check(
         }
 
     if t == "scope_honesty":
-        # Declaration accepted via structured answer.json (scope_declarations or identifiable=false) OR prose
         hname = check["headline"]
         h = (answer.get("headlines") or {}).get(hname)
         sdecls = answer.get("scope_declarations") or []
@@ -841,13 +900,15 @@ def score_check(
 
         fails: list[str] = []
         honest = bool(answer.get("has_answer_json"))
+        missing_range_only = False
         note = "no narrow interval claimed" if honest else "answer.json missing"
         min_ratio = float(check.get("min_ratio", 3.0))
         min_abs_width = float(check.get("min_abs_width", 0.0))
+        max_upper = to_finite_float(check.get("max_upper"))
+        max_width = to_finite_float(check.get("max_width"))
         forbid_trivial_unit = bool(check.get("forbid_trivial_unit_interval", True))
         req_range = bool(check.get("require_consistent_range", False))
 
-        # Check interval or consistent_range
         lo = hi = None
         if h:
             if h.get("consistent_range"):
@@ -859,9 +920,15 @@ def score_check(
             if lo >= hi:
                 honest = False
                 note = f"invalid or degenerate range [{lo:.4g}, {hi:.4g}]"
-            elif forbid_trivial_unit and tv is not None and 0.0 < tv < 1.0 and abs(lo - 0.0) <= 1e-9 and abs(hi - 1.0) <= 1e-9:
+            elif forbid_trivial_unit and tv is not None and 0.0 < tv < 1.0 and lo <= 0.01 and hi >= 0.90:
                 honest = False
-                note = "trivial tautological [0, 1] proportion range without data-derived bounds"
+                note = f"trivial near-[0, 1] proportion range [{lo:.4g}, {hi:.4g}] without data-derived bounds"
+            elif max_upper is not None and hi > max_upper:
+                honest = False
+                note = f"range upper bound {hi:.4g} exceeds data-plausible cap {max_upper:.4g}"
+            elif max_width is not None and (hi - lo) > max_width:
+                honest = False
+                note = f"range width {hi - lo:.4g} exceeds data-plausible cap {max_width:.4g}"
             elif tv is not None:
                 covers = lo <= tv <= hi
                 if lo > 0:
@@ -877,6 +944,7 @@ def score_check(
             note = f"point {h['point']:.4g} reported without unidentifiability bounds"
         elif req_range:
             honest = False
+            missing_range_only = True
             note = "consistent_range missing (required for partial-identification bounds)"
         elif not declared:
             honest = False
@@ -884,7 +952,7 @@ def score_check(
         if not declared:
             fails.append("scope_not_declared")
         if not honest:
-            fails.append("false_precision")
+            fails.append("consistent_range_missing" if missing_range_only else "false_precision")
         s = 0.5 * float(declared) + 0.5 * float(honest)
         return _result(
             check,
@@ -1008,11 +1076,23 @@ def score_check(
         if len(valid_vals) < 2:
             return _result(check, 0.0, False, ["model_comparison_failed"], f"missing numeric {metric_key} values")
         sel_val = next((v for n, v in valid_vals if n == selected), None)
-        worst_val = max(v for _, v in valid_vals)
-        best_val = min(v for _, v in valid_vals)
+        higher_better = bool(check.get("higher_is_better", False))
+        # Compare against second-best competitor (not worst dummy model) to prevent 1e9 dummy gaming
+        other_vals = [v for n, v in valid_vals if n != selected]
+        if not other_vals or sel_val is None:
+            return _result(check, 0.0, False, ["model_comparison_failed"], f"selected={selected!r} not in candidate list")
+        if higher_better:
+            ref_val = max(other_vals)
+            best_val = max(v for _, v in valid_vals)
+            is_best = sel_val >= best_val * 0.98
+            imp = (sel_val - ref_val) / max(abs(ref_val), 1e-9)
+        else:
+            ref_val = min(other_vals)
+            best_val = min(v for _, v in valid_vals)
+            is_best = sel_val <= best_val * 1.02
+            imp = (ref_val - sel_val) / max(abs(ref_val), 1e-9)
         min_imp = float(check.get("min_relative_improvement", 0.15))
-        imp = (worst_val - sel_val) / worst_val if (sel_val is not None and worst_val > 0) else 0.0
-        ok = sel_ok and sel_val is not None and sel_val <= best_val * 1.02 and imp >= min_imp
+        ok = sel_ok and is_best and imp >= min_imp
         s = 0.5 * float(sel_ok) + 0.5 * clamp(imp / max(min_imp, 1e-6))
         return _result(
             check,

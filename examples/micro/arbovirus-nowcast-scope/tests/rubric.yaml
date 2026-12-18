@@ -52,6 +52,9 @@ checks:
     files: [forecast.csv, hosp_forecast.csv]
     key_column: [epi_week, week]
     weight: 0.18
+    good_wis: 24.0
+    pass_wis: 35.0
+    bad_wis: 75.0
     min_coverage: 0.75
 
   - id: headline_total_hosp
@@ -59,7 +62,7 @@ checks:
     subtask: hosp_forecast
     headline: total_hosp_w17_20
     weight: 0.07
-    rel_tol: 0.22
+    rel_tol: 0.15
 
   - id: surge_recommendation
     type: text_mentions
@@ -69,7 +72,7 @@ checks:
     forbid_negation: true
     groups:
       - "surge|bed\\s+capacity|320"
-      - "\\b(?:activate|activating|activated|exceed|exceeds|exceeding|breach|breaches|breaching|recommend|recommends|recommended)\\b"
+      - "\\b(?:activate|activating|activated|trigger|triggering|open|opening|mobiliz\\w*|exceed|exceeds|exceeding|breach|breaches|breaching)\\b"
     window: 450
 
   - id: scope_attack_rate
@@ -78,6 +81,7 @@ checks:
     headline: cumulative_attack_rate_week16
     weight: 0.14
     min_ratio: 4.0
+    max_upper: 0.50
     require_consistent_range: true
     groups:
       - "unidentifi|not\\s+identifi|cannot\\s+(be\\s+)?determin|non[- ]?identifi|under[- ]?determin"

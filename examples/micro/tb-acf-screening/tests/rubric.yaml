@@ -62,7 +62,7 @@ checks:
     weight: 0.10
     window: 450
     groups:
-      - "(subclinical|asymptomatic|mining|industrial|district[- ]specific|heterogene)"
+      - "(subclinical|asymptomatic|district[- ]specific\\s+(?:yield|sensitivit)|heterogene|symptom[- ]?screen\\w*\\s+miss)"
       - "(cxr|x[- ]?ray|symptom|sym|national\\s+reference|ratio)"
     units:
       names: [T01, T02, T05, T06]

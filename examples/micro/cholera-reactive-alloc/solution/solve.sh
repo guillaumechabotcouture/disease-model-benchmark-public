@@ -244,7 +244,7 @@ and `unit_costs_and_efficacy.csv`).
 
 - **Surveillance reporting completeness bias:** The sentinel reporting audit reveals severe
   under-reporting in rural river-basin districts ({", ".join(low_rep_districts)}), with capture rates
-  around 25–38% vs 80–88% in urban districts. Using raw reported clinical cases severely misranks risk.
+  around 26–31% vs 87–92% in urban districts. Using raw reported clinical cases severely misranks risk.
 - **Inflated administrative coverage:** Comparing `admin_ocv_coverage.csv` against
   `post_campaign_survey_2024.csv` uncovers major administrative over-reporting in
   {", ".join(inflated_districts)} (administrative ~83–88% vs household survey ~13–15%). Combined with
