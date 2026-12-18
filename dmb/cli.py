@@ -183,8 +183,9 @@ def cmd_check(args: argparse.Namespace) -> int:
         elif committed_truth.get("inputs_sha256") != committed_hashes:
             print(f"[check] FAIL {tid}: truth.json inputs_sha256 does not match data/")
             bad += 1
-        elif fresh_truth.get("headlines") != committed_truth.get("headlines"):
-            print(f"[check] FAIL {tid}: truth.json headlines differ from generator")
+        elif fresh_truth != committed_truth:
+            diff_keys = sorted(k for k in set(fresh_truth) | set(committed_truth) if fresh_truth.get(k) != committed_truth.get(k))
+            print(f"[check] FAIL {tid}: truth.json differs from generator on keys {diff_keys}")
             bad += 1
         else:
             print(f"[check] OK   {tid}: {len(committed_hashes)} input files match deterministic generator")
@@ -293,12 +294,17 @@ def cmd_grade_stress(args: argparse.Namespace) -> int:
 def cmd_report(args: argparse.Namespace) -> int:
     """Summarize all Harbor job verifier outputs (`dmb_report.json`) under a jobs directory."""
     rows = []
-    for dp, _, files in os.walk(args.jobs_dir):
+    for dp, dirs, files in os.walk(args.jobs_dir):
+        dirs[:] = [d for d in sorted(dirs) if d not in {"submission_snapshot", "agent", "__pycache__", ".git"}]
         if "dmb_report.json" in files:
             with open(os.path.join(dp, "dmb_report.json"), encoding="utf-8") as f:
                 r = json.load(f)
             jv_p = os.path.join(dp, "llm_judge_verdict.json")
-            jv = json.load(open(jv_p, encoding="utf-8")) if os.path.isfile(jv_p) else None
+            if os.path.isfile(jv_p):
+                with open(jv_p, encoding="utf-8") as jvf:
+                    jv = json.load(jvf)
+            else:
+                jv = None
             trial_name = os.path.basename(os.path.dirname(dp))
             rows.append((r.get("task_id", "?"), trial_name, r, jv))
     if not rows:
@@ -317,7 +323,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         n_pass = sum(1 for c in r.get("checks", []) if c.get("passed"))
         n_tot = len(r.get("checks", []))
         q = float(r.get("quality", 0.0))
-        g = float(r.get("quality_gated", 0.0))
+        g = float(r.get("quality_living") if r.get("quality_living") is not None else r.get("quality_gated", 0.0))
         q_sum += q
         g_sum += g
         flag = "CONTAM" if r.get("contaminated") else ("ADJUD?" if r.get("needs_adjudication") else ("TRAP" if r.get("fell_for_trap") else "ok"))
@@ -809,7 +815,7 @@ def main(argv: list[str] | None = None) -> int:
     cmp_p.add_argument("arm_a_jobs")
     cmp_p.add_argument("arm_b_jobs")
     cmp_p.add_argument("--arm-names", nargs=2, default=None, metavar=("NAME_A", "NAME_B"))
-    cmp_p.add_argument("--metric", default="quality_gated", choices=["quality_gated", "quality", "quality_living"])
+    cmp_p.add_argument("--metric", default="reward", choices=["reward", "quality_gated", "quality", "quality_living"])
     cmp_p.add_argument("--pass-threshold", type=float, default=0.70)
     cmp_p.add_argument("--bootstrap", type=int, default=10000)
     cmp_p.add_argument("--seed", type=int, default=42)

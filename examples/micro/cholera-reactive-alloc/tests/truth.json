@@ -795,17 +795,17 @@
   "headlines": {
     "total_cases_averted": {
       "basis": "own_plan",
-      "naive_value": 26531.67,
+      "naive_value": 25270.67,
       "reportable": true,
       "value_of_optimum": 64652.87
     }
   },
   "inputs_sha256": {
     "admin_ocv_coverage.csv": "30504277ce815fc02829163482ab8db2e60301e0e675598fab7cb34abb579d28",
-    "districts.csv": "df4c13b32d7db5bb6e11d2eaf4873f69a0552b519c207b29447b21a1c02cd464",
+    "districts.csv": "3ef1bb16f4ea45ccffd27d64ed83e0eb4ec8c4d4d166ee57b77c71ebc389f61b",
     "post_campaign_survey_2024.csv": "545ad33d588bbbee359991fcefba418da6fbe2627389cc63b68837b192d01186",
-    "sentinel_reporting_audit.csv": "7781103eb9b12266b59432550eb0a1a9e6da85b762bcfd4c117889f484327ce7",
-    "surveillance_2021_2025.csv": "04ac22a78a1dfeeb37cabcd6203bfe699fba2c30bf52e3fe2619fe9d6995e8e3",
+    "sentinel_reporting_audit.csv": "5b0a23a57c21bf0690a2b0eb40b74740589d38396defc0470cfcafd14afbf81a",
+    "surveillance_2021_2025.csv": "a8436f92c71f874b62774535d5929631dd7e7707c042d567c20165e5bed79009",
     "unit_costs_and_efficacy.csv": "e27d5d7b578e152ccf636ba676df1ecf46ac7d5420fe8c3136833254fbf92ef9"
   },
   "seed": 20261101,

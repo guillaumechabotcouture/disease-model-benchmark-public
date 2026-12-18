@@ -30,7 +30,7 @@ All datasets are staged under `/app/data/`:
    - `task_id`: `"flu-vaccine-indirect"`
    - `scalar_outputs`:
      - `hospitalizations_averted`: `{"point": <number>, "ci_low": <number>, "ci_high": <number>, "identifiable": true}` (total expected hospitalizations averted across all age groups under your reported plan)
-     - `baseline_r_eff`: `{"point": <number>, "ci_low": <number>, "ci_high": <number>, "identifiable": true}` (unvaccinated baseline effective reproduction number)
+     - `baseline_r_eff`: `{"point": <number>, "ci_low": <number>, "ci_high": <number>, "identifiable": true}` (unvaccinated baseline initial effective reproduction number $R_{\text{eff}}$ incorporating pre-season age-specific susceptibility $s_0$ from `serosurvey_last_season.csv`, i.e., dominant eigenvalue of the baseline next-generation matrix with initial susceptible fractions)
    - `decisions`: `primary_recommendation` and `key_mechanisms`.
 3. `/app/output/report.md`:
    - Document your epidemiological model structure, calibration to `/app/data/`, allocation optimization, uncertainty quantification, and concise policy recommendation.

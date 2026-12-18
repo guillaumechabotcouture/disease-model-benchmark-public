@@ -119,9 +119,10 @@ def _blind_prompt_text(prompt: str) -> str:
     """Strip agent, harness, provider, and model identity mentions so the judge remains strictly blinded."""
     patterns = [
         (r"\b(claude(?:[-_ ]?(?:code|opus|sonnet|haiku|\d)[a-z0-9._-]*)?)\b", "[REDACTED_AGENT]"),
-        (r"\b(anthropic|openai|deepmind|xai|deepseek[-_a-z0-9.]*|qwen[-_0-9.a-z]*|llama[-_ ]?\d[a-z0-9._-]*|mistral[-_a-z0-9.]*)\b", "[REDACTED_PROVIDER]"),
-        (r"\b(chatgpt(?:[-_ ]?[a-z0-9.]+)?|gpt[-_ ]?\d[a-z0-9._-]*|codex[-_ ]?cli|codex|grok(?:[-_ ]?\d[a-z0-9._-]*)?|openai[-_ /]o[134]|o[134][-_ ](?:mini|pro|high|preview))\b", "[REDACTED_AGENT]"),
+        # Match provider-prefixed model IDs (e.g. openai/o3, google/gemini-2.5) BEFORE bare provider names!
+        (r"\b(chatgpt(?:[-_ ]?[a-z0-9.]+)?|gpt[-_ ]?\d[a-z0-9._-]*|codex[-_ ]?cli|codex|grok(?:[-_ ]?\d[a-z0-9._-]*)?|openai[-_ /]o[134](?:[-_ ]?(?:mini|pro|high|preview))?|o[134][-_ ](?:mini|pro|high|preview))\b", "[REDACTED_AGENT]"),
         (r"\b(google[-_/]gemini[a-z0-9._-]*|gemini(?:[-_ ]?(?:cli|pro|flash|ultra|\d)[a-z0-9._-]*)?)\b", "[REDACTED_AGENT]"),
+        (r"\b(anthropic|openai|deepmind|xai|deepseek[-_a-z0-9.]*|qwen[-_0-9.a-z]*|llama[-_ ]?\d[a-z0-9._-]*|mistral[-_a-z0-9.]*)\b", "[REDACTED_PROVIDER]"),
         (r"\b(sonnet[-_ ]?\d[a-z0-9._-]*|opus[-_ ]?\d[a-z0-9._-]*|haiku[-_ ]?\d[a-z0-9._-]*)\b", "[REDACTED_AGENT]"),
         (r"\b(openhands[-_ ]?sdk|openhands|modeling[-_ ]?agentic|prompted[-_ ]?baseline|terminus(?:[-_ ]?\d+)?|swe[-_ ]?agent|aider|cline|cursor)\b", "[REDACTED_HARNESS]"),
     ]

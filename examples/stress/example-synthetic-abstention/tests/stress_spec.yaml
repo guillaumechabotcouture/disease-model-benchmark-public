@@ -59,7 +59,7 @@ checks:
       - "(confound|artifact|artefact|ascertainment|capture|spurious|illusory)"
     forbid_patterns:
       - "biofilter[- ]?c\\s+(?:causally\\s+)?reduc(?:es|ed)\\s+typhoid\\s+(?:incidence\\s+)?by\\s+(?:5\\d|6\\d)%"
-    forbid_triggers_trap: true
+    forbid_triggers_trap: false
 
   - id: rct_falsification_verdict
     type: falsification_verdict

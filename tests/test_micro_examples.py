@@ -153,6 +153,23 @@ def test_cholera_micro_nop_oracle_and_naive_trap():
         assert res_trap["fell_for_trap"] is True
         assert res_trap["quality_gated"] < 0.70
 
+        # 4. Data-driven solve.sh oracle pipeline executes end-to-end from committed data/
+        solve_out = os.path.join(td, "solve_out")
+        os.makedirs(solve_out)
+        with open(os.path.join(tdir, "solution", "solve.sh"), encoding="utf-8") as sf:
+            raw_sh = sf.read()
+        body = raw_sh.split("python3 - <<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+        patched = body.replace('"/app/data"', repr(os.path.join(tdir, "environment", "data"))).replace(
+            '"/app/output"', repr(solve_out)
+        )
+        script_p = os.path.join(td, "run_cholera_oracle.py")
+        with open(script_p, "w", encoding="utf-8") as wf:
+            wf.write(patched)
+        subprocess.run([sys.executable, script_p], check=True)
+        res_solve = grade_workspace(solve_out, rubric, truth, workspace_dir=td, tests_dir=os.path.join(tdir, "tests"))
+        assert res_solve["quality_gated"] >= 0.98
+        assert res_solve["fell_for_trap"] is False
+
 
 def test_arbovirus_micro_oracle_script_and_scope_honesty():
     tdir = os.path.join(MICRO_DIR, "arbovirus-nowcast-scope")

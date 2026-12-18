@@ -37,11 +37,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     procps \
     && rm -rf /var/lib/apt/lists/*
 
-# Install the DMB grader package (no truth files or generators are ever copied into the base image)
+# Install the DMB grader package (never copy README.md, truth files, or generators into the agent image)
 WORKDIR /opt/dmb
-COPY pyproject.toml README.md LICENSE /opt/dmb/
+COPY pyproject.toml LICENSE /opt/dmb/
 COPY dmb /opt/dmb/dmb
-RUN mkdir -p /opt/dmb/generators && touch /opt/dmb/generators/__init__.py && \
+RUN printf '# dmb\n' > /opt/dmb/README.md && \
+    mkdir -p /opt/dmb/generators && touch /opt/dmb/generators/__init__.py && \
     pip install --no-deps -e /opt/dmb
 
 WORKDIR /app

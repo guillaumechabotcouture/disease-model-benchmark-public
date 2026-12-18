@@ -302,8 +302,9 @@ def run_cohort_model(
             "hosp_averted": 0.0,
             "pct_hosp_averted": 0.0,
             "program_cost_usd": 0.0,
-            "net_cost_usd_healthcare": base_h * med_cost_per_h,
-            "net_cost_usd_societal": base_h * soc_cost_per_h,
+            # Incremental net cost relative to baseline is 0.0 (matches active-arm net_cost_usd convention)
+            "net_cost_usd_healthcare": 0.0,
+            "net_cost_usd_societal": 0.0,
         },
         "universal_nirsevimab": summarize(av_nirs, doses_nirs_u * (nirs_price + admin_cost)),
         "maternal_rsvpref": summarize(av_mat, doses_mat_only * (mat_price + admin_cost)),
@@ -496,7 +497,54 @@ def main() -> None:
     p100_pt, p100_lo, p100_hi = round(float(np.median(p100_draws)), 1), round(float(np.percentile(p100_draws, 2.5)), 1), round(float(np.percentile(p100_draws, 97.5)), 1)
     p150_pt, p150_lo, p150_hi = round(float(np.median(p150_draws)), 1), round(float(np.percentile(p150_draws, 2.5)), 1), round(float(np.percentile(p150_draws, 97.5)), 1)
 
+    # Full incremental efficiency frontier across strategies (ordered by QALYs gained = hosp_averted * 0.105)
+    qaly_base = 0.105
+    mt_b = base_pt["maternal_rsvpref"]
+    un_b = base_pt["universal_nirsevimab"]
+    hy_b = base_pt["hybrid_acip"]
+    dq_hyb_vs_mat = max((hy_b["hosp_averted"] - mt_b["hosp_averted"]) * qaly_base, 1e-6)
+    inc_icer_hyb_vs_mat_hc = (hy_b["net_cost_usd_healthcare"] - mt_b["net_cost_usd_healthcare"]) / dq_hyb_vs_mat
+    inc_icer_hyb_vs_mat_soc = (hy_b["net_cost_usd_societal"] - mt_b["net_cost_usd_societal"]) / dq_hyb_vs_mat
+    un_dom_status = (
+        "strictly_dominated_by_hybrid_acip"
+        if (hy_b["hosp_averted"] > un_b["hosp_averted"] and hy_b["net_cost_usd_healthcare"] <= un_b["net_cost_usd_healthcare"])
+        else "extendedly_dominated_by_maternal_and_hybrid_acip"
+    )
+    frontier = {
+        "ordered_nondominated_strategies": ["baseline", "maternal_rsvpref", "hybrid_acip"],
+        "dominated_strategies": {
+            "universal_nirsevimab": {
+                "status": un_dom_status,
+                "reason": (
+                    "Hybrid ACIP averts more hospitalizations and achieves a lower ICER vs baseline than universal nirsevimab "
+                    "(higher combined in-season protection ~84.3% vs 65%, with lower net cost per hospitalization averted despite slightly higher gross program spend)."
+                ),
+                "universal_program_cost_usd": round(un_b["program_cost_usd"], 0),
+                "hybrid_program_cost_usd": round(hy_b["program_cost_usd"], 0),
+                "universal_net_cost_healthcare_usd": round(un_b["net_cost_usd_healthcare"], 0),
+                "hybrid_net_cost_healthcare_usd": round(hy_b["net_cost_usd_healthcare"], 0),
+            }
+        },
+        "steps": [
+            {
+                "transition": "baseline -> maternal_rsvpref",
+                "incremental_hosp_averted": round(mt_b["hosp_averted"], 0),
+                "incremental_net_cost_healthcare_usd": round(mt_b["net_cost_usd_healthcare"], 0),
+                "incremental_icer_healthcare_usd_per_qaly": round(mt_b["icer_usd_per_qaly_healthcare"], 0),
+                "incremental_icer_societal_usd_per_qaly": round(mt_b["icer_usd_per_qaly_societal"], 0),
+            },
+            {
+                "transition": "maternal_rsvpref -> hybrid_acip",
+                "incremental_hosp_averted": round(hy_b["hosp_averted"] - mt_b["hosp_averted"], 0),
+                "incremental_net_cost_healthcare_usd": round(hy_b["net_cost_usd_healthcare"] - mt_b["net_cost_usd_healthcare"], 0),
+                "incremental_icer_healthcare_usd_per_qaly": round(inc_icer_hyb_vs_mat_hc, 0),
+                "incremental_icer_societal_usd_per_qaly": round(inc_icer_hyb_vs_mat_soc, 0),
+            },
+        ],
+    }
+
     sensitivity = {
+        "incremental_efficiency_frontier": frontier,
         "price_threshold": {
             "universal_nirsevimab_100k_wtp_usd": {"point": p100_pt, "ci_low": p100_lo, "ci_high": p100_hi},
             "universal_nirsevimab_150k_wtp_usd": {"point": p150_pt, "ci_low": p150_lo, "ci_high": p150_hi},
@@ -659,7 +707,7 @@ def main() -> None:
             "cost_effectiveness_ranking_vs_baseline": ["maternal_rsvpref", "hybrid_acip", "universal_nirsevimab"],
             "key_mechanisms": [
                 "Infants aged 0-<6 months bear ~72% of infant RSV hospitalizations and ~97.5% of pre-pandemic cases occur in October-March.",
-                "Hybrid immunization strictly dominates universal nirsevimab in effectiveness and lowers ICER by replacing higher-cost in-season doses with $305 maternal RSVpreF.",
+                "Hybrid immunization reaches higher combined Oct-Feb birth coverage (~84.3% vs 65% for universal nirsevimab), averting more peak-risk hospitalizations and lowering net cost per QALY gained despite slightly higher gross program spend (~$1.01B vs ~$0.98B).",
                 "Dose price and baseline testing-sensitivity under-ascertainment dominate cost-effectiveness uncertainty; societal caregiver losses improve ICER across all arms.",
             ],
         },
@@ -696,6 +744,7 @@ Propagating uncertainty across efficacy, waning, surveillance under-ascertainmen
 - **`hybrid_acip` (Highest Burden Reduction):** Averts **{hy_pct[0]:.1f}%** (95% UI: {hy_pct[1]:.1f}%–{hy_pct[2]:.1f}%) of infant RSV hospitalizations (**{hy_av[0]:,.0f}** averted), at a Healthcare ICER of **${hy_icer_hc[0]:,.0f}/QALY** (95% UI: ${hy_icer_hc[1]:,.0f}–${hy_icer_hc[2]:,.0f}) and Societal ICER of **${hy_icer_soc[0]:,.0f}/QALY**. It achieves greater hospitalization reduction and lower ICER than `universal_nirsevimab`.
 - **`universal_nirsevimab`:** Averts **{un_pct[0]:.1f}%** (95% UI: {un_pct[1]:.1f}%–{un_pct[2]:.1f}%; **{un_av[0]:,.0f}** averted) at a Healthcare ICER of **${un_icer_hc[0]:,.0f}/QALY** (Societal: **${un_icer_soc[0]:,.0f}/QALY**).
 - **`maternal_rsvpref` (Most Cost-Effective Foundation):** Averts **{mt_pct[0]:.1f}%** (95% UI: {mt_pct[1]:.1f}%–{mt_pct[2]:.1f}%; **{mt_av[0]:,.0f}** averted) with the lowest ICER at **${mt_icer_hc[0]:,.0f}/QALY** healthcare (**${mt_icer_soc[0]:,.0f}/QALY** societal), driven by lower delivered cost ($305 vs. $420) concentrated on peak-risk winter births.
+- **Full Incremental Efficiency Frontier (deterministic central estimate):** Starting from `baseline`, moving to `maternal_rsvpref` achieves **${mt_b['icer_usd_per_qaly_healthcare']:,.0f}/QALY** (healthcare) / **${mt_b['icer_usd_per_qaly_societal']:,.0f}/QALY** (societal); expanding from `maternal_rsvpref` to `hybrid_acip` yields an incremental ICER of **${inc_icer_hyb_vs_mat_hc:,.0f}/QALY** healthcare (**${inc_icer_hyb_vs_mat_soc:,.0f}/QALY** societal), while `universal_nirsevimab` is dominated (`{un_dom_status}`) because `hybrid_acip` achieves higher hospitalization reduction and lower ACER/net cost per hospitalization averted despite slightly higher gross program spend (${hy_b['program_cost_usd']/1e6:,.1f}M vs. ${un_b['program_cost_usd']/1e6:,.1f}M).
 
 ## 4. Sensitivity Analyses & Decision Rule
 - **Price-threshold driver:** Dose price is the dominant determinant of economic viability. Universal nirsevimab reaches **$150,000/QALY** at **${p150_pt:,.1f}/dose** (95% UI: ${p150_lo:,.1f}–${p150_hi:,.1f}) and **$100,000/QALY** at **${p100_pt:,.1f}/dose**.

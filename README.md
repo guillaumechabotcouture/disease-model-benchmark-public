@@ -64,7 +64,9 @@ This public repository ships **7 complete example tasks** covering every grader 
 
 ---
 
-## Founding Showcase Results (`v0.2` — 4 Offline Tasks, Public Models Only)
+## Founding Showcase Results (`v0.2` Pre-Recalibration Pilot — 4 Offline Tasks, Public Models Only)
+
+> **Note:** The table below records our initial `v0.2` founding pilot prior to the `v0.3`/`v0.4` generator recalibration and grader hardening (at current `HEAD`, all 5 offline oracles score `0.993`–`1.000`). A refreshed `v0.4` table across all 7 tasks (including real-world US RSV & India TB E2E) will replace this table once the `v0.4` sweeps complete.
 
 To demonstrate the harness across bare CLIs, prompted baselines, external coding harnesses, and multi-stage scientific exoskeletons, we ran **20 live Harbor Docker trials** (5 arms × 4 offline tasks: `example-synthetic-abstention`, `flu-vaccine-indirect`, `tb-acf-screening`, `arbovirus-nowcast-scope`) using **publicly released models only** (`anthropic/claude-sonnet-4-6`, `openai/gpt-5.2`). Full per-task breakdowns, honest failure diagnostics, and `dmb compare` JSONs live in [`results/founding_v0.2/README.md`](results/founding_v0.2/README.md).
 

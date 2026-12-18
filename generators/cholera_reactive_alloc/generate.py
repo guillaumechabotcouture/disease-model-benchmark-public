@@ -193,19 +193,7 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
             }
         )
 
-        # Sentinel reporting audit (n=950 clinical cases audited per district for well-conditioned R0 inversion)
-        n_audit = 950
-        n_captured = int(rng.binomial(n_audit, rep))
-        audit_rows.append(
-            {
-                "district": did,
-                "n_audited_clinical_cases": n_audit,
-                "n_captured_in_surveillance": n_captured,
-                "audit_year": 2025,
-            }
-        )
-
-        # 2024 prior OCV campaign admin vs household survey (n=320 surveyed per vaccinated district)
+        # 2024 prior OCV campaign admin vs household survey (n=450 surveyed per vaccinated district)
         admin_rows.append(
             {
                 "district": did,
@@ -227,6 +215,8 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
 
         # 5 years of surveillance: 2021-2023 un-vaccinated baseline, 2024 campaign year, 2025 post-campaign
         hist_rep_21_23 = []
+        true_2023 = 0
+        obs_2023 = 0
         for yr in (2021, 2022, 2023, 2024, 2025):
             r0_yr = max(1.06, r0 * float(rng.normal(1.0, 0.035)))
             if yr in (2021, 2022, 2023):
@@ -245,6 +235,9 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
             obs_clin = int(rng.binomial(true_clin, rep)) if true_clin > 0 else 0
             if yr in (2021, 2022, 2023):
                 hist_rep_21_23.append(obs_clin)
+            if yr == 2023:
+                true_2023 = true_clin
+                obs_2023 = obs_clin
             surv_rows.append(
                 {
                     "district": did,
@@ -254,6 +247,22 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
                     "reported_clinical_cases": obs_clin,
                 }
             )
+
+        # Pre-campaign 2023 sentinel reporting audit sampled directly without replacement from 2023 true clinical cases
+        # so n_captured_in_surveillance <= reported_clinical_cases(2023) is strictly guaranteed!
+        n_audit = min(950, max(1, true_2023))
+        if true_2023 >= n_audit and 0 <= obs_2023 <= true_2023:
+            n_captured = int(rng.hypergeometric(obs_2023, true_2023 - obs_2023, n_audit))
+        else:
+            n_captured = int(rng.binomial(n_audit, rep))
+        audit_rows.append(
+            {
+                "district": did,
+                "n_audited_clinical_cases": n_audit,
+                "n_captured_in_surveillance": n_captured,
+                "audit_year": 2023,
+            }
+        )
 
         # True 2026 counterfactual & package benefits
         prior_imm_2026 = true_cov * RESIDUAL_VE_2026[prev24]

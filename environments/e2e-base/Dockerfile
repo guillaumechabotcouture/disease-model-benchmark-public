@@ -10,11 +10,12 @@ RUN pip install --no-cache-dir \
     "pypdf>=5.0" \
     "openpyxl>=3.1"
 
-# Refresh installed dmb package (includes dmb/e2e_grader.py)
+# Refresh installed dmb package without copying benchmark README spoilers into the agent image
 WORKDIR /opt/dmb
-COPY pyproject.toml README.md LICENSE /opt/dmb/
+COPY pyproject.toml LICENSE /opt/dmb/
 COPY dmb /opt/dmb/dmb
-RUN pip install --no-deps -e /opt/dmb
+RUN printf '# dmb\n' > /opt/dmb/README.md && \
+    pip install --no-deps -e /opt/dmb
 
 # Clean workspace for bare-question end-to-end tasks (no pre-staged /app/data)
 WORKDIR /app

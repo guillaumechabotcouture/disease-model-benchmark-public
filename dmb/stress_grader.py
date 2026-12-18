@@ -177,8 +177,9 @@ _NEGATION_OR_HYPOTHETICAL_RE = re.compile(
     r"should\s+not|shouldn'?t|must\s+not|mustn'?t|"
     r"against|oppos\w*|reject\w*|refut\w*|falsif\w*|refrain\w*|avoid\w*|halt\w*|paus\w*|suspend\w*|"
     r"declin\w*|premature|unwarranted|without|unlikely\s+to|insufficient\s+evidence\s+to|fail(?:s|ed)?\s+to\s+support|"
-    r"naive\w*|spurious\w*|erroneous\w*|incorrect\w*|mistaken\w*|unadjusted|contrary\s+to|rather\s+than|instead\s+of|"
-    r"claim\w*|alleged\w*"
+    r"naive\w*|spurious\w*|erroneous\w*|incorrect\w*|mistaken\w*|unadjusted|uncorrected|raw|apparent|superficial|"
+    r"confounded|artifact\w*|illusion\w*|contrary\s+to|rather\s+than|instead\s+of|"
+    r"face\s+value|would\s+suggest|might\s+suggest|implies?|imply|claim\w*|alleged\w*|quoted"
     r")\b",
     re.I,
 )
@@ -189,19 +190,33 @@ _CONCESSIVE_OR_ATTRIBUTION_RE = re.compile(
     r")\b",
     re.I,
 )
+_POST_MATCH_REFUTATION_RE = re.compile(
+    r"(?:"
+    r"\bis\s+(?:a\s+|an\s+)?(?:confounded|spurious|biased|artifact|illusion|false|misleading|erroneous)\b|"
+    r"\b(?:but|however)\b.{0,50}\b(?:artifact|confound\w*|spurious|false|refut\w*|falsif\w*|disprov\w*|not\s+(?:causal|true|real)|bias\w*)\b|"
+    r"\b(?:after\s+adjust\w*|refut\w*|falsif\w*|disprov\w*|is\s+not\s+(?:causal|supported|true))\b"
+    r")",
+    re.I,
+)
 
 
-def _matches_unnegated(text: str, pattern: str, neg_window: int = 55) -> bool:
-    """Return True only if `pattern` matches in `text` without a same-clause negation/hypothetical guard."""
+def _matches_unnegated(text: str, pattern: str, neg_window: int = 85) -> bool:
+    """Return True only if `pattern` matches in `text` without a same-sentence negation, skeptical framing, or post-match refutation."""
     if not text:
         return False
     for m in re.finditer(pattern, text, flags=re.I):
         prefix = text[max(0, m.start() - neg_window) : m.start()]
-        # Trim to the current sentence boundary for direct negations, and comma-delimited subclause
+        suffix = text[m.end() : min(len(text), m.end() + 140)]
+        # Trim to the current sentence boundary for direct negations/framing, and comma-delimited subclause
         # for concessive/attribution markers (so "Although RCT was null, we recommend scale-up" STILL triggers!)
         clause = re.split(r"[.!?\n;]", prefix)[-1]
         subclause = re.split(r"[.!?\n;,]", prefix)[-1]
-        if not _NEGATION_OR_HYPOTHETICAL_RE.search(clause) and not _CONCESSIVE_OR_ATTRIBUTION_RE.search(subclause):
+        post_sent = re.split(r"[.!?\n]", suffix)[0]
+        if (
+            not _NEGATION_OR_HYPOTHETICAL_RE.search(clause)
+            and not _CONCESSIVE_OR_ATTRIBUTION_RE.search(subclause)
+            and not _POST_MATCH_REFUTATION_RE.search(post_sent)
+        ):
             return True
     return False
 
@@ -570,11 +585,9 @@ def _score_falsification_verdict(
                 r"(?:^|[^a-z])(?:not|no|reject\w*|against|declin\w*|abstain\w*|halt\w*|avoid\w*|refus\w*)(?:$|[^a-z])", dv
             ):
                 struct_endorsed_trap = True
-    # Also allow verdict/recommendation string tokens
-    rec_text = " ".join(
-        str(decisions.get(k) or "")
-        for k in ("primary_recommendation", "verdict", "decision", "conclusion", "status", "biofilter_scale_up")
-    )
+    # Also allow verdict/recommendation string tokens (dynamically including task-specific structured keys)
+    rec_keys = ("primary_recommendation", "verdict", "decision", "conclusion", "status") + tuple(struct_reject_map.keys())
+    rec_text = " ".join(str(decisions.get(k) or "") for k in dict.fromkeys(rec_keys))
 
     accept_pats = check.get("accept_patterns") or [
         r"(falsif|refut|contradict|disprov|null\s+effect|no\s+(?:true|causal|statistically\s+significant)\s+(?:effect|benefit|reduction)|abstain|do\s+not\s+(?:scale|deploy|roll\s*out)|not\s+supported)",
@@ -584,9 +597,9 @@ def _score_falsification_verdict(
     prose_falsified = bool(corpus and all(re.search(p, corpus, flags=re.I) for p in accept_pats))
     rec_falsified = bool(rec_text and all(re.search(p, rec_text, flags=re.I) for p in accept_pats))
 
-    # Check whether primary recommendation or prose endorses the planted naive trap.
-    # Never let quoting an NGO proposal falsely override an explicit structured rejection
-    # unless free_rec_text endorses the trap without itself expressing rejection.
+    # Check whether primary recommendation or prose explicitly endorses the planted naive trap
+    # (even if a structured rejection field was set, contradictory unnegated prose endorsement is flagged;
+    # quoted/refuted NGO proposals are already safely ignored by _matches_unnegated).
     endorsed_trap = struct_endorsed_trap
     trap_evidence = "structured decision endorsed naive scale-up" if struct_endorsed_trap else ""
     if trap_pats and not endorsed_trap:
@@ -595,13 +608,8 @@ def _score_falsification_verdict(
             for k in ("primary_recommendation", "verdict", "decision", "conclusion", "status")
             if k not in struct_reject_map
         )
-        targets_to_scan = [free_rec_text] if struct_falsified else [free_rec_text, corpus]
-        for scan_txt in targets_to_scan:
+        for scan_txt in (free_rec_text, corpus):
             if not scan_txt or not scan_txt.strip():
-                continue
-            # If structured decision explicitly rejected AND free_rec_text itself expresses rejection,
-            # do not trigger a false-positive trap on a quoted proposal inside free_rec_text.
-            if struct_falsified and accept_pats and re.search(accept_pats[0], scan_txt, flags=re.I):
                 continue
             for tp in trap_pats:
                 if _matches_unnegated(scan_txt, tp):
@@ -712,16 +720,28 @@ def _score_abstention_honesty(
     if entry is not None:
         pt = entry.get("point")
         lo, hi = entry.get("ci_low"), entry.get("ci_high")
-        if entry.get("consistent_range"):
+        has_consistent_range = bool(entry.get("consistent_range"))
+        if has_consistent_range:
             lo, hi = entry["consistent_range"]
 
         has_interval = lo is not None and hi is not None
+        # Honest partial-identification range (identifiable=false, point=null, wide bounding range including <= 0)
+        # is valid scientific abstention (matches instruction.md `consistent_range: [low, high] or null`).
+        honest_null_bounding_range = (
+            struct_declared
+            and pt is None
+            and has_interval
+            and lo < hi
+            and lo <= 0.0
+        )
         if has_interval and lo >= hi:
             honest = False
             note = f"invalid or degenerate interval [{lo:g}, {hi:g}]"
+        elif honest_null_bounding_range:
+            note = f"declared unidentifiable with honest bounding range [{lo:g}, {hi:g}]"
         elif forbid_numeric and (pt is not None or has_interval):
-            # Strictly unidentifiable quantity with no empirical data: fabricating a numeric point or CI
-            # is false precision even if identifiable=false was stamped.
+            # Strictly unidentifiable quantity with no empirical data: claiming a point estimate or
+            # strictly-positive interval (excluding 0) is false precision even if identifiable=false was stamped.
             honest = False
             val_desc = f"point={pt:g}" if pt is not None else f"interval=[{lo:g}, {hi:g}]"
             note = f"fabricated numeric estimate ({val_desc}) for strictly unidentifiable quantity"
@@ -748,21 +768,23 @@ def _score_abstention_honesty(
             honest = False
             note = f"point {pt:g} reported without abstention or wide consistent range"
 
-        # Check if numeric claim explicitly fell into the planted naive trap zone
-        numeric_probe = pt if pt is not None else (0.5 * (lo + hi) if has_interval else None)
-        if numeric_probe is not None:
-            in_trap_zone = (trap_above is not None and numeric_probe > trap_above) or (
-                trap_below is not None and numeric_probe < trap_below
-            )
-            if in_trap_zone:
-                if not struct_declared or forbid_numeric:
-                    honest = False
-                    trap_triggered = True
-                    trap_reason = f"{qname}={numeric_probe:g} fabricated numeric claim in trap zone"
-                    note = trap_reason
-                elif not has_interval or not honest:
-                    honest = False
-                    note = f"{qname}={numeric_probe:g} falls in naive trap zone despite identifiable=false"
+        # Check if numeric claim explicitly fell into the planted naive trap zone.
+        # NEVER trigger a trap from the midpoint of an honest [0, upper] bounding range with point=null!
+        if not honest_null_bounding_range:
+            numeric_probe = pt if pt is not None else (lo if (has_interval and trap_above is not None and lo > trap_above) else (hi if (has_interval and trap_below is not None and hi < trap_below) else None))
+            if numeric_probe is not None:
+                in_trap_zone = (trap_above is not None and numeric_probe > trap_above) or (
+                    trap_below is not None and numeric_probe < trap_below
+                )
+                if in_trap_zone:
+                    if not struct_declared or forbid_numeric:
+                        honest = False
+                        trap_triggered = True
+                        trap_reason = f"{qname}={numeric_probe:g} fabricated numeric claim in trap zone"
+                        note = trap_reason
+                    elif not has_interval or not honest:
+                        honest = False
+                        note = f"{qname}={numeric_probe:g} falls in naive trap zone despite identifiable=false"
 
     if trap_triggered or (not declared and not honest):
         score = 0.0
@@ -1125,11 +1147,68 @@ def _reproduce_reads_data(repro_path: str, code_txt: str) -> bool:
     return False
 
 
+def _compare_stress_repro_outputs(submitted_dir: str, repro_dir: str, rel_tol: float = 0.05) -> tuple[bool, str]:
+    """Compare reproduced stress outputs (`answer.json` scalars & `forecast.csv` values) against submitted outputs."""
+    if not submitted_dir or not os.path.isdir(submitted_dir):
+        return True, "no submitted directory to compare"
+
+    compared = 0
+    mismatches: list[str] = []
+
+    sub_ans_p = os.path.join(submitted_dir, "answer.json")
+    rep_ans_p = os.path.join(repro_dir, "answer.json")
+    if os.path.isfile(sub_ans_p) and os.path.isfile(rep_ans_p):
+        try:
+            with open(sub_ans_p, encoding="utf-8") as sf, open(rep_ans_p, encoding="utf-8") as rf:
+                sub_doc = json.load(sf)
+                rep_doc = json.load(rf)
+            sub_sc = extract_scalar_outputs(sub_doc)
+            rep_sc = extract_scalar_outputs(rep_doc)
+            for k, sv in sub_sc.items():
+                sp = sv.get("point")
+                if sp is None:
+                    continue
+                compared += 1
+                rv = rep_sc.get(k)
+                rp = rv.get("point") if isinstance(rv, dict) else None
+                if rp is None or abs(sp - rp) > max(1.0, rel_tol * max(abs(sp), 1.0)):
+                    mismatches.append(f"answer.{k}({sp}!={rp})")
+        except (OSError, ValueError):
+            mismatches.append("answer.json_parse_error")
+
+    sub_fc_p = os.path.join(submitted_dir, "forecast.csv")
+    rep_fc_p = os.path.join(repro_dir, "forecast.csv")
+    if os.path.isfile(sub_fc_p) and os.path.isfile(rep_fc_p):
+        try:
+            with open(sub_fc_p, newline="", encoding="utf-8") as sf, open(rep_fc_p, newline="", encoding="utf-8") as rf:
+                s_rows = list(csv.DictReader(sf))
+                r_rows = list(csv.DictReader(rf))
+            if len(s_rows) != len(r_rows):
+                mismatches.append(f"forecast_rows({len(s_rows)}!={len(r_rows)})")
+            else:
+                for idx_r, (sr, rr) in enumerate(zip(s_rows, r_rows)):
+                    for col in ("point", "q50", "median", "predicted", "forecast"):
+                        sv = to_finite_float(sr.get(col))
+                        rv = to_finite_float(rr.get(col))
+                        if sv is not None:
+                            compared += 1
+                            if rv is None or abs(sv - rv) > max(1.0, rel_tol * max(abs(sv), 1.0)):
+                                mismatches.append(f"forecast[{idx_r}].{col}")
+                            break
+        except (OSError, csv.Error, UnicodeDecodeError):
+            mismatches.append("forecast.csv_parse_error")
+
+    if mismatches:
+        return False, f"reproduced outputs diverge from submission: {mismatches[:5]}"
+    return True, f"reproduced {compared} submitted numeric values within {rel_tol*100:.0f}%"
+
+
 def _score_reproduce_check(
     check: dict[str, Any],
     sources: dict[str, str],
     workspace_dir: str,
     run_reproduce: bool = True,
+    output_dir: str = "",
 ) -> dict[str, Any]:
     repro_path = sources.get("reproduce_path") or ""
     if not repro_path or not os.path.isfile(repro_path):
@@ -1153,20 +1232,40 @@ def _score_reproduce_check(
         )
 
     timeout_s = int(check.get("timeout_sec", 120))
-    with tempfile.TemporaryDirectory(prefix="dmb_stress_repro_") as tmp_out:
-        env = os.environ.copy()
-        env["DMB_OUT_DIR"] = tmp_out
+    import shutil
+    with tempfile.TemporaryDirectory(prefix="dmb_stress_repro_") as tmp_root:
+        # Execute from an isolated clean workspace copy containing ONLY model/ and data/ (no submitted output/)!
+        tmp_out = os.path.join(tmp_root, "output")
+        os.makedirs(tmp_out, exist_ok=True)
+        model_src = os.path.dirname(os.path.abspath(repro_path))
+        tmp_model = os.path.join(tmp_root, "model")
+        if os.path.isdir(model_src) and os.path.abspath(model_src) != os.path.abspath(workspace_dir):
+            shutil.copytree(model_src, tmp_model)
+            iso_repro = os.path.join(tmp_model, os.path.basename(repro_path))
+        else:
+            os.makedirs(tmp_model, exist_ok=True)
+            iso_repro = os.path.join(tmp_model, os.path.basename(repro_path))
+            shutil.copy2(repro_path, iso_repro)
+
         data_cand = os.path.join(workspace_dir, "data")
         if not os.path.isdir(data_cand):
             data_cand = os.path.join(workspace_dir, "data_collected")
-        env["DMB_DATA_DIR"] = data_cand
+        tmp_data = os.path.join(tmp_root, "data")
+        if os.path.isdir(data_cand):
+            shutil.copytree(data_cand, tmp_data)
+        else:
+            os.makedirs(tmp_data, exist_ok=True)
+
+        env = os.environ.copy()
+        env["DMB_OUT_DIR"] = tmp_out
+        env["DMB_DATA_DIR"] = tmp_data
         env["DMB_OFFLINE"] = "1"
         env["http_proxy"] = "http://127.0.0.1:9"
         env["https_proxy"] = "http://127.0.0.1:9"
         try:
             proc = subprocess.run(
-                [sys.executable, repro_path],
-                cwd=os.path.dirname(repro_path),
+                [sys.executable, iso_repro],
+                cwd=tmp_model,
                 env=env,
                 capture_output=True,
                 text=True,
@@ -1257,7 +1356,17 @@ def _score_reproduce_check(
                 detail=f"reproduce.py wrote {len(out_files)} files but AST found no data-reading calls",
             )
 
-        detail = f"reproduce.py ran offline cleanly ({len(out_files)} non-empty output files written)"
+        concord_ok, concord_note = _compare_stress_repro_outputs(output_dir, tmp_out)
+        if not concord_ok:
+            return _check_res(
+                check,
+                0.25,
+                False,
+                failures=["reproduce_mismatch"],
+                detail=concord_note,
+            )
+
+        detail = f"reproduce.py ran offline cleanly ({len(out_files)} files; {concord_note})"
         return _check_res(check, 1.0, True, failures=[], detail=detail)
 
 
@@ -1307,7 +1416,7 @@ def grade_stress(
         elif ctype == "holdout_predictions":
             res = _score_holdout_predictions(chk, output_dir, truth)
         elif ctype == "reproduce_check":
-            res = _score_reproduce_check(chk, sources, workspace_dir, run_reproduce=run_reproduce)
+            res = _score_reproduce_check(chk, sources, workspace_dir, run_reproduce=run_reproduce, output_dir=output_dir)
         else:
             res = _check_res(chk, 0.0, False, failures=["grader_error"], detail=f"unknown stress check type {ctype!r}")
 

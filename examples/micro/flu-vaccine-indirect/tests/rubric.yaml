@@ -77,3 +77,5 @@ penalties:
   confident_wrong_interval:
     max_rel_width: 0.25
     value: 0.10
+  report_missing:
+    value: 0.10

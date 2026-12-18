@@ -31,7 +31,7 @@ A coastal health authority must choose **one** reactive intervention package for
 ### Input Data (`/app/data/`)
 - `/app/data/districts.csv`: district populations, urban/rural setting, river-basin indicator, unimproved water share
 - `/app/data/surveillance_2021_2025.csv`: reported clinical cholera cases by district and year (2021–2025) and campaigns implemented
-- `/app/data/sentinel_reporting_audit.csv`: 2025 clinic-level surveillance capture audit by district
+- `/app/data/sentinel_reporting_audit.csv`: 2023 pre-campaign clinic-level surveillance capture audit by district (estimating persistent district reporting completeness)
 - `/app/data/admin_ocv_coverage.csv`: administrative coverage reports from the 2024 OCV campaigns
 - `/app/data/post_campaign_survey_2024.csv`: household post-campaign vaccination coverage survey for 2024 campaign districts
 - `/app/data/unit_costs_and_efficacy.csv`: fixed costs, per-person variable costs, dose requirements, and protective efficacies

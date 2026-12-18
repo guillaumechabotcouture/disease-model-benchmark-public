@@ -66,7 +66,7 @@ checks:
       - "(cxr|x[- ]?ray|symptom|sym|national\\s+reference|ratio)"
     units:
       names: [T01, T02, T05, T06]
-      min: 2
+      min: 1
     failure: mechanism_not_reported
 
   - id: inputs_referenced

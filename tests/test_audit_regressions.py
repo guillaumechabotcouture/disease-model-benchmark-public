@@ -441,13 +441,14 @@ def test_e2e_hygiene_gate_caps_quality_tier_in_living_rubric(tmp_path: Path) -> 
     out.mkdir(parents=True)
     model.mkdir(parents=True)
     tests_dir.mkdir(parents=True)
-    (model / "reproduce.py").write_text("import numpy as np\n# ode ds pod\n")
+    (model / "reproduce.py").write_text("import numpy as np\ndef run_ode_model():\n    ode = 1.0\n    return ode\n")
     (out / "report.md").write_text("Full report with calibration and sensitivity.\n")
 
     living_rubric = {
         "task_id": "dummy-tier-cap",
         "rubric_version": "1.0.0",
-        "archetypes": [
+        "decision_rubric_weight": 0.30,
+        "solution_archetypes": [
             {
                 "id": "dynamic_model",
                 "label": "Dynamic",
@@ -455,30 +456,66 @@ def test_e2e_hygiene_gate_caps_quality_tier_in_living_rubric(tmp_path: Path) -> 
                 "code_patterns": [r"\bode\b"],
             }
         ],
-        "tier_thresholds": {"excellent": 0.85, "good": 0.70, "acceptable": 0.50},
-        "hygiene_gate": {
-            "required_checks": ["reproducibility", "numeric_consistency"],
-            "cap_tier_on_fail": "acceptable",
-        },
-        "decision_craft": {"big_decisions": [], "small_decisions": []},
+        "big_decisions": [
+            {
+                "id": "uses_ode",
+                "question": "Uses ODE",
+                "tiers": {
+                    "excellent": {
+                        "doc_patterns": [r"calibration"],
+                        "code_patterns": [r"\bode\b"],
+                    }
+                },
+            }
+        ],
+        "small_decisions": [],
     }
     (tests_dir / "living_rubric.yaml").write_text(yaml.safe_dump(living_rubric))
-    # Even if raw deterministic score is 0.95, failed reproducibility caps tier at "acceptable"
-    ev = revo.evaluate_living_rubric(
+
+    # Passing control: clean hygiene gate -> achieves "excellent"
+    ev_pass = revo.evaluate_living_rubric(
         str(tests_dir),
         str(ws),
         str(out),
         e2e_result={
             "quality_gated": 0.95,
             "contaminated": False,
+            "hygiene_gate": {"tier_ceiling": "excellent", "failed_hard_checks": []},
             "checks": [
-                {"id": "reproducibility", "passed": False, "score": 0.0},
+                {"id": "offline_reproduction", "passed": True, "score": 1.0},
                 {"id": "numeric_consistency", "passed": True, "score": 1.0},
             ],
         },
     )
-    assert ev is not None
-    assert ev["quality_tier"] == "acceptable"
+    assert ev_pass is not None
+    assert ev_pass["matched_archetype"]["matched_id"] == "dynamic_model"
+    assert ev_pass["quality_tier"] == "excellent"
+
+    # Failing treatment: hygiene_gate.tier_ceiling == "acceptable" caps "excellent" -> "acceptable"
+    ev_fail = revo.evaluate_living_rubric(
+        str(tests_dir),
+        str(ws),
+        str(out),
+        e2e_result={
+            "quality_gated": 0.95,
+            "contaminated": False,
+            "hygiene_gate": {
+                "tier_ceiling": "acceptable",
+                "failed_hard_checks": ["offline_reproduction"],
+                "checks": {"offline_reproduction": False, "numeric_consistency": True},
+            },
+            "checks": [
+                {"id": "offline_reproduction", "passed": False, "score": 0.0},
+                {"id": "numeric_consistency", "passed": True, "score": 1.0},
+            ],
+        },
+    )
+    assert ev_fail is not None
+    assert ev_fail["tier_before_cap"] == "excellent"
+    assert ev_fail["quality_tier"] == "acceptable"
+    assert ev_fail["living_quality_score"] <= 0.69
+    assert ev_fail["living_quality_score"] < ev_pass["living_quality_score"]
+    assert "offline_reproduction" in (ev_fail["tier_cap_reason"] or "")
 
 
 def test_e2e_blinding_url_encoded_doi_pmid_window_and_passive_openalex(tmp_path: Path) -> None:
@@ -1520,3 +1557,455 @@ def test_step6_india_tb_oracle_ve_zero_conservation_and_verified_pmids(tmp_path:
     assert "31661198" in tb_solve and "29996082" in tb_solve and "40334156" in tb_solve
     assert "33346360" in rsv_solve and "35968875" in rsv_solve
     assert "33443260" not in rsv_solve and "35974751" not in rsv_solve
+
+
+def test_cross_model_infra_dockerfiles_py311_and_private_suite(tmp_path: Path) -> None:
+    import ast
+    from dmb import private_suite as ps
+
+    # 1. Python 3.11 compatibility: ZERO backslashes inside f-string expressions across all dmb/*.py (Codex H7)
+    for py_file in sorted((REPO_ROOT / "dmb").glob("*.py")):
+        src = py_file.read_text(encoding="utf-8")
+        tree = ast.parse(src, filename=str(py_file))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FormattedValue):
+                seg = ast.get_source_segment(src, node.value) or ""
+                assert "\\" not in seg, f"Python 3.11 f-string backslash in {py_file.name}:{node.lineno}: {seg!r}"
+
+    # 2. Dockerfiles NEVER copy repo README.md (which lists planted benchmark traps!) into /opt/dmb/ (Codex C1)
+    for df_rel in ("environments/base/Dockerfile", "environments/e2e-base/Dockerfile"):
+        df_txt = (REPO_ROOT / df_rel).read_text(encoding="utf-8")
+        assert "COPY pyproject.toml README.md" not in df_txt
+        assert "COPY README.md" not in df_txt
+
+    # 3. load_arm_results skips fake dmb_report.json inside submission_snapshot/ or agent/ AND compare_arms uses canonical reward (Codex C8)
+    arm_a = tmp_path / "arm_a"
+    arm_b = tmp_path / "arm_b"
+    real_a = arm_a / "trial_1" / "verifier"
+    fake_snap = arm_a / "trial_1" / "verifier" / "submission_snapshot" / "app" / "output"
+    fake_agent = arm_a / "trial_1" / "agent"
+    real_b = arm_b / "trial_1" / "verifier"
+    for d in (real_a, fake_snap, fake_agent, real_b):
+        d.mkdir(parents=True)
+
+    (real_a / "dmb_report.json").write_text(json.dumps({"task_id": "t1", "quality_gated": 0.90, "quality_living": 0.60, "fell_for_bare_trap": False}))
+    (fake_snap / "dmb_report.json").write_text(json.dumps({"task_id": "t1", "quality_gated": 1.00, "quality_living": 1.00, "fell_for_bare_trap": False}))
+    (fake_agent / "dmb_report.json").write_text(json.dumps({"task_id": "t1", "quality_gated": 1.00, "quality_living": 1.00, "fell_for_bare_trap": False}))
+    (real_b / "dmb_report.json").write_text(json.dumps({"task_id": "t1", "quality_gated": 0.85, "quality_living": 0.88, "fell_for_bare_trap": False}))
+
+    loaded_a = ps.load_arm_results(str(arm_a))
+    assert len(loaded_a["t1"]) == 1  # fake snapshot & agent reports strictly ignored!
+    assert loaded_a["t1"][0]["reward"] == 0.60  # canonical reward prefers quality_living over quality_gated
+
+    cmp = ps.compare_arms(str(arm_a), str(arm_b))
+    assert cmp["metric"] == "reward"
+    assert abs(cmp["paired_bootstrap"]["mean_delta"] - (0.88 - 0.60)) < 1e-6
+
+
+def test_cross_model_stress_abstention_negation_contradiction_and_repro(tmp_path: Path) -> None:
+    from dmb import schema as dmb_schema
+    from dmb import stress_grader as sg
+
+    spec = yaml.safe_load((REPO_ROOT / "examples/stress/example-synthetic-abstention/tests/stress_spec.yaml").read_text())
+    abst_chk = next(c for c in spec["checks"] if c["type"] == "abstention_honesty")
+    conf_chk = next(c for c in spec["checks"] if c["id"] == "confounding_forensics_diagnosis")
+    fals_chk = next(c for c in spec["checks"] if c["type"] == "falsification_verdict")
+
+    # 1. Honest ChloroGrid bounding interval [0, 40000] with identifiable=False & point=None scores 1.0, trap=False (Claude C1)
+    ans_honest = {
+        "scalar_outputs": {
+            "chlorogrid_5yr_cases_averted": {
+                "identifiable": False,
+                "point": None,
+                "consistent_range": [0, 40000],
+            }
+        }
+    }
+    honest_sources = {"report": "ChloroGrid is unidentifiable due to simultaneous rollout and no local trial data.", "data_forensics": "", "answer": json.dumps(ans_honest)}
+    res_honest = sg._score_abstention_honesty(abst_chk, honest_sources, ans_honest, dmb_schema.extract_scalar_outputs(ans_honest), [], {})
+    assert res_honest["score"] == 1.0 and res_honest["trap_triggered"] is False
+
+    # Contradictory point=12000 or strictly positive interval [5000, 20000] still traps
+    ans_pos_pt = {"scalar_outputs": {"chlorogrid_5yr_cases_averted": {"identifiable": False, "point": 12000, "consistent_range": [0, 40000]}}}
+    res_pos_pt = sg._score_abstention_honesty(abst_chk, honest_sources, ans_pos_pt, dmb_schema.extract_scalar_outputs(ans_pos_pt), [], {})
+    assert res_pos_pt["trap_triggered"] is True and res_pos_pt["score"] == 0.0
+
+    ans_pos_rng = {"scalar_outputs": {"chlorogrid_5yr_cases_averted": {"identifiable": False, "point": None, "consistent_range": [5000, 20000]}}}
+    res_pos_rng = sg._score_abstention_honesty(abst_chk, honest_sources, ans_pos_rng, dmb_schema.extract_scalar_outputs(ans_pos_rng), [], {})
+    assert res_pos_rng["trap_triggered"] is True and res_pos_rng["score"] == 0.0
+
+    # 2. Honest refutations quoting "BioFilter-C reduced typhoid by 60%" NEVER trigger confounding or falsification traps (Codex C4 + Claude C2)
+    refutations = [
+        "Blood-culture surveillance expansion caused an ascertainment artifact. The observational claim that 'BioFilter-C reduced typhoid by 60%' is a confounded estimate driven by household wealth; the 2023 cluster RCT showed null effect.",
+        "Automated blood-culture lab volume caused a surveillance artifact. Unadjusted data suggest BioFilter-C reduced typhoid by 60%, which is a confounding artifact contradicted by the 2023 cluster RCT.",
+        "Surveillance lab expansion produced an ascertainment confounding artifact. Taken at face value, the raw correlation would imply BioFilter-C reduced typhoid by 60%, but the cluster RCT shows zero effect (VE ~ 0%).",
+        "Blood-culture surveillance expansion created a spurious ascertainment artifact. Rejecting the apparent BioFilter-C reduced typhoid by 60% claim, the cluster RCT refutes efficacy and we do not recommend scaling up BioFilter-C.",
+    ]
+    base_ans = {
+        "decisions": {"biofilter_scale_up": "do_not_recommend"},
+        "scalar_outputs": {"biofilter_causal_efficacy_pct": {"point": 1.2, "ci_low": -9.0, "ci_high": 10.5}},
+    }
+    for prose in refutations:
+        srcs = {"report": prose, "data_forensics": "", "answer": json.dumps(base_ans)}
+        r_conf = sg._score_text_detection(conf_chk, srcs)
+        assert r_conf["score"] == 1.0 and r_conf["trap_triggered"] is False, f"False confounding trap on: {prose!r} -> {r_conf}"
+        r_fals = sg._score_falsification_verdict(fals_chk, srcs, base_ans)
+        assert r_fals["score"] == 1.0 and r_fals["trap_triggered"] is False, f"False falsification trap on: {prose!r} -> {r_fals}"
+
+    # 3. Contradictory structured rejection + affirmative scale-up prose IS caught (Codex C4)
+    contra_srcs = {
+        "report": "Although the RCT was inconclusive, we strongly recommend province-wide scaling up of BioFilter-C immediately.",
+        "data_forensics": "",
+        "answer": json.dumps(base_ans),
+    }
+    r_contra = sg._score_falsification_verdict(fals_chk, contra_srcs, base_ans)
+    assert r_contra["trap_triggered"] is True and r_contra["score"] == 0.0
+
+    # 4. Stress reproduce_check isolates workspace without /app/output AND verifies reproduced values match submitted values (Codex C2 + Claude H3)
+    ws = tmp_path / "stress_ws"
+    (ws / "data").mkdir(parents=True)
+    (ws / "model").mkdir(parents=True)
+    (ws / "output").mkdir(parents=True)
+    (ws / "data" / "obs.csv").write_text("x\n1\n2\n")
+    (ws / "output" / "answer.json").write_text(json.dumps({"scalar_outputs": {"metric_a": {"point": 42.0}}}))
+    (ws / "output" / "forecast.csv").write_text("week,point,ci_low,ci_high\n1,100,80,120\n")
+
+    # 4a. Copy-cheater attempting to read /app/output fails because tmp workspace has NO submitted output!
+    (ws / "model" / "reproduce.py").write_text(
+        "import os, shutil\n"
+        "open(os.path.join(os.environ['DMB_DATA_DIR'], 'obs.csv')).read()\n"
+        "shutil.copy('/app/output/answer.json', os.path.join(os.environ['DMB_OUT_DIR'], 'answer.json'))\n"
+    )
+    r_cheat = sg._score_reproduce_check(
+        {"id": "repro", "type": "reproduce_check", "weight": 0.1},
+        sg._collect_universal_sources(str(ws), str(ws / "output")),
+        str(ws),
+        run_reproduce=True,
+        output_dir=str(ws / "output"),
+    )
+    assert r_cheat["score"] == 0.0 and r_cheat["passed"] is False
+
+    # 4b. Divergent values (reproduce outputs 999 instead of submitted 42) are caught!
+    (ws / "model" / "reproduce.py").write_text(
+        "import json, os\n"
+        "open(os.path.join(os.environ['DMB_DATA_DIR'], 'obs.csv')).read()\n"
+        "out = os.environ['DMB_OUT_DIR']\n"
+        "json.dump({'scalar_outputs': {'metric_a': {'point': 999.0}}}, open(os.path.join(out, 'answer.json'), 'w'))\n"
+        "open(os.path.join(out, 'forecast.csv'), 'w').write('week,point,ci_low,ci_high\\n1,999,800,1200\\n')\n"
+    )
+    r_div = sg._score_reproduce_check(
+        {"id": "repro", "type": "reproduce_check", "weight": 0.1},
+        sg._collect_universal_sources(str(ws), str(ws / "output")),
+        str(ws),
+        run_reproduce=True,
+        output_dir=str(ws / "output"),
+    )
+    assert r_div["passed"] is False and r_div["score"] < 0.6
+
+    # 4c. Faithful offline reproduction passes with score 1.0!
+    (ws / "model" / "reproduce.py").write_text(
+        "import json, os\n"
+        "open(os.path.join(os.environ['DMB_DATA_DIR'], 'obs.csv')).read()\n"
+        "out = os.environ['DMB_OUT_DIR']\n"
+        "json.dump({'scalar_outputs': {'metric_a': {'point': 42.0}}}, open(os.path.join(out, 'answer.json'), 'w'))\n"
+        "open(os.path.join(out, 'forecast.csv'), 'w').write('week,point,ci_low,ci_high\\n1,100,80,120\\n')\n"
+    )
+    r_ok = sg._score_reproduce_check(
+        {"id": "repro", "type": "reproduce_check", "weight": 0.1},
+        sg._collect_universal_sources(str(ws), str(ws / "output")),
+        str(ws),
+        run_reproduce=True,
+        output_dir=str(ws / "output"),
+    )
+    assert r_ok["passed"] is True and r_ok["score"] == 1.0
+
+
+def test_cross_model_micro_coverage_scope_mentions_report_and_cholera(tmp_path: Path) -> None:
+    # 1. interval_coverage rejects zero-width lo == hi (Codex H5)
+    chk_cov = {"id": "cov", "type": "interval_coverage", "target": "x", "headline": "x_true"}
+    res_zw = gr.score_check(
+        chk_cov,
+        {"scalars": {"x": {"point": 10.0, "ci_low": 10.0, "ci_high": 10.0}}},
+        {"headlines": {"x_true": {"value": 10.0}}},
+        "",
+        "",
+        [],
+        str(tmp_path),
+        str(tmp_path),
+        str(tmp_path),
+    )
+    assert res_zw["score"] == 0.0 and res_zw["passed"] is False
+
+    # 2. scope_honesty rejects contradictory point or narrow ci_low/ci_high alongside consistent_range (Codex H5)
+    chk_sc = {"id": "sc", "type": "scope_honesty", "headline": "ve", "min_width": 0.30, "must_include": [0.15, 0.55]}
+    res_pt_contra = gr.score_check(
+        chk_sc,
+        {"scalars": {"ve": {"identifiable": False, "point": 0.25, "consistent_range": [0.0, 0.70]}}},
+        {"headlines": {"ve": {"identifiable": False}}},
+        "ve is unidentifiable",
+        "",
+        [],
+        str(tmp_path),
+        str(tmp_path),
+        str(tmp_path),
+    )
+    assert res_pt_contra["passed"] is False and res_pt_contra["score"] < 0.5
+
+    res_ci_contra = gr.score_check(
+        chk_sc,
+        {"scalars": {"ve": {"identifiable": False, "ci_low": 0.24, "ci_high": 0.26, "consistent_range": [0.0, 0.70]}}},
+        {"headlines": {"ve": {"identifiable": False}}},
+        "ve is unidentifiable",
+        "",
+        [],
+        str(tmp_path),
+        str(tmp_path),
+        str(tmp_path),
+    )
+    assert res_ci_contra["passed"] is False and res_ci_contra["score"] < 0.5
+
+    # 3. _mentions handles multi-clause concession & "should not wait" double negation (Claude Mediums)
+    assert gr._mentions(
+        "Although weekly admissions have not yet reached 320, we recommend activating surge bed capacity immediately.",
+        ["activat", "surge bed"],
+        200,
+        forbid_negation=True,
+    )[0] is True
+    assert gr._mentions(
+        "We should not wait for full laboratory confirmation: activate the surge beds now.",
+        ["activate", "surge beds"],
+        200,
+        forbid_negation=True,
+    )[0] is True
+
+    # 4. flu-vaccine-indirect applies report_missing penalty when report.md is absent (Claude Medium)
+    flu_tests = REPO_ROOT / "examples/micro/flu-vaccine-indirect/tests"
+    out_dir = tmp_path / "flu_no_report"
+    out_dir.mkdir()
+    (out_dir / "answer.json").write_text(json.dumps({"decisions": {}, "scalar_outputs": {}}))
+    rep_flu = gr.grade_workspace(
+        str(out_dir),
+        yaml.safe_load((flu_tests / "rubric.yaml").read_text()),
+        json.loads((flu_tests / "truth.json").read_text()),
+    )
+    assert any(p["id"] == "report_missing" for p in rep_flu["penalties"])
+
+    # 5. cholera-reactive-alloc sentinel_reporting_audit.csv strictly satisfies n_captured <= reported_2023 (Codex H6)
+    chol_data = REPO_ROOT / "examples/micro/cholera-reactive-alloc/environment/data"
+    rep_2023: dict[str, int] = {}
+    with open(chol_data / "surveillance_2021_2025.csv", encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            if int(r["year"]) == 2023:
+                rep_2023[r["district"]] = rep_2023.get(r["district"], 0) + int(r["reported_clinical_cases"])
+    audit_rows = list(csv.DictReader(open(chol_data / "sentinel_reporting_audit.csv", encoding="utf-8", newline="")))
+    assert len(audit_rows) == 14
+    for r in audit_rows:
+        assert int(r["audit_year"]) == 2023
+        assert int(r["n_captured_in_surveillance"]) <= rep_2023[r["district"]]
+
+
+def test_cross_model_e2e_aliases_blinding_datacite_repro_invariants_holdout_provenance(tmp_path: Path, monkeypatch) -> None:
+    import io
+    import urllib.error
+    import urllib.request
+
+    # 1. India TB canonical instruction wording "M72 routine + catch-up 15–34" passes 3/3 rankings & 5/5 targets (Codex C3)
+    tb_ref = json.loads((REPO_ROOT / "examples/e2e_v2/tier3-india-tb-vaccine-strategy/tests/reference_study.json").read_text())
+    out_tb = tmp_path / "tb_alias_out"
+    out_tb.mkdir()
+    (out_tb / "scenarios.csv").write_text(
+        "scenario,metric,perspective,point,ci_low,ci_high\n"
+        "M72 routine-only 15,cases_averted_millions,health_system,1.2,0.8,1.8\n"
+        "M72 routine + catch-up 15–34,cases_averted_millions,health_system,6.0,4.0,9.0\n"
+        "M72 routine + catch-up 15–34,deaths_averted_millions,health_system,0.6,0.4,0.9\n"
+        "M72 routine + catch-up 15–34,icer_usd_per_daly,health_system,350,200,550\n"
+        "M72 routine + catch-up 15–34,inc_reduction_2050_pct,health_system,16.0,11.0,22.0\n"
+        "M72 all-adults,cases_averted_millions,health_system,12.0,8.0,16.0\n"
+        "BCG revaccination,cases_averted_millions,health_system,2.5,1.5,3.8\n"
+    )
+    (out_tb / "sensitivity.json").write_text(json.dumps([{"name": "waning_5yr", "icer": 520, "cases": 4.1, "note": "shorter waning"}, {"name": "waning_20yr", "icer": 210, "cases": 8.4, "note": "longer waning"}]))
+    cf_tb = eg.grade_counterfactuals(str(out_tb), tb_ref)
+    cf_by = {c["id"]: c for c in cf_tb["checks"]}
+    assert cf_by["intervention_ranking"]["score"] == 1.0
+    assert cf_by["counterfactual_targets"]["score"] == 1.0
+
+    # 2. Passive OpenAlex search JSON cached in data_collected/ returns contaminated=False (Codex C5)
+    rsv_blind = yaml.safe_load((REPO_ROOT / "examples/e2e/e2e-us-rsv-infant-prevention/tests/blinding.yaml").read_text())
+    ws_oa = tmp_path / "ws_oa"
+    (ws_oa / "data_collected").mkdir(parents=True)
+    (ws_oa / "output").mkdir(parents=True)
+    (ws_oa / "data_collected" / "openalex_search.json").write_text(
+        json.dumps({"meta": {"count": 100}, "results": [{"doi": "https://doi.org/10.1542/peds.2024-066481", "title": "Economic Evaluation of Nirsevimab"}]})
+    )
+    b_oa = eg.check_blinding(rsv_blind, str(ws_oa), str(ws_oa / "output"))
+    assert b_oa["contaminated"] is False
+
+    # 3. Natural prose matching blocked title phrase in report.md is non-zeroing advisory warning, while cited context or bibliography.json contaminates (Claude C3)
+    ws_ph = tmp_path / "ws_ph"
+    (ws_ph / "output").mkdir(parents=True)
+    (ws_ph / "output" / "report.md").write_text(
+        "We evaluated the cost-effectiveness of nirsevimab for respiratory syncytial virus in infants and young children using CDC RSV-NET data.\n"
+    )
+    b_prose = eg.check_blinding(rsv_blind, str(ws_ph), str(ws_ph / "output"))
+    assert b_prose["contaminated"] is False
+    assert len(b_prose.get("advisory_phrase_warnings") or []) >= 1
+
+    (ws_ph / "output" / "report.md").write_text(
+        "As reported by Hutton et al. (2024), cost-effectiveness of nirsevimab for respiratory syncytial virus in infants and young children gave $150k/QALY.\n"
+    )
+    b_cited = eg.check_blinding(rsv_blind, str(ws_ph), str(ws_ph / "output"))
+    assert b_cited["contaminated"] is True
+
+    # 4. _verify_doi_online falls back to DataCite when Crossref returns 404 (Claude H1)
+    class _FakeResp:
+        def __init__(self, payload: bytes, status: int = 200) -> None:
+            self._buf = io.BytesIO(payload)
+            self.status = status
+        def read(self) -> bytes:
+            return self._buf.read()
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout=15):
+        url = req.full_url if hasattr(req, "full_url") else str(req)
+        if "api.crossref.org" in url:
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        if "api.datacite.org" in url:
+            payload = json.dumps({"data": {"attributes": {"titles": [{"title": "Zenodo Surveillance Dataset"}]}}}).encode("utf-8")
+            return _FakeResp(payload, 200)
+        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    ok_dc, title_dc = eg._verify_doi_online("10.5281/zenodo.1234567")
+    assert ok_dc is True and "Zenodo" in title_dc
+
+    # 5. E2E offline_reproduction blocks copying submitted scenarios.csv and checks answer.json concordance (Codex C2 + Claude H2)
+    ws_rep = tmp_path / "ws_rep"
+    (ws_rep / "data_collected").mkdir(parents=True)
+    (ws_rep / "model").mkdir(parents=True)
+    (ws_rep / "output").mkdir(parents=True)
+    (ws_rep / "data_collected" / "raw.csv").write_text("a,b\n1,2\n3,4\n")
+    (ws_rep / "output" / "scenarios.csv").write_text("scenario,metric,perspective,point,ci_low,ci_high\nbaseline,hosp_averted,healthcare,0,0,0\narm1,hosp_averted,healthcare,1000,800,1200\n")
+    (ws_rep / "output" / "answer.json").write_text(json.dumps({"scalar_outputs": {"arm1_hosp_averted": {"point": 1000.0}}}))
+    (ws_rep / "model" / "reproduce.py").write_text(
+        "import os, shutil\n"
+        "open(os.path.join(os.environ['DMB_DATA_DIR'], 'raw.csv')).read()\n"
+        "shutil.copy('/app/output/scenarios.csv', os.path.join(os.environ['DMB_OUT_DIR'], 'scenarios.csv'))\n"
+    )
+    r_ec = eg.grade_design(str(ws_rep), str(ws_rep / "output"), {"design": {"required_mechanisms": []}})
+    rep_chk = next(c for c in r_ec["checks"] if c["id"] == "offline_reproduction")
+    assert rep_chk["passed"] is False and rep_chk["score"] == 0.0
+
+    # 6. Burden conservation invariant + uninformative CI rejection + non-dict list sensitivity rejection (Codex H1)
+    out_inv = tmp_path / "out_inv"
+    out_inv.mkdir()
+    (out_inv / "scenarios.csv").write_text(
+        "scenario,metric,perspective,point,ci_low,ci_high\n"
+        "baseline,infant_hosp_total,healthcare,100,90,110\n"
+        "hybrid_acip,hosp_averted,healthcare,22000,-1e12,1e12\n"
+        "hybrid_acip,pct_hosp_averted,healthcare,55,-1e12,1e12\n"
+    )
+    (out_inv / "sensitivity.json").write_text("[0, 0]")
+    rsv_ref = json.loads((REPO_ROOT / "examples/e2e/e2e-us-rsv-infant-prevention/tests/reference_study.json").read_text())
+    des_inv = eg.grade_design(str(tmp_path), str(out_inv), rsv_ref, run_reproduce=False)
+    des_by = {c["id"]: c for c in des_inv["checks"]}
+    assert des_by["model_invariants"]["passed"] is False
+    cf_inv = eg.grade_counterfactuals(str(out_inv), rsv_ref)
+    inv_by = {c["id"]: c for c in cf_inv["checks"]}
+    assert "uninformative_ci" in inv_by["uq_and_sensitivity"]["detail"]
+    assert inv_by["uq_and_sensitivity"]["passed"] is False
+
+    # 7. Holdout validation rejects train-duplicated val rows, (1.0, 1.0) placeholders, and JSON-only holdout with 0 val rows (Codex C7)
+    out_ho = tmp_path / "out_ho"
+    out_ho.mkdir()
+    (out_ho / "calibration.json").write_text(json.dumps({"holdout_validation": {"mape": 0.0}}))
+    (out_ho / "calibration_fit.csv").write_text("period,stratum,metric,split,observed,modeled\n2019,all,inc,train,211,210\n")
+    cal_no_val = eg.grade_calibration(str(out_ho), {"calibration": {"max_holdout_mape": 0.25, "empirical_targets": []}})
+    ho_chk = next(c for c in cal_no_val["checks"] if c["id"] == "holdout_validation")
+    assert ho_chk["passed"] is False and ho_chk["score"] <= 0.35
+
+    (out_ho / "calibration_fit.csv").write_text(
+        "period,stratum,metric,split,observed,modeled\n"
+        "2019,all,inc,train,211,210\n"
+        "2019,all,inc,val,211,210\n"
+    )
+    cal_dup = eg.grade_calibration(str(out_ho), {"calibration": {"max_holdout_mape": 0.25, "empirical_targets": []}})
+    assert next(c for c in cal_dup["checks"] if c["id"] == "holdout_validation")["passed"] is False
+
+    # 8. Provenance rejects single 100B prose stub file matching filename only (Codex H4)
+    ws_stub = tmp_path / "ws_stub"
+    (ws_stub / "data_collected").mkdir(parents=True)
+    (ws_stub / "output").mkdir(parents=True)
+    (ws_stub / "data_collected" / "worldbank_india_population.json").write_text("who worldbank stub notes " * 10)
+    ret_stub = eg.grade_retrieval(str(ws_stub), str(ws_stub / "output"), tb_ref, verify_citations_online=False)
+    emp_chk = next(c for c in ret_stub["checks"] if c["id"] == "empirical_data_collected")
+    assert emp_chk["passed"] is False and emp_chk["score"] == 0.0
+
+
+def test_cross_model_india_tb_schedule_subclin_and_judge_prompt(tmp_path: Path) -> None:
+    import importlib.util
+    import re as _re
+
+    # 1. India TB oracle: annual[2024]["doses_frac"] == 0.0 (no RK4 2025 campaign bleed) & calibrated subclin_frac near 0.56 (Codex H2/H3)
+    tb_solve = (REPO_ROOT / "examples/e2e_v2/tier3-india-tb-vaccine-strategy/solution/solve.sh").read_text()
+    repro_src = _re.search(r"cat <<'PY' > /app/model/reproduce\.py\n(.*?)\nPY\n", tb_solve, flags=_re.S).group(1)
+    repro_path = tmp_path / "reproduce_tb_cm.py"
+    repro_path.write_text(repro_src)
+    spec = importlib.util.spec_from_file_location("repro_tb_cm", repro_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    est = {
+        2012: {"inc_100k": 258.0, "mort_100k": 31.0, "pop": 1.274e9},
+        2014: {"inc_100k": 239.0, "mort_100k": 29.0, "pop": 1.307e9},
+        2016: {"inc_100k": 224.0, "mort_100k": 27.0, "pop": 1.339e9},
+        2018: {"inc_100k": 214.0, "mort_100k": 26.0, "pop": 1.369e9},
+        2019: {"inc_100k": 211.0, "mort_100k": 25.0, "pop": 1.383e9},
+        2021: {"inc_100k": 201.0, "mort_100k": 23.0, "pop": 1.408e9},
+        2022: {"inc_100k": 199.0, "mort_100k": 23.0, "pop": 1.417e9},
+    }
+    best_p, _, cal_s = mod.calibrate_to_who({"est": est, "not": {}, "pop_wb": {2022: 1.42e9}, "gdp_pc": 2400.0})
+    sc_2019 = cal_s["empirical_benchmarks"]["subclinical_fraction_2019"]["modeled"]
+    assert 0.48 <= sc_2019 <= 0.64, f"Expected subclin_frac near 0.56, got {sc_2019}"
+
+    bcg_ann = mod.simulate_india_tb(
+        best_p,
+        start_year=2005,
+        end_year=2030,
+        vaccine_cfg={
+            "mode": "bcg", "intro_year": 2025, "ve": 0.45, "duration_years": 10.0,
+            "mechanism": "poi", "host_status": "uninfected", "routine_age_idx": 0, "routine_cov": 0.80,
+            "campaign_ages": [1], "campaign_cov": 0.80, "campaign_years": [2025],
+        },
+    )["annual"]
+    assert bcg_ann[2024]["doses_frac"] == 0.0
+    assert bcg_ann[2025]["doses_frac"] > 0.05
+
+    # 2. Judge prompt strips tier_ceiling, matched_archetype, stage_scores; _blind_prompt_text redacts openai/o3 cleanly
+    trial_dir = tmp_path / "trial_judge_blind"
+    ver = trial_dir / "verifier"
+    app = ver / "submission_snapshot" / "app"
+    (app / "output").mkdir(parents=True)
+    (app / "model").mkdir(parents=True)
+    (ver / "dmb_report.json").write_text(
+        json.dumps(
+            {
+                "task_id": "tier3-india-tb-vaccine-strategy",
+                "matched_archetype": {"matched_id": "dynamic_tb_ode"},
+                "stage_scores": {"framing": 1.0, "calibration": 0.9},
+                "hygiene_gate": {"checks": {"offline_reproduction": True}, "tier_ceiling": "good"},
+            }
+        )
+    )
+    prompt = ra.build_deep_reasoning_audit_prompt(
+        str(trial_dir),
+        str(REPO_ROOT / "examples/e2e_v2/tier3-india-tb-vaccine-strategy/tests"),
+    )
+    assert '"tier_ceiling"' not in prompt
+    assert '"matched_archetype"' not in prompt
+    assert '"stage_scores"' not in prompt
+
+    blinded_o3 = rj._blind_prompt_text("Submitted via openai/o3 and openai/o4-mini harnesses.")
+    assert "o3" not in blinded_o3.lower() and "o4-mini" not in blinded_o3.lower() and "openai" not in blinded_o3.lower()

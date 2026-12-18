@@ -291,12 +291,19 @@ def load_arm_results(jobs_dir: str) -> dict[str, list[dict[str, Any]]]:
     if not os.path.isdir(jobs_dir):
         raise FileNotFoundError(f"Jobs directory not found: {jobs_dir}")
     by_task: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for dp, _, files in sorted(os.walk(jobs_dir)):
+    for dp, dirs, files in sorted(os.walk(jobs_dir)):
+        # Never descend into agent-controlled submission snapshots or agent scratch directories!
+        dirs[:] = [d for d in sorted(dirs) if d not in {"submission_snapshot", "agent", "__pycache__", ".git"}]
         if "dmb_report.json" not in files:
+            continue
+        # Only trust verifier/dmb_report.json (or a direct flat test fixture with no snapshot ancestor)
+        norm_parts = os.path.normpath(dp).split(os.sep)
+        if "submission_snapshot" in norm_parts or "agent" in norm_parts:
             continue
         rep_path = os.path.join(dp, "dmb_report.json")
         try:
-            rep = json.load(open(rep_path, encoding="utf-8"))
+            with open(rep_path, encoding="utf-8") as rf:
+                rep = json.load(rf)
         except Exception:
             continue
         if not isinstance(rep, dict):
@@ -312,9 +319,11 @@ def load_arm_results(jobs_dir: str) -> dict[str, list[dict[str, Any]]]:
         if qg is None:
             qg = q
         ql = _safe_float(rep.get("quality_living"))
+        canonical_reward = ql if ql is not None else qg
         by_task[task_id].append({
             "task_id": task_id,
             "trial_name": os.path.basename(os.path.dirname(os.path.abspath(dp))),
+            "reward": canonical_reward,
             "quality": q,
             "quality_gated": qg,
             "quality_living": ql,
@@ -485,7 +494,12 @@ def compute_pareto_summary(arm_summaries: list[dict[str, Any]]) -> list[dict[str
 def _summarize_task_trials(trials: list[dict[str, Any]], metric: str) -> dict[str, Any]:
     vals = []
     for t in trials:
-        v = _safe_float(t.get(metric))
+        if metric in ("reward", "primary"):
+            v = _safe_float(t.get("reward"))
+            if v is None:
+                v = _safe_float(t.get("quality_living"))
+        else:
+            v = _safe_float(t.get(metric))
         if v is None:
             v = _safe_float(t.get("quality_gated")) or 0.0
         vals.append(v)
@@ -507,7 +521,7 @@ def compare_arms(
     arm_b_dir: str,
     *,
     arm_names: tuple[str, str] = ("Arm A", "Arm B"),
-    metric: str = "quality_gated",
+    metric: str = "reward",
     pass_threshold: float = 0.70,
     n_bootstrap: int = 10_000,
     seed: int = 42,

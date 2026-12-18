@@ -1098,7 +1098,7 @@ def build_deep_reasoning_audit_prompt(
                 "reasoning_failure_modes": anatomy.get("reasoning_failure_modes") or [],
                 "core_uncertainties": dossier.get("core_uncertainties") or [],
                 "registered_archetypes": [
-                    {"id": a["id"], "tier_ceiling": a.get("tier_ceiling"), "label": a.get("label")}
+                    {"id": a["id"], "label": a.get("label")}
                     for a in (rubric.get("solution_archetypes") or [])
                 ],
                 "prior_adjudication_cases": task_cases,
@@ -1107,13 +1107,11 @@ def build_deep_reasoning_audit_prompt(
         ),
         "",
         "## 2. OBJECTIVE VERIFIER DIAGNOSTICS & CODE-EXECUTED QUANTITATIVE FORENSICS",
-        "(Note: deterministic tier/headline score and tier ceilings intentionally withheld to prevent anchoring bias.)",
+        "(Note: deterministic tier/headline score, stage scores, matched archetype, and tier ceilings are intentionally withheld to prevent anchoring bias.)",
         json.dumps(
             {
                 "task_id": rep.get("task_id"),
                 "hygiene_checks": (rep.get("hygiene_gate") or {}).get("checks"),
-                "matched_archetype": rep.get("matched_archetype"),
-                "stage_scores": rep.get("stage_scores"),
                 "automated_forensics": forensics,
                 "quantitative_forensics": quant_forensics,
             },

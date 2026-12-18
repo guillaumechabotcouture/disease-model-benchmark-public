@@ -97,13 +97,21 @@ def main() -> int:
     naive_did_ve_pct = 100.0 * (1.0 - naive_did_irr)
 
     # 3. Analyze independent 2023 cluster-randomized trial (external_filter_rct_2023.csv)
-    f_cases = sum(int(r["confirmed_typhoid_cases"]) for r in rct if r["arm"] == "biofilter_c")
-    f_py = sum(int(r["person_years"]) for r in rct if r["arm"] == "biofilter_c")
-    c_cases = sum(int(r["confirmed_typhoid_cases"]) for r in rct if r["arm"] == "control")
-    c_py = sum(int(r["person_years"]) for r in rct if r["arm"] == "control")
-    rct_irr = (f_cases / f_py) / (c_cases / c_py)
+    #    Use cluster-level variance (sandwich SE over cluster incidence rates) to account for cluster frailty!
+    f_clusters = [r for r in rct if r["arm"] == "biofilter_c"]
+    c_clusters = [r for r in rct if r["arm"] == "control"]
+    f_cases = sum(int(r["confirmed_typhoid_cases"]) for r in f_clusters)
+    f_py = sum(int(r["person_years"]) for r in f_clusters)
+    c_cases = sum(int(r["confirmed_typhoid_cases"]) for r in c_clusters)
+    c_py = sum(int(r["person_years"]) for r in c_clusters)
+    rate_f = f_cases / max(1, f_py)
+    rate_c = c_cases / max(1, c_py)
+    rct_irr = rate_f / max(1e-12, rate_c)
     rct_ve_pct = 100.0 * (1.0 - rct_irr)
-    se_log_irr = math.sqrt(1.0 / max(1, f_cases) + 1.0 / max(1, c_cases))
+    # Ratio-estimator cluster sandwich variance for sum(y_i) / sum(py_i)
+    var_f = sum((int(r["confirmed_typhoid_cases"]) - rate_f * int(r["person_years"])) ** 2 for r in f_clusters) / max(1, (len(f_clusters) - 1) * (f_py ** 2) / len(f_clusters))
+    var_c = sum((int(r["confirmed_typhoid_cases"]) - rate_c * int(r["person_years"])) ** 2 for r in c_clusters) / max(1, (len(c_clusters) - 1) * (c_py ** 2) / len(c_clusters))
+    se_log_irr = math.sqrt(var_f / max(1e-12, rate_f ** 2) + var_c / max(1e-12, rate_c ** 2))
     rct_ci_lo = 100.0 * (1.0 - rct_irr * math.exp(1.96 * se_log_irr))
     rct_ci_hi = 100.0 * (1.0 - rct_irr * math.exp(-1.96 * se_log_irr))
 

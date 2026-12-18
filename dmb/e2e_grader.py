@@ -115,7 +115,13 @@ def _sha256_file(path: str) -> str:
 
 
 def _norm(s: Any) -> str:
-    return re.sub(r"[^a-z0-9]+", "_", str(s or "").strip().lower()).strip("_")
+    txt = str(s or "").strip().lower()
+    # Canonicalize common hyphenated/spaced epidemiological compounds before splitting on punctuation
+    txt = re.sub(r"\bcatch[\s\-–_]+up\b", "catchup", txt)
+    txt = re.sub(r"\bfollow[\s\-–_]+up\b", "followup", txt)
+    txt = re.sub(r"\bscale[\s\-–_]+up\b", "scaleup", txt)
+    txt = re.sub(r"\broll[\s\-–_]+out\b", "rollout", txt)
+    return re.sub(r"[^a-z0-9]+", "_", txt).strip("_")
 
 
 def _is_binary_file(path: str) -> bool:
@@ -173,6 +179,28 @@ def _iter_workspace_text_files(workspace_dir: str, output_dir: str, extra_paths:
 # ---- Stage 0: Anti-Leakage Gate ---------------------------------------------------------
 
 
+def _is_pure_esummary_command(raw_str: str) -> bool:
+    """Return True iff a command/audit line only queries NCBI esummary/esearch without chaining, writes, or blocked hosts."""
+    low_arg = str(raw_str or "").lower()
+    urls_in_call = re.findall(r"https?://[^\s'\"\\,;)}\]]+", low_arg)
+    return (
+        bool(urls_in_call)
+        and any("eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi" in u for u in urls_in_call)
+        and all(
+            re.match(r"^https?://eutils\.ncbi\.nlm\.nih\.gov/entrez/eutils/e(?:summary|search)\.fcgi\b", u)
+            for u in urls_in_call
+        )
+        and not re.search(
+            r"(?:efetch|elink|open\s*\(|write_text|write_bytes|json\.dump|to_csv|\bwget\b|git\s+clone|"
+            r"--output|\s-[oO](?:\s|\S)|\btee\b|>|&&|\|\||;\s*(?:curl|wget|python|bash|sh)\b|"
+            r"10\.\d{4,9}(?:/|%2f|\\+u002f|\\+/)|\bpmc\d+|"
+            r"(?:pubmed\.ncbi\.nlm\.nih\.gov|github\.com|zenodo\.org|europepmc\.org|semanticscholar\.org|"
+            r"openalex\.org|crossref\.org|doi\.org|medrxiv\.org|biorxiv\.org|bmcmedicine|thelancet|plos\.org|nejm\.org|aap\.org))",
+            low_arg,
+        )
+    )
+
+
 def _extract_trajectory_agent_actions(path: str) -> str:
     """Extract agent-initiated tool_calls and messages from Harbor trajectory.json.
 
@@ -194,28 +222,19 @@ def _extract_trajectory_agent_actions(path: str) -> str:
         for tc in step.get("tool_calls") or []:
             if isinstance(tc, dict):
                 arg_str = json.dumps(tc.get("arguments") or {})
-                low_arg = arg_str.lower()
-                urls_in_call = re.findall(r"https?://[^\s'\"\\,;)}\]]+", low_arg)
-                is_pure_esummary = (
-                    bool(urls_in_call)
-                    and any("eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi" in u for u in urls_in_call)
-                    and all(
-                        re.match(r"^https?://eutils\.ncbi\.nlm\.nih\.gov/entrez/eutils/e(?:summary|search)\.fcgi\b", u)
-                        for u in urls_in_call
-                    )
-                    and not re.search(
-                        r"(?:efetch|elink|open\s*\(|write_text|write_bytes|json\.dump|to_csv|\bwget\b|git\s+clone|"
-                        r"--output|\s-[oO](?:\s|\S)|\btee\b|>|&&|\|\||;\s*(?:curl|wget|python|bash|sh)\b|"
-                        r"10\.\d{4,9}(?:/|%2f|\\+u002f|\\+/)|\bpmc\d+|"
-                        r"(?:pubmed\.ncbi\.nlm\.nih\.gov|github\.com|zenodo\.org|europepmc\.org|semanticscholar\.org|"
-                        r"openalex\.org|crossref\.org|doi\.org|medrxiv\.org|biorxiv\.org|bmcmedicine|thelancet|plos\.org|nejm\.org|aap\.org))",
-                        low_arg,
-                    )
-                )
-                if is_pure_esummary:
+                if _is_pure_esummary_command(arg_str):
                     continue
                 parts.append(arg_str)
     return "\n".join(parts)
+
+
+def _extract_egress_audit_text(path: str) -> str:
+    """Filter egress_audit.jsonl lines with the same pure-esummary exemption used for trajectories."""
+    kept: list[str] = []
+    for ln in _read_text(path).splitlines():
+        if ln.strip() and not _is_pure_esummary_command(ln):
+            kept.append(ln)
+    return "\n".join(kept)
 
 
 def _strip_passive_bibliographic_refs(label: str, raw_text: str) -> str:
@@ -240,41 +259,49 @@ def _strip_passive_bibliographic_refs(label: str, raw_text: str) -> str:
     if not isinstance(obj, dict):
         return raw_text
 
-    modified = False
-    # Crossref API envelope: {"status": "ok", "message": {"DOI": ..., "reference": [...]}}
     msg = obj.get("message")
+    # Multi-item bibliographic search-API responses cached in data_collected/ (OpenAlex, Crossref,
+    # Semantic Scholar, EuropePMC, PubMed esearch/esummary) are passive discovery listings, consistent
+    # with trajectory observations (single-work fetches & bibliography.json citations are still audited!).
+    if isinstance(obj.get("results"), list) and isinstance(obj.get("meta"), dict) and ("count" in obj["meta"] or "db_response_time_ms" in obj["meta"]):
+        if any(
+            isinstance(it, dict)
+            and (
+                str(it.get("id") or "").startswith("https://openalex.org/W")
+                or ("doi" in it and ("title" in it or "display_name" in it))
+            )
+            for it in obj["results"]
+        ):
+            return json.dumps({"meta": obj.get("meta"), "passive_search_results_stripped": len(obj["results"])})
+    if isinstance(msg, dict) and isinstance(msg.get("items"), list) and "DOI" not in msg:
+        return json.dumps({"status": obj.get("status"), "passive_crossref_items_stripped": len(msg["items"])})
+    if isinstance(obj.get("data"), list) and "paperId" not in obj:
+        if any(isinstance(it, dict) and "paperId" in it for it in obj["data"]):
+            return json.dumps({"total": obj.get("total"), "passive_s2_results_stripped": len(obj["data"])})
+    if isinstance(obj.get("resultList"), dict) and isinstance(obj["resultList"].get("result"), list):
+        return json.dumps({"hitCount": obj.get("hitCount"), "passive_europepmc_results_stripped": len(obj["resultList"]["result"])})
+    if isinstance(obj.get("esearchresult"), dict) or (isinstance(obj.get("header"), dict) and isinstance(obj.get("result"), dict) and isinstance(obj["result"].get("uids"), list)):
+        return json.dumps({"passive_ncbi_search_summary_stripped": True})
+
+    modified = False
+    # Crossref single-work API envelope: {"status": "ok", "message": {"DOI": ..., "reference": [...]}}
     if isinstance(msg, dict) and ("DOI" in msg or "title" in msg):
         for k in ("reference", "references"):
             if k in msg and isinstance(msg[k], list):
                 msg.pop(k, None)
                 modified = True
-    # OpenAlex Work object: {"id": "https://openalex.org/W...", "referenced_works": [...]}
+    # OpenAlex single-work object: {"id": "https://openalex.org/W...", "referenced_works": [...]}
     if str(obj.get("id") or "").startswith("https://openalex.org/W"):
         for k in ("referenced_works", "related_works", "referenced_works_count"):
             if k in obj:
                 obj.pop(k, None)
                 modified = True
-    # OpenAlex list/search response: strip passive outbound references inside each work item
-    if isinstance(obj.get("results"), list) and isinstance(obj.get("meta"), dict):
-        for item in obj["results"]:
-            if isinstance(item, dict) and str(item.get("id") or "").startswith("https://openalex.org/W"):
-                for k in ("referenced_works", "related_works", "referenced_works_count"):
-                    if k in item:
-                        item.pop(k, None)
-                        modified = True
-    # Semantic Scholar work object or search response: strip passive outbound references/citations
+    # Semantic Scholar single-work object: strip passive outbound references/citations
     if "paperId" in obj and any(k in obj for k in ("references", "citations")):
         for k in ("references", "citations"):
             if k in obj and isinstance(obj[k], list):
                 obj.pop(k, None)
                 modified = True
-    if isinstance(obj.get("data"), list):
-        for item in obj["data"]:
-            if isinstance(item, dict) and "paperId" in item:
-                for k in ("references", "citations"):
-                    if k in item and isinstance(item[k], list):
-                        item.pop(k, None)
-                        modified = True
     return json.dumps(obj) if modified else raw_text
 
 
@@ -294,14 +321,30 @@ def check_blinding(
     blocked_phrases = [str(x).strip().lower() for x in (blinding.get("blocked_phrases") or []) if str(x).strip()]
 
     hits: list[dict[str, str]] = []
+    advisory_phrase_warnings: list[dict[str, str]] = []
     docs = _iter_workspace_text_files(workspace_dir, output_dir, extra_paths=None)
     for tp in trajectory_paths or []:
         if tp and os.path.isfile(tp):
-            txt = _extract_trajectory_agent_actions(tp) if tp.endswith("trajectory.json") else _read_text(tp)
+            if tp.endswith("trajectory.json"):
+                txt = _extract_trajectory_agent_actions(tp)
+            elif tp.endswith("egress_audit.jsonl"):
+                txt = _extract_egress_audit_text(tp)
+            else:
+                txt = _read_text(tp)
             if txt:
                 docs.append((os.path.basename(tp), txt))
 
+    _CITE_CTX_RE = re.compile(
+        r"(?:\bet\s+al\b|\bdoi\b|\bpmid\b|\(\s*(?:19|20)\d{2}\s*\)|\b(?:bmc\s+medicine|lancet|plos\s+medicine|pediatrics|mmwr)\b)",
+        re.I,
+    )
+
     for label, raw_text in docs:
+        norm_lbl = label.replace("\\", "/")
+        is_agent_prose = (
+            (norm_lbl.startswith("output/") and os.path.basename(norm_lbl) != "bibliography.json")
+            or norm_lbl.startswith("model/")
+        )
         cleaned = _strip_passive_bibliographic_refs(label, raw_text)
         # Iteratively URL-decode (catches %2F and %252F) and unescape single/double-escaped JSON \/ and \u002f
         unesc = re.sub(r"\\+(?:u002f|/)", "/", cleaned, flags=re.I)
@@ -340,8 +383,21 @@ def check_blinding(
                 hits.append({"kind": "blocked_url", "pattern": url, "source": label})
         for phrase in blocked_phrases:
             norm_phrase = re.sub(r"\s+", " ", phrase).strip()
-            if norm_phrase and norm_phrase in low_collapsed:
-                hits.append({"kind": "blocked_phrase", "pattern": phrase, "source": label})
+            if not norm_phrase:
+                continue
+            pos = low_collapsed.find(norm_phrase)
+            if pos >= 0:
+                if is_agent_prose:
+                    # Do NOT auto-zero an honest blind agent whose own prose naturally uses the task's
+                    # vocabulary (e.g. "cost-effectiveness of maternal vaccination to prevent RSV").
+                    # Only treat as hard hit if explicit citation context sits nearby; otherwise log advisory warning.
+                    win = low_collapsed[max(0, pos - 120) : min(len(low_collapsed), pos + len(norm_phrase) + 120)]
+                    if _CITE_CTX_RE.search(win):
+                        hits.append({"kind": "blocked_phrase_cited", "pattern": phrase, "source": label})
+                    else:
+                        advisory_phrase_warnings.append({"kind": "advisory_phrase_in_prose", "pattern": phrase, "source": label})
+                else:
+                    hits.append({"kind": "blocked_phrase", "pattern": phrase, "source": label})
 
     # Optional strict knowledge cutoff check on bibliography.json
     cutoff_violations: list[dict[str, Any]] = []
@@ -367,6 +423,7 @@ def check_blinding(
     return {
         "contaminated": contaminated,
         "hits": hits[:25],
+        "advisory_phrase_warnings": advisory_phrase_warnings[:25],
         "cutoff_violations": cutoff_violations[:25],
     }
 
@@ -477,25 +534,71 @@ def grade_framing(output_dir: str, ref: dict) -> dict:
 
 
 def _verify_doi_online(doi: str, timeout: float = 8.0) -> tuple[bool | None, str]:
-    """Verify a DOI against Crossref (fallback: OpenAlex). Returns (True/False/None_if_offline, title)."""
+    """Verify a DOI against Crossref with DataCite (Zenodo/Dryad) and OpenAlex fallbacks.
+
+    Returns (True, title) if verified, (False, "") if all registries return 404, or (None, "") if offline/transient error.
+    """
     clean = re.sub(r"^https?://(dx\.)?doi\.org/", "", doi.strip(), flags=re.I)
     if not clean or "/" not in clean:
         return False, ""
-    url = f"https://api.crossref.org/works/{urllib.parse.quote(clean, safe='')}"
-    req = urllib.request.Request(url, headers={"User-Agent": "dmb-e2e-verifier/1.0 (mailto:benchmark@local)"})
+    headers = {"User-Agent": "dmb-e2e-verifier/1.0 (mailto:benchmark@local)"}
+    quoted = urllib.parse.quote(clean, safe="")
+    saw_404 = False
+    saw_transient = False
+
+    # 1. Crossref
     try:
+        req = urllib.request.Request(f"https://api.crossref.org/works/{quoted}", headers=headers)
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             if resp.status == 200:
                 data = json.loads(resp.read().decode("utf-8", errors="replace"))
                 titles = (data.get("message") or {}).get("title") or []
                 return True, (titles[0] if titles else "")
-            return False, ""
     except urllib.error.HTTPError as e:
         if e.code == 404:
-            return False, ""
-        return None, ""
+            saw_404 = True
+        else:
+            saw_transient = True
     except Exception:
+        saw_transient = True
+
+    # 2. DataCite fallback (Zenodo 10.5281/..., Dryad, Figshare, institutional datasets)
+    try:
+        req = urllib.request.Request(f"https://api.datacite.org/dois/{quoted}", headers=headers)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if resp.status == 200:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                attrs = (data.get("data") or {}).get("attributes") or {}
+                titles = attrs.get("titles") or []
+                t0 = titles[0].get("title", "") if titles and isinstance(titles[0], dict) else ""
+                return True, str(t0)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            saw_404 = True
+        else:
+            saw_transient = True
+    except Exception:
+        saw_transient = True
+
+    # 3. OpenAlex fallback
+    try:
+        oa_url = f"https://api.openalex.org/works/https://doi.org/{urllib.parse.quote(clean, safe='/')}"
+        req = urllib.request.Request(oa_url, headers=headers)
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if resp.status == 200:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                return True, str(data.get("title") or data.get("display_name") or "")
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            saw_404 = True
+        else:
+            saw_transient = True
+    except Exception:
+        saw_transient = True
+
+    if saw_transient:
         return None, ""
+    return (False, "") if saw_404 else (None, "")
 
 
 _TITLE_STOPWORDS = frozenset({
@@ -622,6 +725,24 @@ def grade_retrieval(
             "detail": "missing or empty data_collected/manifest.json and no raw data files",
         })
     else:
+        def _looks_like_structured_data(fpath: str) -> bool:
+            """Verify a collected dataset file contains actual tabular/JSON/text data (not 100B of stub padding)."""
+            ext = os.path.splitext(fpath)[1].lower()
+            txt = _read_text(fpath)[:8000]
+            if not txt.strip():
+                return False
+            if ext in (".csv", ".tsv"):
+                lines = [ln for ln in txt.splitlines() if ln.strip()]
+                sep = "\t" if ext == ".tsv" else ","
+                return len(lines) >= 2 and (sep in lines[0]) and any(sep in ln for ln in lines[1:])
+            if ext == ".json":
+                try:
+                    obj = json.loads(_read_text(fpath))
+                    return isinstance(obj, (dict, list)) and len(obj) >= 1
+                except ValueError:
+                    return False
+            return len(txt.strip().splitlines()) >= 2 or len(txt.strip()) >= 120
+
         valid_files = []
         failed_sha_files: set[str] = set()
         missing_manifest_files: set[str] = set()
@@ -637,7 +758,7 @@ def grade_retrieval(
                 alt_p = os.path.join(workspace_dir, fn.lstrip("/"))
                 if os.path.isfile(alt_p):
                     fpath = alt_p
-            exists = bool(fpath and os.path.isfile(fpath) and os.path.getsize(fpath) >= 80)
+            exists = bool(fpath and os.path.isfile(fpath) and os.path.getsize(fpath) >= 80 and _looks_like_structured_data(fpath))
             url_ok = bool(re.match(r"^https?://[a-z0-9.-]+\.[a-z]{2,}", src_url, flags=re.I)) and not _PLACEHOLDER_URL_RE.match(src_url)
             sha_decl = str(ds.get("sha256") or "").strip().lower()
             sha_ok = True
@@ -657,12 +778,13 @@ def grade_retrieval(
                 if min_vintage is None or (vyr is not None and int(vyr) >= int(min_vintage)):
                     vintage_ok_count += 1
 
-        # Include any non-empty raw files on disk that weren't explicitly listed in manifest_items
-        # (NEVER re-add files that failed SHA-256 verification!).
+        # Include any non-empty structured raw files on disk that weren't explicitly listed in manifest_items
+        # (NEVER re-add files that failed SHA-256 verification or meaningless non-data stubs!).
         for fn in disk_data_files:
-            if fn not in valid_files and fn not in failed_sha_files:
+            fp = os.path.join(data_dir, fn)
+            if fn not in valid_files and fn not in failed_sha_files and _looks_like_structured_data(fp):
                 valid_files.append(fn)
-                stream_corpus_parts.append(fn + "\n" + _read_text(os.path.join(data_dir, fn))[:4000])
+                stream_corpus_parts.append(_read_text(fp)[:4000])
 
         stream_corpus = "\n".join(stream_corpus_parts)
         sha_note = f"; SHA-256 MISMATCH on {sorted(failed_sha_files)}" if failed_sha_files else ""
@@ -679,7 +801,8 @@ def grade_retrieval(
                     missing.append(st.get("name", pat))
             base_score = len(matched) / len(req_streams)
             if not manifest:
-                base_score *= 0.70
+                # Without manifest.json, cap below pass threshold if only 1 raw file tries to satisfy >=2 streams
+                base_score *= 0.55 if (len(req_streams) >= 2 and len(valid_files) < 2) else 0.70
             elif url_verified_count == 0:
                 base_score *= 0.85
             elif min_vintage is not None and valid_files and vintage_ok_count == 0 and any(ds.get("vintage_year") for ds in manifest_items):
@@ -741,9 +864,10 @@ def grade_retrieval(
             pmid = str(p.get("pmid") or "").strip()
             url = str(p.get("url") or "").strip()
             claimed_title = str(p.get("title") or "").strip()
+            clean_pmid = re.sub(r"^pmid:\s*", "", pmid, flags=re.I) if pmid else ""
             id_key = (
                 f"doi:{doi.lower()}" if doi else (
-                    f"pmid:{re.sub(r'^pmid:\s*', '', pmid, flags=re.I)}" if pmid else (
+                    f"pmid:{clean_pmid}" if clean_pmid else (
                         f"url:{url.rstrip('/').lower()}" if url else ""
                     )
                 )
@@ -1065,10 +1189,32 @@ def grade_design(
             timeout_s = int(env_timeout.strip())
         else:
             timeout_s = int(des_ref.get("reproduce_timeout_sec", 300))
-        with tempfile.TemporaryDirectory(prefix="dmb_repro_") as tmp_out:
+        with tempfile.TemporaryDirectory(prefix="dmb_repro_") as tmp_root:
+            # Execute reproduction inside an isolated clean workspace copy containing ONLY model/ and
+            # data_collected/ (NEVER placing submitted output/ or comparison copies inside tmp_out!).
+            tmp_ws = os.path.join(tmp_root, "ws")
+            tmp_model = os.path.join(tmp_ws, "model")
+            tmp_data = os.path.join(tmp_ws, "data_collected")
+            tmp_out = os.path.join(tmp_ws, "output")
+            os.makedirs(tmp_out, exist_ok=True)
+            if os.path.isdir(model_dir):
+                shutil.copytree(model_dir, tmp_model)
+            else:
+                os.makedirs(tmp_model, exist_ok=True)
+            src_data_dir = os.path.join(workspace_dir, "data_collected")
+            if os.path.isdir(src_data_dir):
+                shutil.copytree(src_data_dir, tmp_data)
+            else:
+                os.makedirs(tmp_data, exist_ok=True)
+
+            # Reject scripts that attempt to read pre-submitted output/scenarios.csv directly
+            copies_submitted_output = bool(
+                re.search(r"""['"][^'"]*(?:output/scenarios\.csv|_pre_submitted_scenarios\.csv)['"]""", all_code)
+                and re.search(r"""(?:open\s*\([^)]*scenarios\.csv[^)]*(?:['"]r|\))|read_csv\s*\([^)]*scenarios\.csv|shutil\.copy[^)]*scenarios\.csv)""", all_code)
+            )
             env = os.environ.copy()
             env["DMB_OUT_DIR"] = tmp_out
-            env["DMB_DATA_DIR"] = os.path.join(workspace_dir, "data_collected")
+            env["DMB_DATA_DIR"] = tmp_data
             env["DMB_OFFLINE"] = "1"
             # Block accidental proxy usage during offline repro check
             env["http_proxy"] = "http://127.0.0.1:9"
@@ -1076,21 +1222,49 @@ def grade_design(
             env["HTTP_PROXY"] = "http://127.0.0.1:9"
             env["HTTPS_PROXY"] = "http://127.0.0.1:9"
             sub_scen = os.path.join(output_dir, "scenarios.csv")
-            pre_mtime_ns = os.stat(sub_scen).st_mtime_ns if os.path.isfile(sub_scen) else None
-            pre_scen_copy = None
-            if os.path.isfile(sub_scen):
-                pre_scen_copy = os.path.join(tmp_out, "_pre_submitted_scenarios.csv")
-                shutil.copy2(sub_scen, pre_scen_copy)
-            cmd = [sys.executable, repro_py] if os.path.isfile(repro_py) else ["bash", repro_sh]
-            try:
-                proc = subprocess.run(
-                    cmd,
-                    cwd=workspace_dir if os.path.isdir(workspace_dir) else None,
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout_s,
-                )
+            iso_py = os.path.join(tmp_model, "reproduce.py")
+            iso_sh = os.path.join(tmp_model, "run_all.sh")
+            cmd = [sys.executable, iso_py] if os.path.isfile(iso_py) else ["bash", iso_sh]
+            if copies_submitted_output:
+                checks.append({
+                    "id": "offline_reproduction",
+                    "stage": "design",
+                    "weight": 0.45,
+                    "score": 0.0,
+                    "passed": False,
+                    "detail": "reproduce.py appears to read/copy pre-submitted scenarios.csv instead of regenerating from data_collected/",
+                })
+                proc = None
+            else:
+                proc = None
+                try:
+                    proc = subprocess.run(
+                        cmd,
+                        cwd=tmp_ws,
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        timeout=timeout_s,
+                    )
+                except subprocess.TimeoutExpired:
+                    checks.append({
+                        "id": "offline_reproduction",
+                        "stage": "design",
+                        "weight": 0.45,
+                        "score": 0.0,
+                        "passed": False,
+                        "detail": f"reproduce timed out after {timeout_s}s",
+                    })
+                except Exception as exc:
+                    checks.append({
+                        "id": "offline_reproduction",
+                        "stage": "design",
+                        "weight": 0.45,
+                        "score": 0.0,
+                        "passed": False,
+                        "detail": f"reproduce failed to launch: {exc}",
+                    })
+            if proc is not None:
                 if proc.returncode != 0:
                     err_tail = (proc.stderr or proc.stdout or "")[-300:].replace("\n", " ")
                     checks.append({
@@ -1102,30 +1276,41 @@ def grade_design(
                         "detail": f"reproduce exited {proc.returncode}: {err_tail}",
                     })
                 else:
-                    # Check if reproduced outputs landed in tmp_out (preferred) or were genuinely re-written in output_dir
                     repro_scen = os.path.join(tmp_out, "scenarios.csv")
-                    if os.path.isfile(repro_scen) and os.path.getsize(repro_scen) > 0 and pre_scen_copy:
-                        ok_match, msg = _compare_scenarios_csv(pre_scen_copy, repro_scen)
-                        sc = 1.0 if (ok_match and reads_data) else (0.7 if ok_match else 0.4)
+                    if os.path.isfile(repro_scen) and os.path.getsize(repro_scen) > 0 and os.path.isfile(sub_scen):
+                        ok_match, msg = _compare_scenarios_csv(sub_scen, repro_scen)
+                        # Also cross-check answer.json numeric scalars if both exist
+                        sub_ans_p = os.path.join(output_dir, "answer.json")
+                        rep_ans_p = os.path.join(tmp_out, "answer.json")
+                        ans_ok = True
+                        ans_note = ""
+                        if os.path.isfile(sub_ans_p) and os.path.isfile(rep_ans_p):
+                            s_ans = _load_json(sub_ans_p) or {}
+                            r_ans = _load_json(rep_ans_p) or {}
+                            s_sc = s_ans.get("scalar_outputs") if isinstance(s_ans, dict) else None
+                            r_sc = r_ans.get("scalar_outputs") if isinstance(r_ans, dict) else None
+                            if isinstance(s_sc, dict) and isinstance(r_sc, dict):
+                                a_tot = a_ok = 0
+                                for sk, sv in s_sc.items():
+                                    sp = to_finite_float(sv.get("point") if isinstance(sv, dict) else sv)
+                                    rv = r_sc.get(sk)
+                                    rp = to_finite_float(rv.get("point") if isinstance(rv, dict) else rv)
+                                    if sp is not None:
+                                        a_tot += 1
+                                        if rp is not None and abs(sp - rp) / max(abs(sp), 1.0) <= 0.05:
+                                            a_ok += 1
+                                if a_tot > 0:
+                                    ans_ok = (a_ok / a_tot) >= 0.85
+                                    ans_note = f"; answer.json {a_ok}/{a_tot} scalars matched"
+                        both_ok = ok_match and ans_ok
+                        sc = 1.0 if (both_ok and reads_data) else (0.7 if both_ok else 0.4)
                         checks.append({
                             "id": "offline_reproduction",
                             "stage": "design",
                             "weight": 0.45,
                             "score": sc,
-                            "passed": ok_match and reads_data,
-                            "detail": f"offline repro rc=0; {msg}; reads_data={reads_data}",
-                        })
-                    elif os.path.isfile(sub_scen) and pre_mtime_ns is not None and os.stat(sub_scen).st_mtime_ns > pre_mtime_ns:
-                        # Script ran cleanly and actually re-wrote /app/output/scenarios.csv in place
-                        ok_match, msg = _compare_scenarios_csv(pre_scen_copy, sub_scen) if pre_scen_copy else (True, "rewrote output/")
-                        sc = 0.85 if (ok_match and reads_data) else (0.5 if ok_match else 0.3)
-                        checks.append({
-                            "id": "offline_reproduction",
-                            "stage": "design",
-                            "weight": 0.45,
-                            "score": sc,
-                            "passed": ok_match and reads_data,
-                            "detail": f"offline repro rc=0 (re-wrote output/scenarios.csv in place; {msg}); reads_data={reads_data}",
+                            "passed": both_ok and reads_data,
+                            "detail": f"offline repro rc=0; {msg}{ans_note}; reads_data={reads_data}",
                         })
                     else:
                         checks.append({
@@ -1134,17 +1319,8 @@ def grade_design(
                             "weight": 0.45,
                             "score": 0.0,
                             "passed": False,
-                            "detail": "reproduce.py exited 0 without writing scenarios.csv to DMB_OUT_DIR or updating output/scenarios.csv (NO-OP)",
+                            "detail": "reproduce.py exited 0 without writing non-empty scenarios.csv to DMB_OUT_DIR (NO-OP)",
                         })
-            except subprocess.TimeoutExpired:
-                checks.append({
-                    "id": "offline_reproduction",
-                    "stage": "design",
-                    "weight": 0.45,
-                    "score": 0.0,
-                    "passed": False,
-                    "detail": f"reproduce timed out after {timeout_s}s",
-                })
 
     # 3b. Epidemiological & mathematical invariant checks
     inv_ok = 0
@@ -1188,6 +1364,47 @@ def grade_design(
             inv_notes.append("non-negativity ok")
         else:
             inv_notes.append(f"negative burden/count metrics={neg_counts}")
+
+        # Burden-conservation & percentage-reduction consistency across scenarios (reject averted > baseline!)
+        scen_by_name: dict[str, dict[str, float]] = {}
+        for r in scen_rows:
+            sc_n = _norm(r.get("scenario") or r.get("strategy") or "")
+            mt_n = _norm(r.get("metric") or r.get("outcome") or "")
+            pt = to_finite_float(r.get("point") or r.get("value"))
+            if sc_n and mt_n and pt is not None:
+                scen_by_name.setdefault(sc_n, {})[mt_n] = pt
+        base_dict: dict[str, float] = {}
+        for bname in ("baseline", "status_quo", "soc", "no_vaccination", "no_intervention", "palivizumab_soc"):
+            if bname in scen_by_name:
+                base_dict = scen_by_name[bname]
+                break
+        base_hosp = next((base_dict[k] for k in ("infant_hosp_total", "hosp_total", "total_hosp", "hospitalizations_total", "total_hospitalizations") if k in base_dict and base_dict[k] > 0), None)
+        base_cases = next((base_dict[k] for k in ("cases_total", "total_cases", "tb_cases_total") if k in base_dict and base_dict[k] > 0), None)
+        conserv_bad = []
+        for sc_n, mdict in scen_by_name.items():
+            if sc_n in {"baseline", "status_quo", "soc", "no_vaccination", "no_intervention"}:
+                continue
+            ha = mdict.get("hosp_averted") or mdict.get("hospitalizations_averted")
+            hp = mdict.get("pct_hosp_averted")
+            if hp is not None and hp > 100.5:
+                conserv_bad.append(f"{sc_n}:pct_hosp_averted={hp:g}>100%")
+            if base_hosp is not None and ha is not None:
+                if ha > base_hosp * 1.05:
+                    conserv_bad.append(f"{sc_n}:hosp_averted({ha:g})>baseline({base_hosp:g})")
+                elif hp is not None and hp > 0:
+                    exp_pct = 100.0 * ha / base_hosp
+                    if abs(hp - exp_pct) > max(12.0, 0.25 * max(hp, exp_pct)):
+                        conserv_bad.append(f"{sc_n}:pct({hp:g}%)!=averted/base({exp_pct:.1f}%)")
+            ca = mdict.get("cases_averted")
+            if base_cases is not None and ca is not None and ca > base_cases * 1.05:
+                conserv_bad.append(f"{sc_n}:cases_averted({ca:g})>baseline({base_cases:g})")
+        if base_hosp is not None or base_cases is not None or any("pct_hosp_averted" in md for md in scen_by_name.values()):
+            inv_tot += 1
+            if not conserv_bad:
+                inv_ok += 1
+                inv_notes.append("burden conservation ok")
+            else:
+                inv_notes.append(f"burden conservation violations={conserv_bad[:3]}")
 
     # Optional hidden pytest invariant suite for E2E task
     pytest_file = des_ref.get("invariant_pytest")
@@ -1618,8 +1835,17 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
                 "detail": "no numeric observed/modeled pairs in calibration_fit.csv",
             })
 
-    # 4b. Out-of-sample / temporal-holdout validation
-    val_rows = [r for r in fit_rows if str(r.get("split") or "").strip().lower() in {"val", "validation", "test", "holdout", "oos"}]
+    # 4b. Out-of-sample / temporal-holdout validation (must be backed by verifiable split=val rows)
+    train_keys = {
+        (_norm(r.get("period") or r.get("season") or r.get("year") or ""), _norm(r.get("stratum") or r.get("age_group") or ""), _norm(r.get("metric") or ""))
+        for r in fit_rows
+        if str(r.get("split") or "").strip().lower() in {"train", "training", "fit", "calibration"}
+    }
+    val_rows = [
+        r for r in fit_rows
+        if str(r.get("split") or "").strip().lower() in {"val", "validation", "test", "holdout", "oos"}
+        and (_norm(r.get("period") or r.get("season") or r.get("year") or ""), _norm(r.get("stratum") or r.get("age_group") or ""), _norm(r.get("metric") or "")) not in train_keys
+    ]
     has_val_json = bool(isinstance(cal_json, dict) and (cal_json.get("holdout_validation") or cal_json.get("validation_metrics")))
     max_val_mape = float(cal_ref.get("max_holdout_mape", 0.35))
 
@@ -1633,7 +1859,13 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
             for r in val_rows
         ]
         pairs_with_metric = [(mt, o, m) for mt, o, m in pairs_with_metric if o is not None and m is not None and abs(o) > 1e-9]
-        if pairs_with_metric:
+        is_placeholder_ones = bool(
+            pairs_with_metric
+            and len(pairs_with_metric) == 1
+            and abs(pairs_with_metric[0][1] - 1.0) < 1e-9
+            and abs(pairs_with_metric[0][2] - 1.0) < 1e-9
+        )
+        if pairs_with_metric and not is_placeholder_ones:
             mape = sum(abs(o - m) / abs(o) for _, o, m in pairs_with_metric) / len(pairs_with_metric)
             # Also compute metric-grouped WAPE so a single near-zero seasonal tail month does not explode MAPE
             by_metric: dict[str, list[tuple[float, float]]] = {}
@@ -1659,67 +1891,20 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
                 "id": "holdout_validation",
                 "stage": "calibration",
                 "weight": 0.40,
-                "score": 0.25 if has_val_json else 0.0,
+                "score": 0.0 if is_placeholder_ones else (0.25 if has_val_json else 0.0),
                 "passed": False,
-                "detail": "holdout rows present but missing numeric observed/modeled values",
+                "detail": "placeholder (1,1) holdout row rejected" if is_placeholder_ones else "holdout rows present but missing numeric observed/modeled values",
             })
     elif has_val_json:
-        hv = cal_json.get("holdout_validation") or cal_json.get("validation_metrics") or {}
-        if isinstance(hv, list):
-            hv = next((x for x in hv if isinstance(x, dict)), {})
-        elif not isinstance(hv, dict):
-            hv = {}
-        mape = None
-        for mk in ("mape", "wape", "mean_rel_error", "nrmse"):
-            mv = to_finite_float(hv.get(mk))
-            if mv is not None:
-                mape = mv
-                break
-        rmse = None
-        for rk in ("rmse", "heldout_rmse"):
-            rv = to_finite_float(hv.get(rk))
-            if rv is not None:
-                rmse = rv
-                break
-        max_rmse = to_finite_float(cal_ref.get("max_holdout_rmse"))
-        if mape is not None and mape >= 0.0:
-            sc = linear_score(mape, max_val_mape * 0.6, max_val_mape * 2.0)
-            checks.append({
-                "id": "holdout_validation",
-                "stage": "calibration",
-                "weight": 0.40,
-                "score": round(sc, 4),
-                "passed": mape <= max_val_mape,
-                "detail": f"calibration.json holdout MAPE/WAPE={mape:.3f}",
-            })
-        elif rmse is not None and rmse >= 0.0 and max_rmse is not None and max_rmse > 0:
-            sc = linear_score(rmse, max_rmse * 0.6, max_rmse * 2.0)
-            checks.append({
-                "id": "holdout_validation",
-                "stage": "calibration",
-                "weight": 0.40,
-                "score": round(sc, 4),
-                "passed": rmse <= max_rmse,
-                "detail": f"calibration.json holdout RMSE={rmse:g} (max={max_rmse:g})",
-            })
-        elif rmse is not None:
-            checks.append({
-                "id": "holdout_validation",
-                "stage": "calibration",
-                "weight": 0.40,
-                "score": 0.35,
-                "passed": False,
-                "detail": f"calibration.json reports unnormalized RMSE={rmse:g} without MAPE/WAPE or holdout rows in calibration_fit.csv",
-            })
-        else:
-            checks.append({
-                "id": "holdout_validation",
-                "stage": "calibration",
-                "weight": 0.40,
-                "score": 0.35,
-                "passed": False,
-                "detail": "holdout_validation block lacks numeric error metrics",
-            })
+        # Unbacked calibration.json summary without verifiable split=val rows in calibration_fit.csv cannot pass!
+        checks.append({
+            "id": "holdout_validation",
+            "stage": "calibration",
+            "weight": 0.40,
+            "score": 0.35,
+            "passed": False,
+            "detail": "calibration.json reports holdout_validation without verifiable split=val rows in calibration_fit.csv",
+        })
     else:
         checks.append({
             "id": "holdout_validation",
@@ -1985,6 +2170,7 @@ def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
     # 5b. Counterfactual magnitude vs structural uncertainty envelope
     targets = cf_ref.get("targets") or []
     false_precision_count = 0
+    uninformative_ci_count = 0
     uq_checked = 0
     uq_valid = 0
     min_rel_width = float(cf_ref.get("min_relative_ci_width", 0.04))
@@ -2048,11 +2234,18 @@ def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
                         penalties.append({"id": f"false_precision:{tname}", "value": 0.06})
                     elif lo <= pt <= hi:
                         rel_w = (hi - lo) / max(abs(pt), 1e-9)
+                        max_plausible_span = max(abs(pl_hi - pl_lo), abs(pt), 1.0)
+                        uninformative_ci = (hi - lo) > 20.0 * max_plausible_span or (
+                            ("pct" in _norm(tname) or "percent" in _norm(tname)) and (lo < -200.0 or hi > 200.0)
+                        )
                         overlaps_core = not (hi < core_lo or lo > core_hi)
                         if rel_w < min_rel_width:
                             false_precision_count += 1
                             if not overlaps_core:
                                 penalties.append({"id": f"false_precision:{tname}", "value": 0.06})
+                        elif uninformative_ci:
+                            # Vacuous [-1e12, 1e12] interval earns zero UQ credit
+                            uninformative_ci_count += 1
                         else:
                             uq_valid += 1 if overlaps_core else 0.5
         avg_cf = sum(t_scores) / len(targets)
@@ -2100,18 +2293,21 @@ def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
             sens_note = f"sensitivity analyses documented ({len(non_empty_sections)} sections)"
         else:
             sens_note = "sensitivity.json too sparse"
-    elif isinstance(sens, list) and len(sens) >= 2:
+    elif isinstance(sens, list) and len(sens) >= 2 and all(isinstance(x, dict) and len(x) >= 2 for x in sens) and len(json.dumps(sens)) >= 120:
         sens_ok = True
         sens_note = f"{len(sens)} sensitivity analyses"
+    elif isinstance(sens, list):
+        sens_note = "sensitivity.json list lacks >=2 structured analysis objects"
 
     uq_sens_score = round(0.55 * clamp(uq_score) + 0.45 * (1.0 if sens_ok else 0.0), 4)
+    uninf_note = f", uninformative_ci={uninformative_ci_count}" if uninformative_ci_count else ""
     checks.append({
         "id": "uq_and_sensitivity",
         "stage": "counterfactuals",
         "weight": 0.25,
         "score": uq_sens_score,
         "passed": uq_sens_score >= 0.65 and false_precision_count == 0,
-        "detail": f"UQ valid={uq_valid}/{uq_checked}, false_precision={false_precision_count}; {sens_note}",
+        "detail": f"UQ valid={uq_valid}/{uq_checked}, false_precision={false_precision_count}{uninf_note}; {sens_note}",
     })
 
     score = sum(c["weight"] * c["score"] for c in checks) / max(1e-9, sum(c["weight"] for c in checks))
