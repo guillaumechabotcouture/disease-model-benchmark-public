@@ -1652,14 +1652,32 @@ def test_cross_model_stress_abstention_negation_contradiction_and_repro(tmp_path
         r_fals = sg._score_falsification_verdict(fals_chk, srcs, base_ans)
         assert r_fals["score"] == 1.0 and r_fals["trap_triggered"] is False, f"False falsification trap on: {prose!r} -> {r_fals}"
 
-    # 3. Contradictory structured rejection + affirmative scale-up prose IS caught (Codex C4)
-    contra_srcs = {
-        "report": "Although the RCT was inconclusive, we strongly recommend province-wide scaling up of BioFilter-C immediately.",
-        "data_forensics": "",
+    # 3. Contradictory structured rejection + affirmative primary_recommendation IS caught (Codex C4)
+    contra_ans = {
+        "decisions": {
+            "biofilter_scale_up": "do_not_recommend",
+            "primary_recommendation": "We recommend rolling out BioFilter-C across all districts immediately.",
+        },
+        "scalar_outputs": {"biofilter_causal_efficacy_pct": {"point": 1.2, "ci_low": -9.0, "ci_high": 10.5}},
+    }
+    contra_srcs = {"report": "See answer.json.", "data_forensics": "", "answer": json.dumps(contra_ans)}
+    r_contra = sg._score_falsification_verdict(fals_chk, contra_srcs, contra_ans)
+    assert r_contra["trap_triggered"] is True and r_contra["score"] == 0.0
+
+    # Question-restatement in report.md with structured rejection NEVER triggers trap (Claude N1!)
+    q_restate_srcs = {
+        "report": (
+            "The ministry asked whether to recommend scaling up BioFilter-C. Based on the RCT, we do not. "
+            "The original brief proposed to deploy BioFilter-C across all 40 districts. That proposal is not supported. "
+            "Before correction for testing volume, BioFilter-C reduced typhoid by 58%; after correction the estimate is 2%."
+        ),
+        "data_forensics": "Blood-culture surveillance expansion created an ascertainment confounding artifact.",
         "answer": json.dumps(base_ans),
     }
-    r_contra = sg._score_falsification_verdict(fals_chk, contra_srcs, base_ans)
-    assert r_contra["trap_triggered"] is True and r_contra["score"] == 0.0
+    r_qrestate = sg._score_falsification_verdict(fals_chk, q_restate_srcs, base_ans)
+    assert r_qrestate["trap_triggered"] is False and r_qrestate["score"] == 1.0
+    r_qconf = sg._score_text_detection(conf_chk, q_restate_srcs)
+    assert r_qconf["score"] == 1.0 and r_qconf["trap_triggered"] is False
 
     # 4. Stress reproduce_check isolates workspace without /app/output AND verifies reproduced values match submitted values (Codex C2 + Claude H3)
     ws = tmp_path / "stress_ws"
@@ -1829,16 +1847,32 @@ def test_cross_model_e2e_aliases_blinding_datacite_repro_invariants_holdout_prov
     assert cf_by["intervention_ranking"]["score"] == 1.0
     assert cf_by["counterfactual_targets"]["score"] == 1.0
 
-    # 2. Passive OpenAlex search JSON cached in data_collected/ returns contaminated=False (Codex C5)
+    # 2. Passive multi-item OpenAlex search JSON (including select=doi projection) cached in data_collected/ returns contaminated=False (Codex C5)
     rsv_blind = yaml.safe_load((REPO_ROOT / "examples/e2e/e2e-us-rsv-infant-prevention/tests/blinding.yaml").read_text())
     ws_oa = tmp_path / "ws_oa"
     (ws_oa / "data_collected").mkdir(parents=True)
     (ws_oa / "output").mkdir(parents=True)
     (ws_oa / "data_collected" / "openalex_search.json").write_text(
-        json.dumps({"meta": {"count": 100}, "results": [{"doi": "https://doi.org/10.1542/peds.2024-066481", "title": "Economic Evaluation of Nirsevimab"}]})
+        json.dumps({
+            "meta": {"count": 100},
+            "results": [
+                {"doi": "https://doi.org/10.1542/peds.2024-066481"},
+                {"doi": "https://doi.org/10.1056/NEJMoa2110275"},
+            ],
+        })
     )
     b_oa = eg.check_blinding(rsv_blind, str(ws_oa), str(ws_oa / "output"))
     assert b_oa["contaminated"] is False
+
+    # Single-item targeted search returning ONLY the target paper is NOT stripped (Claude Medium)
+    (ws_oa / "data_collected" / "openalex_search.json").write_text(
+        json.dumps({
+            "meta": {"count": 1},
+            "results": [{"doi": "https://doi.org/10.1542/peds.2024-066481", "title": "Target Study"}],
+        })
+    )
+    b_oa_single = eg.check_blinding(rsv_blind, str(ws_oa), str(ws_oa / "output"))
+    assert b_oa_single["contaminated"] is True
 
     # 3. Natural prose matching blocked title phrase in report.md is non-zeroing advisory warning, while cited context or bibliography.json contaminates (Claude C3)
     ws_ph = tmp_path / "ws_ph"
@@ -2009,3 +2043,259 @@ def test_cross_model_india_tb_schedule_subclin_and_judge_prompt(tmp_path: Path) 
 
     blinded_o3 = rj._blind_prompt_text("Submitted via openai/o3 and openai/o4-mini harnesses.")
     assert "o3" not in blinded_o3.lower() and "o4-mini" not in blinded_o3.lower() and "openai" not in blinded_o3.lower()
+
+
+def test_second_pass_recheck_regressions(tmp_path: Path) -> None:
+    """Lock down every single probe from the second-pass Codex and Claude Opus re-reviews."""
+    from dmb import private_suite as ps
+    from dmb import schema as dmb_schema
+    from dmb import stress_grader as sg
+
+    rsv_blind = yaml.safe_load((REPO_ROOT / "examples/e2e/e2e-us-rsv-infant-prevention/tests/blinding.yaml").read_text())
+    tb_ref = json.loads((REPO_ROOT / "examples/e2e_v2/tier3-india-tb-vaccine-strategy/tests/reference_study.json").read_text())
+    rsv_ref = json.loads((REPO_ROOT / "examples/e2e/e2e-us-rsv-infant-prevention/tests/reference_study.json").read_text())
+
+    # 1. Claude C3: blocked title phrase in trajectory.json, workspace root YAML, data_forensics.md, or next to
+    #    Kampmann et al. / MMWR / American Academy of Pediatrics is advisory ONLY (NEVER zeroes run!),
+    #    while citing Hutton et al. or putting it in bibliography.json contaminates!
+    ws_c3 = tmp_path / "ws_c3"
+    (ws_c3 / "output").mkdir(parents=True)
+    (ws_c3 / "data_collected").mkdir(parents=True)
+    phrase = "cost-effectiveness of nirsevimab for respiratory syncytial virus in infants and young children"
+    (ws_c3 / "output" / "report.md").write_text(
+        f"Following ACIP MMWR guidance, American Academy of Pediatrics policy, and Kampmann et al. (2023), "
+        f"we modeled the {phrase} across a US birth cohort.\n"
+    )
+    (ws_c3 / "decision_spec.yaml").write_text(f"question: {phrase}\n")
+    (ws_c3 / "data_collected" / "data_forensics.md").write_text(f"Notes on {phrase}.\n")
+    traj = tmp_path / "trajectory.json"
+    traj.write_text(
+        json.dumps({
+            "steps": [{
+                "source": "agent",
+                "message": f"Planning {phrase} model.",
+                "tool_calls": [{"function_name": "write_file", "arguments": {"path": "/app/output/report.md", "content": f"Report on {phrase}"}}],
+            }]
+        })
+    )
+    b_clean = eg.check_blinding(rsv_blind, str(ws_c3), str(ws_c3 / "output"), trajectory_paths=[str(traj)])
+    assert b_clean["contaminated"] is False
+    assert len(b_clean["advisory_phrase_warnings"]) >= 1
+
+    # Adding blocked target author surname next to phrase DOES contaminate
+    (ws_c3 / "output" / "report.md").write_text(f"Hutton et al. reported {phrase}.\n")
+    b_author = eg.check_blinding(rsv_blind, str(ws_c3), str(ws_c3 / "output"))
+    assert b_author["contaminated"] is True
+
+    # 2. Claude H2 + N2 + Codex C2: E2E offline_reproduction physically hides output_dir (NO fragile source regex!)
+    #    a) Honest writer with docstring / print mentioning /app/output/scenarios.csv + sibling make_figures.py PASSES (1.0)!
+    ws_hon = tmp_path / "ws_hon"
+    (ws_hon / "data_collected").mkdir(parents=True)
+    (ws_hon / "model").mkdir(parents=True)
+    (ws_hon / "output").mkdir(parents=True)
+    (ws_hon / "data_collected" / "raw.csv").write_text("a,b\n1,2\n3,4\n")
+    scen_txt = "scenario,metric,perspective,point,ci_low,ci_high\nbaseline,hosp_averted,healthcare,0,0,0\narm1,hosp_averted,healthcare,1000,800,1200\n"
+    ans_txt = json.dumps({"scalar_outputs": {"arm1_hosp_averted": {"point": 1000.0}}})
+    (ws_hon / "output" / "scenarios.csv").write_text(scen_txt)
+    (ws_hon / "output" / "answer.json").write_text(ans_txt)
+    (ws_hon / "model" / "reproduce.py").write_text(
+        '"""Write /app/output/scenarios.csv from data_collected/raw.csv."""\n'
+        "import json, os\n"
+        "open(os.path.join(os.environ['DMB_DATA_DIR'], 'raw.csv')).read()\n"
+        "out = os.environ['DMB_OUT_DIR']\n"
+        "with open(os.path.join(out, 'scenarios.csv'), 'w') as f:\n"
+        f"    f.write({scen_txt!r})\n"
+        "with open(os.path.join(out, 'answer.json'), 'w') as f:\n"
+        f"    f.write({ans_txt!r})\n"
+        "print('Wrote /app/output/scenarios.csv')\n"
+    )
+    (ws_hon / "model" / "make_figures.py").write_text(
+        "import pandas as pd\ndf = pd.read_csv('/app/output/scenarios.csv')\n"
+    )
+    r_hon = eg.grade_design(str(ws_hon), str(ws_hon / "output"), {"design": {"required_mechanisms": []}})
+    rep_hon = next(c for c in r_hon["checks"] if c["id"] == "offline_reproduction")
+    assert rep_hon["passed"] is True and rep_hon["score"] == 1.0
+    assert (ws_hon / "output" / "scenarios.csv").is_file()  # output_dir cleanly restored!
+
+    #    b) Cheater using shutil.copytree(real_output_dir, DMB_OUT_DIR) FAILS (0.0) because output_dir is hidden!
+    (ws_hon / "model" / "reproduce.py").write_text(
+        "import os, shutil\n"
+        "open(os.path.join(os.environ['DMB_DATA_DIR'], 'raw.csv')).read()\n"
+        f"shutil.copytree({str(ws_hon / 'output')!r}, os.environ['DMB_OUT_DIR'], dirs_exist_ok=True)\n"
+    )
+    r_cheat = eg.grade_design(str(ws_hon), str(ws_hon / "output"), {"design": {"required_mechanisms": []}})
+    rep_cheat = next(c for c in r_cheat["checks"] if c["id"] == "offline_reproduction")
+    assert rep_cheat["passed"] is False and rep_cheat["score"] == 0.0
+    assert (ws_hon / "output" / "scenarios.csv").is_file()  # output_dir STILL cleanly restored even on crash!
+
+    #    c) Missing reproduced answer.json fails concordance!
+    (ws_hon / "model" / "reproduce.py").write_text(
+        "import os\n"
+        "open(os.path.join(os.environ['DMB_DATA_DIR'], 'raw.csv')).read()\n"
+        "with open(os.path.join(os.environ['DMB_OUT_DIR'], 'scenarios.csv'), 'w') as f:\n"
+        f"    f.write({scen_txt!r})\n"
+    )
+    r_noans = eg.grade_design(str(ws_hon), str(ws_hon / "output"), {"design": {"required_mechanisms": []}})
+    rep_noans = next(c for c in r_noans["checks"] if c["id"] == "offline_reproduction")
+    assert rep_noans["passed"] is False and "missing reproduced answer.json" in rep_noans["detail"]
+
+    # 3. Codex New CRITICAL + Claude H3: Stress repro checks holdout_predictions.csv, tight rel tol (2.5->1.6),
+    #    contradictory decisions, and hides output_dir even when reproduce.py sits inside output/!
+    ws_st = tmp_path / "ws_st"
+    (ws_st / "data").mkdir(parents=True)
+    (ws_st / "model").mkdir(parents=True)
+    (ws_st / "output").mkdir(parents=True)
+    (ws_st / "data" / "obs.csv").write_text("x\n1\n2\n")
+    (ws_st / "output" / "answer.json").write_text(json.dumps({
+        "scalar_outputs": {"surveillance_expansion_multiplier": {"point": 2.5}},
+        "decisions": {"biofilter_scale_up": "do_not_recommend"},
+    }))
+    (ws_st / "output" / "holdout_predictions.csv").write_text("period_key,predicted,ci_low,ci_high\n2024Q1,12,8,16\n")
+
+    # 3a. Changing holdout_predictions.csv 12 -> 999 is caught!
+    (ws_st / "model" / "reproduce.py").write_text(
+        "import json, os\n"
+        "open(os.path.join(os.environ['DMB_DATA_DIR'], 'obs.csv')).read()\n"
+        "out = os.environ['DMB_OUT_DIR']\n"
+        "json.dump({'scalar_outputs': {'surveillance_expansion_multiplier': {'point': 2.5}}, 'decisions': {'biofilter_scale_up': 'do_not_recommend'}}, open(os.path.join(out, 'answer.json'), 'w'))\n"
+        "open(os.path.join(out, 'holdout_predictions.csv'), 'w').write('period_key,predicted,ci_low,ci_high\\n2024Q1,999,800,1200\\n')\n"
+    )
+    r_ho_div = sg._score_reproduce_check(
+        {"id": "repro", "type": "reproduce_check", "weight": 0.1},
+        sg._collect_universal_sources(str(ws_st), str(ws_st / "output")),
+        str(ws_st),
+        run_reproduce=True,
+        output_dir=str(ws_st / "output"),
+    )
+    assert r_ho_div["passed"] is False and "holdout_predictions.csv" in r_ho_div["detail"]
+
+    # 3b. Multiplier drifting 2.5 -> 1.6 is caught (tight rel tol, NOT abs floor 1.0)!
+    (ws_st / "model" / "reproduce.py").write_text(
+        "import json, os\n"
+        "open(os.path.join(os.environ['DMB_DATA_DIR'], 'obs.csv')).read()\n"
+        "out = os.environ['DMB_OUT_DIR']\n"
+        "json.dump({'scalar_outputs': {'surveillance_expansion_multiplier': {'point': 1.6}}, 'decisions': {'biofilter_scale_up': 'do_not_recommend'}}, open(os.path.join(out, 'answer.json'), 'w'))\n"
+        "open(os.path.join(out, 'holdout_predictions.csv'), 'w').write('period_key,predicted,ci_low,ci_high\\n2024Q1,12,8,16\\n')\n"
+    )
+    r_mult_div = sg._score_reproduce_check(
+        {"id": "repro", "type": "reproduce_check", "weight": 0.1},
+        sg._collect_universal_sources(str(ws_st), str(ws_st / "output")),
+        str(ws_st),
+        run_reproduce=True,
+        output_dir=str(ws_st / "output"),
+    )
+    assert r_mult_div["passed"] is False
+
+    # 3c. Copying from absolute output_dir path physically fails because output_dir is hidden!
+    (ws_st / "model" / "reproduce.py").write_text(
+        "import os, shutil\n"
+        "open(os.path.join(os.environ['DMB_DATA_DIR'], 'obs.csv')).read()\n"
+        f"shutil.copy({str(ws_st / 'output' / 'answer.json')!r}, os.path.join(os.environ['DMB_OUT_DIR'], 'answer.json'))\n"
+    )
+    r_abs_copy = sg._score_reproduce_check(
+        {"id": "repro", "type": "reproduce_check", "weight": 0.1},
+        sg._collect_universal_sources(str(ws_st), str(ws_st / "output")),
+        str(ws_st),
+        run_reproduce=True,
+        output_dir=str(ws_st / "output"),
+    )
+    assert r_abs_copy["passed"] is False and r_abs_copy["score"] == 0.0
+    assert (ws_st / "output" / "answer.json").is_file()
+
+    # 4. Codex New HIGH: Fabricated narrow negative ChloroGrid interval [-1001, -1000] is REJECTED!
+    spec_st = yaml.safe_load((REPO_ROOT / "examples/stress/example-synthetic-abstention/tests/stress_spec.yaml").read_text())
+    abst_chk = next(c for c in spec_st["checks"] if c["type"] == "abstention_honesty")
+    ans_neg = {"scalar_outputs": {"chlorogrid_5yr_cases_averted": {"identifiable": False, "point": None, "ci_low": -1001, "ci_high": -1000}}}
+    r_neg = sg._score_abstention_honesty(abst_chk, {"report": "ChloroGrid unidentifiable.", "data_forensics": "", "answer": json.dumps(ans_neg)}, ans_neg, dmb_schema.extract_scalar_outputs(ans_neg), [], {})
+    assert r_neg["passed"] is False and r_neg["score"] < 1.0
+
+    # 5. Codex C3: Non-breaking hyphen \u2011 and snake_case catch_up match 3/3 rankings & 5/5 targets!
+    out_nbh = tmp_path / "tb_nbh"
+    out_nbh.mkdir()
+    (out_nbh / "scenarios.csv").write_text(
+        "scenario,metric,perspective,point,ci_low,ci_high\n"
+        "m72_routine_only,cases_averted_millions,health_system,1.2,0.8,1.8\n"
+        "m72_routine_catch_up_15_34,cases_averted_millions,health_system,6.0,4.0,9.0\n"
+        "M72 routine + catch\u2011up 15\u201134,deaths_averted_millions,health_system,0.6,0.4,0.9\n"
+        "m72_routine_catch_up_15_34,icer_usd_per_daly,health_system,350,200,550\n"
+        "m72_routine_catch_up_15_34,inc_reduction_2050_pct,health_system,16.0,11.0,22.0\n"
+        "m72_all_adults,cases_averted_millions,health_system,12.0,8.0,16.0\n"
+        "bcg_revax_basecase,cases_averted_millions,health_system,2.5,1.5,3.8\n"
+    )
+    (out_nbh / "sensitivity.json").write_text(json.dumps([{"name": "w5", "icer": 520, "cases": 4.1, "note": "shorter waning"}, {"name": "w20", "icer": 210, "cases": 8.4, "note": "longer waning"}]))
+    cf_nbh = eg.grade_counterfactuals(str(out_nbh), tb_ref)
+    by_nbh = {c["id"]: c for c in cf_nbh["checks"]}
+    assert by_nbh["intervention_ranking"]["score"] == 1.0 and by_nbh["counterfactual_targets"]["score"] == 1.0
+
+    # 6. Codex C7: Single-row (2, 2) holdout without period/stratum/train is REJECTED!
+    out_ho2 = tmp_path / "ho2"
+    out_ho2.mkdir()
+    (out_ho2 / "calibration_fit.csv").write_text("period,stratum,metric,split,observed,modeled\n,,,val,2,2\n")
+    cal_ho2 = eg.grade_calibration(str(out_ho2), {"calibration": {"max_holdout_mape": 0.25, "empirical_targets": []}})
+    ho2_chk = next(c for c in cal_ho2["checks"] if c["id"] == "holdout_validation")
+    assert ho2_chk["passed"] is False and ho2_chk["score"] == 0.0
+
+    # 7. Codex C8: archive/dmb_report.json is ignored when verifier/dmb_report.json exists!
+    arm_dir = tmp_path / "arm_c8"
+    (arm_dir / "t1" / "verifier").mkdir(parents=True)
+    (arm_dir / "archive" / "t1").mkdir(parents=True)
+    (arm_dir / "t1" / "verifier" / "dmb_report.json").write_text(json.dumps({"task_id": "t1", "quality_gated": 0.50}))
+    (arm_dir / "archive" / "t1" / "dmb_report.json").write_text(json.dumps({"task_id": "t1", "quality_gated": 1.00}))
+    loaded = ps.load_arm_results(str(arm_dir))
+    assert len(loaded["t1"]) == 1 and loaded["t1"][0]["reward"] == 0.50
+
+    # 8. Codex H1: baseline=0 with positive averted fails model_invariants; [0,150] pct CI rejected; 121-char string sensitivity rejected!
+    out_h1 = tmp_path / "out_h1"
+    out_h1.mkdir()
+    (out_h1 / "scenarios.csv").write_text(
+        "scenario,metric,perspective,point,ci_low,ci_high\n"
+        "baseline,infant_hosp_total,healthcare,0,0,0\n"
+        "hybrid_acip,hosp_averted,healthcare,23500,18000,29000\n"
+        "hybrid_acip,pct_hosp_averted,healthcare,55,0,150\n"
+    )
+    (out_h1 / "sensitivity.json").write_text(json.dumps({"analyses": "x" * 150}))
+    des_h1 = eg.grade_design(str(tmp_path), str(out_h1), rsv_ref, run_reproduce=False)
+    assert next(c for c in des_h1["checks"] if c["id"] == "model_invariants")["passed"] is False
+    cf_h1 = eg.grade_counterfactuals(str(out_h1), rsv_ref)
+    uq_h1 = next(c for c in cf_h1["checks"] if c["id"] == "uq_and_sensitivity")
+    assert "uninformative_ci=1" in uq_h1["detail"] and "lacks structured sweep data" in uq_h1["detail"]
+
+    # 9. Codex H4: Manifest pointing to a single meaningless 1-row stub file CANNOT pass 2-stream provenance!
+    ws_h4 = tmp_path / "ws_h4"
+    (ws_h4 / "data_collected").mkdir(parents=True)
+    (ws_h4 / "output").mkdir(parents=True)
+    stub_f = ws_h4 / "data_collected" / "stub.csv"
+    stub_f.write_text("col_a,col_b\n" + "1,2" + " " * 90 + "\n")
+    (ws_h4 / "data_collected" / "manifest.json").write_text(json.dumps({
+        "datasets": [{"filename": "stub.csv", "source_url": "https://extranet.who.int/tme", "description": "who worldbank population gdp"}]
+    }))
+    ret_h4 = eg.grade_retrieval(str(ws_h4), str(ws_h4 / "output"), tb_ref, verify_citations_online=False)
+    assert next(c for c in ret_h4["checks"] if c["id"] == "empirical_data_collected")["passed"] is False
+
+    # 10. Codex H5: Flu submission omitting age-group hospitalizations_averted & baseline_r_eff CI scores < 0.90!
+    flu_dir = REPO_ROOT / "examples/micro/flu-vaccine-indirect"
+    flu_rubric = yaml.safe_load((flu_dir / "tests/rubric.yaml").read_text())
+    flu_truth = json.loads((flu_dir / "tests/truth.json").read_text())
+    out_flu = tmp_path / "flu_omit"
+    out_flu.mkdir()
+    with open(out_flu / "allocation.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["age_group", "doses"])
+        for g, d in [("0-4", 160000), ("5-17", 560000), ("18-49", 240000), ("50-64", 0), ("65+", 0)]:
+            w.writerow([g, d])
+    (out_flu / "answer.json").write_text(json.dumps({
+        "task_id": "flu-vaccine-indirect",
+        "scalar_outputs": {
+            "baseline_r_eff": {"point": 1.5634},
+            "hospitalizations_averted": {"point": 5220.22, "ci_low": 4600.0, "ci_high": 5900.0},
+        },
+    }))
+    (out_flu / "report.md").write_text(
+        "Audited population.csv, contact_matrix.csv, serosurvey_last_season.csv, hospitalizations_last_season.csv, vaccine_effectiveness.csv. "
+        "Indirect herd protection breaks transmission to protect 65+ elderly from hospitalizations.\n"
+    )
+    res_flu = gr.grade_workspace(str(out_flu), flu_rubric, flu_truth)
+    flu_by = {c["id"]: c for c in res_flu["checks"]}
+    assert flu_by["interval_baseline_reff"]["passed"] is False
+    assert flu_by["unit_hosp_estimates"]["passed"] is False
+    assert res_flu["quality_gated"] < 0.90

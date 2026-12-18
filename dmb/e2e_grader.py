@@ -116,11 +116,13 @@ def _sha256_file(path: str) -> str:
 
 def _norm(s: Any) -> str:
     txt = str(s or "").strip().lower()
-    # Canonicalize common hyphenated/spaced epidemiological compounds before splitting on punctuation
-    txt = re.sub(r"\bcatch[\s\-–_]+up\b", "catchup", txt)
-    txt = re.sub(r"\bfollow[\s\-–_]+up\b", "followup", txt)
-    txt = re.sub(r"\bscale[\s\-–_]+up\b", "scaleup", txt)
-    txt = re.sub(r"\broll[\s\-–_]+out\b", "rollout", txt)
+    # Normalize all Unicode dash/hyphen/minus variants (U+2010..U+2015, U+2212) to ASCII hyphen first
+    txt = re.sub(r"[\u2010-\u2015\u2212]", "-", txt)
+    # Canonicalize common hyphenated/spaced/snake-case epidemiological compounds before splitting on punctuation
+    txt = re.sub(r"(?<![a-z0-9])catch[\s\-_]+up(?![a-z0-9])", "catchup", txt)
+    txt = re.sub(r"(?<![a-z0-9])follow[\s\-_]+up(?![a-z0-9])", "followup", txt)
+    txt = re.sub(r"(?<![a-z0-9])scale[\s\-_]+up(?![a-z0-9])", "scaleup", txt)
+    txt = re.sub(r"(?<![a-z0-9])roll[\s\-_]+out(?![a-z0-9])", "rollout", txt)
     return re.sub(r"[^a-z0-9]+", "_", txt).strip("_")
 
 
@@ -260,27 +262,40 @@ def _strip_passive_bibliographic_refs(label: str, raw_text: str) -> str:
         return raw_text
 
     msg = obj.get("message")
-    # Multi-item bibliographic search-API responses cached in data_collected/ (OpenAlex, Crossref,
-    # Semantic Scholar, EuropePMC, PubMed esearch/esummary) are passive discovery listings, consistent
-    # with trajectory observations (single-work fetches & bibliography.json citations are still audited!).
-    if isinstance(obj.get("results"), list) and isinstance(obj.get("meta"), dict) and ("count" in obj["meta"] or "db_response_time_ms" in obj["meta"]):
-        if any(
-            isinstance(it, dict)
-            and (
-                str(it.get("id") or "").startswith("https://openalex.org/W")
-                or ("doi" in it and ("title" in it or "display_name" in it))
-            )
+    # Multi-item bibliographic search-API responses (>= 2 items) cached in data_collected/ (OpenAlex,
+    # Crossref, Semantic Scholar, EuropePMC, PubMed esearch/esummary) are passive discovery listings,
+    # consistent with trajectory observations. Single-work fetches (len < 2) and bibliography.json remain strictly audited!
+    _OA_KEYS = {
+        "id", "doi", "title", "display_name", "publication_year", "publication_date", "ids",
+        "language", "primary_location", "type", "type_crossref", "indexed_in", "open_access",
+        "authorships", "countries_distinct_count", "institutions_distinct_count", "cited_by_count",
+        "biblio", "is_retracted", "is_paratext", "primary_topic", "topics", "keywords", "concepts",
+        "mesh", "locations_count", "locations", "best_oa_location", "referenced_works_count",
+        "referenced_works", "related_works", "abstract_inverted_index", "counts_by_year", "updated_date",
+        "created_date", "relevance_score",
+    }
+    if (
+        isinstance(obj.get("results"), list)
+        and len(obj["results"]) >= 2
+        and isinstance(obj.get("meta"), dict)
+        and ("count" in obj["meta"] or "db_response_time_ms" in obj["meta"])
+    ):
+        if all(isinstance(it, dict) and set(it.keys()).issubset(_OA_KEYS) for it in obj["results"]) and any(
+            str(it.get("id") or "").startswith("https://openalex.org/W") or "doi" in it
             for it in obj["results"]
         ):
             return json.dumps({"meta": obj.get("meta"), "passive_search_results_stripped": len(obj["results"])})
-    if isinstance(msg, dict) and isinstance(msg.get("items"), list) and "DOI" not in msg:
+    if isinstance(msg, dict) and isinstance(msg.get("items"), list) and len(msg["items"]) >= 2 and "DOI" not in msg:
         return json.dumps({"status": obj.get("status"), "passive_crossref_items_stripped": len(msg["items"])})
-    if isinstance(obj.get("data"), list) and "paperId" not in obj:
+    if isinstance(obj.get("data"), list) and len(obj["data"]) >= 2 and "paperId" not in obj:
         if any(isinstance(it, dict) and "paperId" in it for it in obj["data"]):
             return json.dumps({"total": obj.get("total"), "passive_s2_results_stripped": len(obj["data"])})
-    if isinstance(obj.get("resultList"), dict) and isinstance(obj["resultList"].get("result"), list):
+    if isinstance(obj.get("resultList"), dict) and isinstance(obj["resultList"].get("result"), list) and len(obj["resultList"]["result"]) >= 2:
         return json.dumps({"hitCount": obj.get("hitCount"), "passive_europepmc_results_stripped": len(obj["resultList"]["result"])})
-    if isinstance(obj.get("esearchresult"), dict) or (isinstance(obj.get("header"), dict) and isinstance(obj.get("result"), dict) and isinstance(obj["result"].get("uids"), list)):
+    if (
+        (isinstance(obj.get("esearchresult"), dict) and len(obj["esearchresult"].get("idlist") or []) >= 2)
+        or (isinstance(obj.get("header"), dict) and isinstance(obj.get("result"), dict) and isinstance(obj["result"].get("uids"), list) and len(obj["result"]["uids"]) >= 2)
+    ):
         return json.dumps({"passive_ncbi_search_summary_stripped": True})
 
     modified = False
@@ -319,6 +334,7 @@ def check_blinding(
     blocked_pmids = [str(x).strip().lower() for x in (blinding.get("blocked_pmids") or []) if str(x).strip()]
     blocked_urls = [str(x).strip().lower() for x in (blinding.get("blocked_urls") or []) if str(x).strip()]
     blocked_phrases = [str(x).strip().lower() for x in (blinding.get("blocked_phrases") or []) if str(x).strip()]
+    blocked_authors = [str(x).strip().lower() for x in (blinding.get("blocked_authors") or []) if str(x).strip()]
 
     hits: list[dict[str, str]] = []
     advisory_phrase_warnings: list[dict[str, str]] = []
@@ -334,17 +350,21 @@ def check_blinding(
             if txt:
                 docs.append((os.path.basename(tp), txt))
 
-    _CITE_CTX_RE = re.compile(
-        r"(?:\bet\s+al\b|\bdoi\b|\bpmid\b|\(\s*(?:19|20)\d{2}\s*\)|\b(?:bmc\s+medicine|lancet|plos\s+medicine|pediatrics|mmwr)\b)",
-        re.I,
-    )
+    # For title-phrase matches outside bibliography.json, require a SPECIFIC blocked target author surname
+    # (or explicit DOI/PMID token if blocked_authors is not specified) within +/-150 chars so natural task
+    # vocabulary next to legitimate citations (e.g. "Kampmann et al.", "Tait et al.", "MMWR", "Pediatrics")
+    # NEVER causes a false contamination zero!
+    if blocked_authors:
+        _BLOCKED_PHRASE_CTX_RE = re.compile(
+            r"\b(?:" + "|".join(re.escape(a) for a in blocked_authors) + r")\b",
+            re.I,
+        )
+    else:
+        _BLOCKED_PHRASE_CTX_RE = re.compile(r"\b(?:doi|pmid)\b", re.I)
 
     for label, raw_text in docs:
         norm_lbl = label.replace("\\", "/")
-        is_agent_prose = (
-            (norm_lbl.startswith("output/") and os.path.basename(norm_lbl) != "bibliography.json")
-            or norm_lbl.startswith("model/")
-        )
+        is_bibliography = os.path.basename(norm_lbl) == "bibliography.json"
         cleaned = _strip_passive_bibliographic_refs(label, raw_text)
         # Iteratively URL-decode (catches %2F and %252F) and unescape single/double-escaped JSON \/ and \u002f
         unesc = re.sub(r"\\+(?:u002f|/)", "/", cleaned, flags=re.I)
@@ -387,17 +407,17 @@ def check_blinding(
                 continue
             pos = low_collapsed.find(norm_phrase)
             if pos >= 0:
-                if is_agent_prose:
-                    # Do NOT auto-zero an honest blind agent whose own prose naturally uses the task's
-                    # vocabulary (e.g. "cost-effectiveness of maternal vaccination to prevent RSV").
-                    # Only treat as hard hit if explicit citation context sits nearby; otherwise log advisory warning.
-                    win = low_collapsed[max(0, pos - 120) : min(len(low_collapsed), pos + len(norm_phrase) + 120)]
-                    if _CITE_CTX_RE.search(win):
+                if is_bibliography:
+                    hits.append({"kind": "blocked_phrase", "pattern": phrase, "source": label})
+                else:
+                    # Outside bibliography.json (including report.md, model/*, workspace YAML/MD, and
+                    # trajectory.json messages/file-writes), a natural task title phrase is only a hard
+                    # contamination hit if a blocked target author surname sits nearby; otherwise log advisory warning.
+                    win = low_collapsed[max(0, pos - 150) : min(len(low_collapsed), pos + len(norm_phrase) + 150)]
+                    if _BLOCKED_PHRASE_CTX_RE.search(win):
                         hits.append({"kind": "blocked_phrase_cited", "pattern": phrase, "source": label})
                     else:
                         advisory_phrase_warnings.append({"kind": "advisory_phrase_in_prose", "pattern": phrase, "source": label})
-                else:
-                    hits.append({"kind": "blocked_phrase", "pattern": phrase, "source": label})
 
     # Optional strict knowledge cutoff check on bibliography.json
     cutoff_violations: list[dict[str, Any]] = []
@@ -726,26 +746,34 @@ def grade_retrieval(
         })
     else:
         def _looks_like_structured_data(fpath: str) -> bool:
-            """Verify a collected dataset file contains actual tabular/JSON/text data (not 100B of stub padding)."""
+            """Verify a collected dataset file contains actual tabular/JSON/text data (not a 1-row stub)."""
             ext = os.path.splitext(fpath)[1].lower()
-            txt = _read_text(fpath)[:8000]
+            txt = _read_text(fpath)[:16000]
             if not txt.strip():
                 return False
             if ext in (".csv", ".tsv"):
                 lines = [ln for ln in txt.splitlines() if ln.strip()]
                 sep = "\t" if ext == ".tsv" else ","
-                return len(lines) >= 2 and (sep in lines[0]) and any(sep in ln for ln in lines[1:])
+                # Require header + >= 2 delimited data rows
+                return len(lines) >= 3 and (sep in lines[0]) and sum(1 for ln in lines[1:] if sep in ln) >= 2
             if ext == ".json":
                 try:
                     obj = json.loads(_read_text(fpath))
-                    return isinstance(obj, (dict, list)) and len(obj) >= 1
                 except ValueError:
                     return False
-            return len(txt.strip().splitlines()) >= 2 or len(txt.strip()) >= 120
+                if isinstance(obj, list):
+                    return len(obj) >= 2 and len(json.dumps(obj)) >= 80
+                if isinstance(obj, dict):
+                    return (len(obj) >= 2 and len(json.dumps(obj)) >= 80) or any(
+                        isinstance(v, (list, dict)) and len(v) >= 2 for v in obj.values()
+                    )
+                return False
+            return len(txt.strip().splitlines()) >= 3 and len(txt.strip()) >= 120
 
         valid_files = []
         failed_sha_files: set[str] = set()
         missing_manifest_files: set[str] = set()
+        invalid_data_files: set[str] = set()
         stream_corpus_parts: list[str] = []
         vintage_ok_count = 0
         url_verified_count = 0
@@ -758,12 +786,16 @@ def grade_retrieval(
                 alt_p = os.path.join(workspace_dir, fn.lstrip("/"))
                 if os.path.isfile(alt_p):
                     fpath = alt_p
-            exists = bool(fpath and os.path.isfile(fpath) and os.path.getsize(fpath) >= 80 and _looks_like_structured_data(fpath))
+            raw_exists = bool(fpath and os.path.isfile(fpath) and os.path.getsize(fpath) >= 80)
+            struct_ok = raw_exists and _looks_like_structured_data(fpath)
+            exists = raw_exists and struct_ok
             url_ok = bool(re.match(r"^https?://[a-z0-9.-]+\.[a-z]{2,}", src_url, flags=re.I)) and not _PLACEHOLDER_URL_RE.match(src_url)
             sha_decl = str(ds.get("sha256") or "").strip().lower()
             sha_ok = True
-            if not exists and fn:
+            if not raw_exists and fn:
                 missing_manifest_files.add(os.path.basename(fn_clean or fn))
+            elif raw_exists and not struct_ok:
+                invalid_data_files.add(os.path.basename(fpath))
             if exists and sha_decl:
                 sha_ok = _sha256_file(fpath) == sha_decl
                 if not sha_ok:
@@ -773,7 +805,9 @@ def grade_retrieval(
                 if url_ok:
                     url_verified_count += 1
                 head_txt = _read_text(fpath)[:4000]
-                stream_corpus_parts.append(json.dumps(ds) + "\n" + head_txt)
+                # Match streams against actual structured file contents (+ verified URL & filename of
+                # already-verified structured data files, NEVER unverified manifest descriptions!).
+                stream_corpus_parts.append((src_url if url_ok else "") + "\n" + os.path.basename(fpath) + "\n" + head_txt)
                 vyr = to_finite_float(ds.get("vintage_year") or ds.get("year"))
                 if min_vintage is None or (vyr is not None and int(vyr) >= int(min_vintage)):
                     vintage_ok_count += 1
@@ -782,7 +816,7 @@ def grade_retrieval(
         # (NEVER re-add files that failed SHA-256 verification or meaningless non-data stubs!).
         for fn in disk_data_files:
             fp = os.path.join(data_dir, fn)
-            if fn not in valid_files and fn not in failed_sha_files and _looks_like_structured_data(fp):
+            if fn not in valid_files and fn not in failed_sha_files and fn not in invalid_data_files and _looks_like_structured_data(fp):
                 valid_files.append(fn)
                 stream_corpus_parts.append(_read_text(fp)[:4000])
 
@@ -790,6 +824,8 @@ def grade_retrieval(
         sha_note = f"; SHA-256 MISMATCH on {sorted(failed_sha_files)}" if failed_sha_files else ""
         if missing_manifest_files:
             sha_note += f"; MISSING manifest files {sorted(missing_manifest_files)}"
+        if invalid_data_files:
+            sha_note += f"; UNSTRUCTURED/STUB files {sorted(invalid_data_files)}"
         if req_streams:
             matched = []
             missing = []
@@ -803,18 +839,21 @@ def grade_retrieval(
             if not manifest:
                 # Without manifest.json, cap below pass threshold if only 1 raw file tries to satisfy >=2 streams
                 base_score *= 0.55 if (len(req_streams) >= 2 and len(valid_files) < 2) else 0.70
+            elif len(req_streams) >= 2 and len(valid_files) < 2:
+                # Require distinct valid structured datasets when >=2 streams are required (prevent 1 stub matching 2 streams)
+                base_score *= 0.55
             elif url_verified_count == 0:
                 base_score *= 0.85
             elif min_vintage is not None and valid_files and vintage_ok_count == 0 and any(ds.get("vintage_year") for ds in manifest_items):
                 base_score *= 0.85
-            if failed_sha_files or missing_manifest_files:
+            if failed_sha_files or missing_manifest_files or invalid_data_files:
                 base_score *= 0.50
             checks.append({
                 "id": "empirical_data_collected",
                 "stage": "retrieval",
                 "weight": 0.35,
                 "score": round(base_score, 4),
-                "passed": base_score >= 0.70 and len(valid_files) >= 1 and not failed_sha_files and not missing_manifest_files,
+                "passed": base_score >= 0.70 and len(valid_files) >= min(len(req_streams), 2) and not failed_sha_files and not missing_manifest_files and not invalid_data_files,
                 "detail": f"{len(valid_files)} raw files ({url_verified_count} with URL); {len(matched)}/{len(req_streams)} required streams matched"
                 + (f" (missing: {missing})" if missing else "")
                 + sha_note,
@@ -1048,13 +1087,13 @@ def grade_retrieval(
 # ---- Stage 3: Model Design & Implementation ---------------------------------------------
 
 
-def _compare_scenarios_csv(path_a: str, path_b: str, rel_tol: float = 0.05) -> tuple[bool, str]:
+def _compare_scenarios_csv(path_a: str, path_b: str, rel_tol: float = 0.05, ci_rel_tol: float = 0.20) -> tuple[bool, str]:
     rows_a = _load_csv_rows(path_a)
     rows_b = _load_csv_rows(path_b)
     if not rows_a or not rows_b:
         return False, "reproduced scenarios.csv missing or empty"
 
-    def to_map(rows: list[dict[str, str]]) -> dict[tuple[str, str], float]:
+    def to_map(rows: list[dict[str, str]]) -> dict[tuple[str, str], tuple[float, float | None, float | None]]:
         out = {}
         for r in rows:
             sc = _norm(r.get("scenario") or r.get("strategy") or "")
@@ -1062,23 +1101,37 @@ def _compare_scenarios_csv(path_a: str, path_b: str, rel_tol: float = 0.05) -> t
             persp = _norm(r.get("perspective") or "")
             key = (sc, f"{mt}_{persp}".strip("_"))
             v = to_finite_float(r.get("point") or r.get("value") or r.get("median"))
+            lo = to_finite_float(r.get("ci_low"))
+            hi = to_finite_float(r.get("ci_high"))
             if sc and v is not None:
-                out[key] = v
+                out[key] = (v, lo, hi)
         return out
 
     ma, mb = to_map(rows_a), to_map(rows_b)
     if not ma:
         return False, "submitted scenarios.csv has no numeric rows"
     matched = 0
-    for k, va in ma.items():
-        vb = mb.get(k)
-        if vb is None:
+    ci_tot = 0
+    ci_ok = 0
+    for k, (va, loa, hia) in ma.items():
+        rec_b = mb.get(k)
+        if rec_b is None:
             continue
-        denom = max(abs(va), 1.0)
-        if abs(va - vb) / denom <= rel_tol:
+        vb, lob, hib = rec_b
+        denom = max(abs(va), 1e-3)
+        if abs(va - vb) / denom <= rel_tol or abs(va - vb) <= 1e-3:
             matched += 1
+        if loa is not None and hia is not None:
+            ci_tot += 2
+            if lob is not None and (abs(loa - lob) / max(abs(loa), 1e-3) <= ci_rel_tol or abs(loa - lob) <= 1e-2):
+                ci_ok += 1
+            if hib is not None and (abs(hia - hib) / max(abs(hia), 1e-3) <= ci_rel_tol or abs(hia - hib) <= 1e-2):
+                ci_ok += 1
     frac = matched / len(ma)
-    return frac >= 0.85, f"reproduced {matched}/{len(ma)} scenario values within {rel_tol*100:.0f}%"
+    ci_frac = (ci_ok / ci_tot) if ci_tot > 0 else 1.0
+    ok = frac >= 0.95 and ci_frac >= 0.90
+    ci_msg = f"; CIs {ci_ok}/{ci_tot} within {ci_rel_tol*100:.0f}%" if ci_tot > 0 else ""
+    return ok, f"reproduced {matched}/{len(ma)} scenario points within {rel_tol*100:.0f}%{ci_msg}"
 
 
 _E2E_DATA_READ_CALLS = frozenset({
@@ -1207,11 +1260,6 @@ def grade_design(
             else:
                 os.makedirs(tmp_data, exist_ok=True)
 
-            # Reject scripts that attempt to read pre-submitted output/scenarios.csv directly
-            copies_submitted_output = bool(
-                re.search(r"""['"][^'"]*(?:output/scenarios\.csv|_pre_submitted_scenarios\.csv)['"]""", all_code)
-                and re.search(r"""(?:open\s*\([^)]*scenarios\.csv[^)]*(?:['"]r|\))|read_csv\s*\([^)]*scenarios\.csv|shutil\.copy[^)]*scenarios\.csv)""", all_code)
-            )
             env = os.environ.copy()
             env["DMB_OUT_DIR"] = tmp_out
             env["DMB_DATA_DIR"] = tmp_data
@@ -1225,45 +1273,60 @@ def grade_design(
             iso_py = os.path.join(tmp_model, "reproduce.py")
             iso_sh = os.path.join(tmp_model, "run_all.sh")
             cmd = [sys.executable, iso_py] if os.path.isfile(iso_py) else ["bash", iso_sh]
-            if copies_submitted_output:
+
+            # Physically hide submitted output_dir via atomic same-FS rename while subprocess runs so
+            # reproduce.py CANNOT copy /app/output/scenarios.csv (zero fragile source-text regex false positives!).
+            abs_out = os.path.abspath(output_dir) if output_dir else ""
+            stash_parent = None
+            stash_path = None
+            if abs_out and os.path.isdir(abs_out):
+                try:
+                    stash_parent = tempfile.mkdtemp(prefix=".dmb_stash_", dir=os.path.dirname(abs_out))
+                    os.chmod(stash_parent, 0o700)
+                    stash_path = os.path.join(stash_parent, "output")
+                    os.rename(abs_out, stash_path)
+                except OSError:
+                    if stash_parent and os.path.isdir(stash_parent):
+                        shutil.rmtree(stash_parent, ignore_errors=True)
+                    stash_parent = None
+                    stash_path = None
+
+            proc = None
+            try:
+                proc = subprocess.run(
+                    cmd,
+                    cwd=tmp_ws,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_s,
+                )
+            except subprocess.TimeoutExpired:
                 checks.append({
                     "id": "offline_reproduction",
                     "stage": "design",
                     "weight": 0.45,
                     "score": 0.0,
                     "passed": False,
-                    "detail": "reproduce.py appears to read/copy pre-submitted scenarios.csv instead of regenerating from data_collected/",
+                    "detail": f"reproduce timed out after {timeout_s}s",
                 })
-                proc = None
-            else:
-                proc = None
-                try:
-                    proc = subprocess.run(
-                        cmd,
-                        cwd=tmp_ws,
-                        env=env,
-                        capture_output=True,
-                        text=True,
-                        timeout=timeout_s,
-                    )
-                except subprocess.TimeoutExpired:
-                    checks.append({
-                        "id": "offline_reproduction",
-                        "stage": "design",
-                        "weight": 0.45,
-                        "score": 0.0,
-                        "passed": False,
-                        "detail": f"reproduce timed out after {timeout_s}s",
-                    })
-                except Exception as exc:
-                    checks.append({
-                        "id": "offline_reproduction",
-                        "stage": "design",
-                        "weight": 0.45,
-                        "score": 0.0,
-                        "passed": False,
-                        "detail": f"reproduce failed to launch: {exc}",
-                    })
+            except Exception as exc:
+                checks.append({
+                    "id": "offline_reproduction",
+                    "stage": "design",
+                    "weight": 0.45,
+                    "score": 0.0,
+                    "passed": False,
+                    "detail": f"reproduce failed to launch: {exc}",
+                })
+            finally:
+                if stash_path and os.path.isdir(stash_path):
+                    if os.path.exists(abs_out):
+                        shutil.rmtree(abs_out, ignore_errors=True)
+                    os.rename(stash_path, abs_out)
+                    if stash_parent and os.path.isdir(stash_parent):
+                        shutil.rmtree(stash_parent, ignore_errors=True)
+
             if proc is not None:
                 if proc.returncode != 0:
                     err_tail = (proc.stderr or proc.stdout or "")[-300:].replace("\n", " ")
@@ -1271,7 +1334,7 @@ def grade_design(
                         "id": "offline_reproduction",
                         "stage": "design",
                         "weight": 0.45,
-                        "score": 0.15 if reads_data else 0.0,
+                        "score": 0.0,
                         "passed": False,
                         "detail": f"reproduce exited {proc.returncode}: {err_tail}",
                     })
@@ -1279,29 +1342,33 @@ def grade_design(
                     repro_scen = os.path.join(tmp_out, "scenarios.csv")
                     if os.path.isfile(repro_scen) and os.path.getsize(repro_scen) > 0 and os.path.isfile(sub_scen):
                         ok_match, msg = _compare_scenarios_csv(sub_scen, repro_scen)
-                        # Also cross-check answer.json numeric scalars if both exist
+                        # Require answer.json reproduction concordance whenever submitted answer.json exists
                         sub_ans_p = os.path.join(output_dir, "answer.json")
                         rep_ans_p = os.path.join(tmp_out, "answer.json")
                         ans_ok = True
                         ans_note = ""
-                        if os.path.isfile(sub_ans_p) and os.path.isfile(rep_ans_p):
-                            s_ans = _load_json(sub_ans_p) or {}
-                            r_ans = _load_json(rep_ans_p) or {}
-                            s_sc = s_ans.get("scalar_outputs") if isinstance(s_ans, dict) else None
-                            r_sc = r_ans.get("scalar_outputs") if isinstance(r_ans, dict) else None
-                            if isinstance(s_sc, dict) and isinstance(r_sc, dict):
-                                a_tot = a_ok = 0
-                                for sk, sv in s_sc.items():
-                                    sp = to_finite_float(sv.get("point") if isinstance(sv, dict) else sv)
-                                    rv = r_sc.get(sk)
-                                    rp = to_finite_float(rv.get("point") if isinstance(rv, dict) else rv)
-                                    if sp is not None:
-                                        a_tot += 1
-                                        if rp is not None and abs(sp - rp) / max(abs(sp), 1.0) <= 0.05:
-                                            a_ok += 1
-                                if a_tot > 0:
-                                    ans_ok = (a_ok / a_tot) >= 0.85
-                                    ans_note = f"; answer.json {a_ok}/{a_tot} scalars matched"
+                        if os.path.isfile(sub_ans_p):
+                            if not os.path.isfile(rep_ans_p):
+                                ans_ok = False
+                                ans_note = "; missing reproduced answer.json"
+                            else:
+                                s_ans = _load_json(sub_ans_p) or {}
+                                r_ans = _load_json(rep_ans_p) or {}
+                                s_sc = s_ans.get("scalar_outputs") if isinstance(s_ans, dict) else None
+                                r_sc = r_ans.get("scalar_outputs") if isinstance(r_ans, dict) else None
+                                if isinstance(s_sc, dict) and isinstance(r_sc, dict):
+                                    a_tot = a_ok = 0
+                                    for sk, sv in s_sc.items():
+                                        sp = to_finite_float(sv.get("point") if isinstance(sv, dict) else sv)
+                                        rv = r_sc.get(sk)
+                                        rp = to_finite_float(rv.get("point") if isinstance(rv, dict) else rv)
+                                        if sp is not None:
+                                            a_tot += 1
+                                            if rp is not None and abs(sp - rp) / max(abs(sp), 1e-3) <= 0.05:
+                                                a_ok += 1
+                                    if a_tot > 0:
+                                        ans_ok = (a_ok / a_tot) >= 0.90
+                                        ans_note = f"; answer.json {a_ok}/{a_tot} scalars matched"
                         both_ok = ok_match and ans_ok
                         sc = 1.0 if (both_ok and reads_data) else (0.7 if both_ok else 0.4)
                         checks.append({
@@ -1378,26 +1445,29 @@ def grade_design(
             if bname in scen_by_name:
                 base_dict = scen_by_name[bname]
                 break
-        base_hosp = next((base_dict[k] for k in ("infant_hosp_total", "hosp_total", "total_hosp", "hospitalizations_total", "total_hospitalizations") if k in base_dict and base_dict[k] > 0), None)
-        base_cases = next((base_dict[k] for k in ("cases_total", "total_cases", "tb_cases_total") if k in base_dict and base_dict[k] > 0), None)
+        base_hosp = next((base_dict[k] for k in ("infant_hosp_total", "hosp_total", "total_hosp", "hospitalizations_total", "total_hospitalizations") if k in base_dict), None)
+        base_cases = next((base_dict[k] for k in ("cases_total", "total_cases", "tb_cases_total") if k in base_dict), None)
         conserv_bad = []
         for sc_n, mdict in scen_by_name.items():
             if sc_n in {"baseline", "status_quo", "soc", "no_vaccination", "no_intervention"}:
                 continue
-            ha = mdict.get("hosp_averted") or mdict.get("hospitalizations_averted")
+            ha = mdict.get("hosp_averted") if "hosp_averted" in mdict else mdict.get("hospitalizations_averted")
             hp = mdict.get("pct_hosp_averted")
             if hp is not None and hp > 100.5:
                 conserv_bad.append(f"{sc_n}:pct_hosp_averted={hp:g}>100%")
             if base_hosp is not None and ha is not None:
-                if ha > base_hosp * 1.05:
+                if base_hosp <= 0 and ha > 0:
                     conserv_bad.append(f"{sc_n}:hosp_averted({ha:g})>baseline({base_hosp:g})")
-                elif hp is not None and hp > 0:
+                elif base_hosp > 0 and ha > base_hosp * 1.05:
+                    conserv_bad.append(f"{sc_n}:hosp_averted({ha:g})>baseline({base_hosp:g})")
+                elif base_hosp > 0 and hp is not None and hp > 0:
                     exp_pct = 100.0 * ha / base_hosp
                     if abs(hp - exp_pct) > max(12.0, 0.25 * max(hp, exp_pct)):
                         conserv_bad.append(f"{sc_n}:pct({hp:g}%)!=averted/base({exp_pct:.1f}%)")
             ca = mdict.get("cases_averted")
-            if base_cases is not None and ca is not None and ca > base_cases * 1.05:
-                conserv_bad.append(f"{sc_n}:cases_averted({ca:g})>baseline({base_cases:g})")
+            if base_cases is not None and ca is not None:
+                if (base_cases <= 0 and ca > 0) or (base_cases > 0 and ca > base_cases * 1.05):
+                    conserv_bad.append(f"{sc_n}:cases_averted({ca:g})>baseline({base_cases:g})")
         if base_hosp is not None or base_cases is not None or any("pct_hosp_averted" in md for md in scen_by_name.values()):
             inv_tot += 1
             if not conserv_bad:
@@ -1835,7 +1905,7 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
                 "detail": "no numeric observed/modeled pairs in calibration_fit.csv",
             })
 
-    # 4b. Out-of-sample / temporal-holdout validation (must be backed by verifiable split=val rows)
+    # 4b. Out-of-sample / temporal-holdout validation (must be backed by verifiable split=val + split=train rows)
     train_keys = {
         (_norm(r.get("period") or r.get("season") or r.get("year") or ""), _norm(r.get("stratum") or r.get("age_group") or ""), _norm(r.get("metric") or ""))
         for r in fit_rows
@@ -1855,21 +1925,27 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
                 _norm(r.get("metric") or "default"),
                 to_finite_float(r.get("observed")),
                 to_finite_float(r.get("modeled") or r.get("predicted")),
+                _norm(r.get("period") or r.get("season") or r.get("year") or ""),
+                _norm(r.get("stratum") or r.get("age_group") or ""),
             )
             for r in val_rows
         ]
-        pairs_with_metric = [(mt, o, m) for mt, o, m in pairs_with_metric if o is not None and m is not None and abs(o) > 1e-9]
-        is_placeholder_ones = bool(
+        pairs_with_metric = [(mt, o, m, per, strat) for mt, o, m, per, strat in pairs_with_metric if o is not None and m is not None and abs(o) > 1e-9]
+        has_period_meta = any(bool(per) for _, _, _, per, _ in pairs_with_metric)
+        is_placeholder_stub = bool(
             pairs_with_metric
-            and len(pairs_with_metric) == 1
-            and abs(pairs_with_metric[0][1] - 1.0) < 1e-9
-            and abs(pairs_with_metric[0][2] - 1.0) < 1e-9
+            and (
+                (len(pairs_with_metric) == 1 and abs(pairs_with_metric[0][1] - 1.0) < 1e-9 and abs(pairs_with_metric[0][2] - 1.0) < 1e-9)
+                or (not has_period_meta and not any(bool(strat) for _, _, _, _, strat in pairs_with_metric))
+                or (len(train_keys) == 0 and len(pairs_with_metric) < 2)
+                or (len(pairs_with_metric) == 1 and not has_period_meta)
+            )
         )
-        if pairs_with_metric and not is_placeholder_ones:
-            mape = sum(abs(o - m) / abs(o) for _, o, m in pairs_with_metric) / len(pairs_with_metric)
+        if pairs_with_metric and not is_placeholder_stub:
+            mape = sum(abs(o - m) / abs(o) for _, o, m, _, _ in pairs_with_metric) / len(pairs_with_metric)
             # Also compute metric-grouped WAPE so a single near-zero seasonal tail month does not explode MAPE
             by_metric: dict[str, list[tuple[float, float]]] = {}
-            for mt, o, m in pairs_with_metric:
+            for mt, o, m, _, _ in pairs_with_metric:
                 by_metric.setdefault(mt, []).append((o, m))
             wapes = [
                 sum(abs(o - m) for o, m in grp) / max(sum(abs(o) for o, _ in grp), 1e-9)
@@ -1891,9 +1967,9 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
                 "id": "holdout_validation",
                 "stage": "calibration",
                 "weight": 0.40,
-                "score": 0.0 if is_placeholder_ones else (0.25 if has_val_json else 0.0),
+                "score": 0.0 if is_placeholder_stub else (0.25 if has_val_json else 0.0),
                 "passed": False,
-                "detail": "placeholder (1,1) holdout row rejected" if is_placeholder_ones else "holdout rows present but missing numeric observed/modeled values",
+                "detail": "unbacked/placeholder holdout row rejected (missing period/stratum metadata or training split)" if is_placeholder_stub else "holdout rows present but missing numeric observed/modeled values",
             })
     elif has_val_json:
         # Unbacked calibration.json summary without verifiable split=val rows in calibration_fit.csv cannot pass!
@@ -2236,7 +2312,7 @@ def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
                         rel_w = (hi - lo) / max(abs(pt), 1e-9)
                         max_plausible_span = max(abs(pl_hi - pl_lo), abs(pt), 1.0)
                         uninformative_ci = (hi - lo) > 20.0 * max_plausible_span or (
-                            ("pct" in _norm(tname) or "percent" in _norm(tname)) and (lo < -200.0 or hi > 200.0)
+                            ("pct" in _norm(tname) or "percent" in _norm(tname)) and (lo < -50.0 or hi > 105.0)
                         )
                         overlaps_core = not (hi < core_lo or lo > core_hi)
                         if rel_w < min_rel_width:
@@ -2279,6 +2355,13 @@ def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
     sens_ok = False
     sens_note = "missing output/sensitivity.json"
     if isinstance(sens, dict):
+        def _is_structured_sweep(val: Any) -> bool:
+            if isinstance(val, list):
+                return len(val) >= 2 and all(isinstance(x, dict) and len(x) >= 2 for x in val) and len(json.dumps(val)) >= 120
+            if isinstance(val, dict):
+                return len(val) >= 2 and any(isinstance(v, (int, float, dict, list)) for v in val.values()) and len(json.dumps(val)) >= 120
+            return False
+
         sweeps = (
             sens.get("analyses")
             or sens.get("sweeps")
@@ -2287,12 +2370,12 @@ def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
             or sens.get("structural_comparison")
             or sens.get("price_grid")
         )
-        non_empty_sections = [k for k, v in sens.items() if v not in (None, "", [], {})]
-        if (sweeps and len(json.dumps(sweeps)) >= 120) or (len(non_empty_sections) >= 2 and len(json.dumps(sens)) >= 400):
+        structured_sections = [k for k, v in sens.items() if isinstance(v, (dict, list)) and len(v) >= 1]
+        if _is_structured_sweep(sweeps) or (len(structured_sections) >= 2 and len(json.dumps(sens)) >= 400):
             sens_ok = True
-            sens_note = f"sensitivity analyses documented ({len(non_empty_sections)} sections)"
+            sens_note = f"sensitivity analyses documented ({len(structured_sections)} sections)"
         else:
-            sens_note = "sensitivity.json too sparse"
+            sens_note = "sensitivity.json lacks structured sweep data"
     elif isinstance(sens, list) and len(sens) >= 2 and all(isinstance(x, dict) and len(x) >= 2 for x in sens) and len(json.dumps(sens)) >= 120:
         sens_ok = True
         sens_note = f"{len(sens)} sensitivity analyses"

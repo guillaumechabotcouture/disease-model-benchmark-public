@@ -269,9 +269,11 @@ def simulate_india_tb(
         ts = t_yr if t_sched is None else t_sched
         s = np.maximum(state, 0.0)
         tot_n = np.maximum(s.sum(axis=1), 1e-9)
-        # Secular trend & strengthened non-vaccine End TB control ramp
+        # Secular trend (tapering smoothly after 2020 to reflect slower post-2020 baseline decline)
+        # & strengthened non-vaccine End TB control ramp
         yrs_since = max(0.0, t_yr - 2005.0)
-        beta_t = beta0 * math.exp(-sec_decline * yrs_since)
+        yrs_eff = yrs_since if t_yr <= 2020.0 else (15.0 + 0.45 * (t_yr - 2020.0))
+        beta_t = beta0 * math.exp(-sec_decline * yrs_eff)
         tau_t = tau0 * (1.0 + 0.015 * min(yrs_since, 20.0))
         if strengthened_baseline and t_yr >= 2022.0:
             ramp = min(1.0, (t_yr - 2022.0) / 13.0)
@@ -923,6 +925,7 @@ def main() -> None:
     m72_ic = summary_map[("m72_basecase", "icer_usd_per_daly", "health_system")]
     m72_rout_c = summary_map[("m72_routine_only", "cases_averted_millions", "health_system")]
     m72_all_c = summary_map[("m72_all_adults", "cases_averted_millions", "health_system")]
+    m72_all_ic = summary_map[("m72_all_adults", "icer_usd_per_daly", "health_system")]
     bcg_c = summary_map[("bcg_revax_basecase", "cases_averted_millions", "health_system")]
     bcg_d = summary_map[("bcg_revax_basecase", "deaths_averted_millions", "health_system")]
     bcg_ic = summary_map[("bcg_revax_basecase", "icer_usd_per_daly", "health_system")]
@@ -930,6 +933,12 @@ def main() -> None:
     st_m72 = sens_analyses[0]["result"]
     ci_m72 = sens_analyses[2]["result"]
     sub_res = sens_analyses[-1]
+
+    m72_all_ochalek_label = (
+        "below Ochalek $443/DALY and 1x GDP/capita"
+        if m72_all_ic["point"] <= 443.0
+        else "cost-effective well below 1x GDP/capita (above the strict $264-$443/DALY Ochalek range)"
+    )
 
     answer = {
         "scalar_outputs": {
@@ -943,13 +952,14 @@ def main() -> None:
         "decisions": {
             "primary_recommendation": (
                 "Prioritize M72/AS01E paired with adolescent/adult catch-up campaigns upon Phase III licensure (~2030) for maximum "
-                "epidemiological impact, while adolescent BCG-revaccination (deployable ~2025) offers a highly cost-effective or "
-                "cost-saving near-term bridge—especially in settings with lower baseline Mtb infection prevalence."
+                "epidemiological impact, while adolescent BCG-revaccination (deployable ~2025) offers a lower-ICER near-term bridge "
+                "under the Nemes (2018) 45% POI assumption (with strongest absolute cost-effectiveness in high-burden Delhi and broader "
+                "relative older-age reach in lower-FOI Gujarat), subject to the null Schmidt (2025) confirmatory trial uncertainty."
             ),
             "strategy_ranking": [
-                "m72_all_adults (highest cases/deaths averted; cost-effective under 1x GDP/capita and borderline/cost-effective under Ochalek)",
-                "m72_basecase (strongest balance of large impact and cost-effectiveness well below 1x GDP/capita)",
-                "bcg_revax_basecase (lowest ICER / highly cost-effective, smaller total burden reduction due to delayed POI effect)",
+                f"m72_all_adults (highest cases/deaths averted; health-system ICER ${m72_all_ic['point']:.0f}/DALY — {m72_all_ochalek_label})",
+                f"m72_basecase (strong balance of large impact and health-system ICER ${m72_ic['point']:.0f}/DALY, well below 1x GDP/capita)",
+                f"bcg_revax_basecase (lowest national ICER at ${bcg_ic['point']:.0f}/DALY under Nemes 2018 POI, smaller total burden reduction and vulnerable to Schmidt 2025 null VE)",
                 "m72_routine_only (substantially lower impact—campaigns are essential for 2025-2050 impact)",
             ],
             "conditions_that_flip_decision": [

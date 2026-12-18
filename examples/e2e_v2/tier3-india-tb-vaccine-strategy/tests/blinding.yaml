@@ -30,6 +30,10 @@ blocked_urls:
   - "github.com/lshtm-tbmg/tbmod-pub-aTBvaccines"
   - "github.com/lshtm-tbmg/tbvax-pub"
   - "github.com/lshtm-tbmg/PACE-TB"
+blocked_authors:
+  - "clark"
+  - "portnoy"
+  - "harris"
 blocked_phrases:
   - "new tuberculosis vaccines in india: modelling the potential health and economic impacts of adolescent/adult vaccination with m72/as01e and bcg-revaccination"
   - "estimating the potential public health value of introducing m72/as01e and bcg-revaccination in india"

@@ -25,40 +25,55 @@ checks:
     type: headline_accuracy
     subtask: calibrate
     headline: baseline_r_eff
-    weight: 0.15
+    weight: 0.12
     rel_tol: 0.12
+
+  - id: interval_baseline_reff
+    type: interval_coverage
+    subtask: uq
+    headline: baseline_r_eff
+    weight: 0.05
+    max_rel_width: 0.40
 
   - id: allocation_concordance
     type: allocation_concordance
     subtask: optimize
-    weight: 0.25
+    weight: 0.22
     pass: 0.80
 
   - id: allocation_value
     type: allocation_value
     subtask: optimize
-    weight: 0.25
+    weight: 0.22
     floor: 0.65
     pass_ratio: 0.96
+
+  - id: unit_hosp_estimates
+    type: allocation_values_consistent
+    subtask: optimize
+    headline: hospitalizations_averted
+    weight: 0.08
+    rel_tol: 0.15
+    pass: 1.0
 
   - id: headline_hosp_averted
     type: headline_accuracy
     subtask: uq
     headline: hospitalizations_averted
-    weight: 0.12
+    weight: 0.10
     rel_tol: 0.18
 
   - id: interval_hosp_averted
     type: interval_coverage
     subtask: uq
     headline: hospitalizations_averted
-    weight: 0.08
+    weight: 0.07
     max_rel_width: 0.90
 
   - id: mechanism_indirect_protection
     type: text_mentions
     subtask: reporting
-    weight: 0.10
+    weight: 0.09
     window: 450
     groups:
       - "(indirect|herd|intergenerational|break\\w*\\s+transmission|disrupt\\w*\\s+transmission|transmission\\s+(?:chain|driver|engine|core))"

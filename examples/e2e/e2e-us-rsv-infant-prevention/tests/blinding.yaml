@@ -24,6 +24,10 @@ blocked_urls:
   - "10.1542/peds.2024-066461"
   - "10.1542/peds.2024-066481"
 
+blocked_authors:
+  - "hutton"
+  - "shoukat"
+
 blocked_phrases:
   - "cost-effectiveness analysis of nirsevimab and maternal rsvpref vaccine strategies for prevention of respiratory syncytial virus disease among infants in canada"
   - "cost-effectiveness of nirsevimab for respiratory syncytial virus in infants and young children"

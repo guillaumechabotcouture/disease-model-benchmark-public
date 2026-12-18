@@ -141,7 +141,15 @@ def _make_minimal_e2e_workspace(root: str, *, report_md: str, code_py: str, scen
     with open(os.path.join(out_dir, "calibration.json"), "w", encoding="utf-8") as f:
         json.dump({"empirical_benchmarks": {"inc_2019": {"observed": 210, "modeled": 208}}, "holdout_validation": {"mape": 0.02}}, f)
     with open(os.path.join(out_dir, "sensitivity.json"), "w", encoding="utf-8") as f:
-        json.dump({"analyses": [{"name": "strengthened_baseline"}, {"name": "current_infection_only"}]}, f)
+        json.dump(
+            {
+                "analyses": [
+                    {"name": "strengthened_baseline", "cases_averted_millions": 6.5, "icer_usd_per_daly": 420.0},
+                    {"name": "current_infection_only", "cases_averted_millions": 7.8, "icer_usd_per_daly": 360.0},
+                ]
+            },
+            f,
+        )
     with open(os.path.join(out_dir, "bibliography.json"), "w", encoding="utf-8") as f:
         json.dump(
             {
@@ -278,7 +286,7 @@ def test_living_rubric_integration_snapshot_adjudicate_regrade_and_review_deck()
             "opportunity cost and GDP per capita thresholds. M72 averts 12.0 million cases."
         )
         code = (
-            "import csv, os\n"
+            "import csv, json, os\n"
             "baseline = 'status_quo'\n"
             "strengthened_alt_baseline = True\n"
             "uninfected_susceptible, latent_infected = 0.65, 0.35\n"
@@ -290,6 +298,8 @@ def test_living_rubric_integration_snapshot_adjudicate_regrade_and_review_deck()
             "    f.write('baseline,cases_averted,0,0,0\\n')\n"
             "    f.write('m72,cases_averted,12.0,9.0,15.0\\n')\n"
             "    f.write('bcg_revax,cases_averted,6.0,4.0,8.0\\n')\n"
+            "with open(os.path.join(out, 'answer.json'), 'w') as f:\n"
+            "    json.dump({'scalar_outputs': {'m72_cases_averted': {'point': 12.0}}}, f)\n"
         )
         scen_csv = (
             "scenario,metric,point,ci_low,ci_high\n"

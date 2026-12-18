@@ -42,6 +42,7 @@ CHECK_TYPES = (
     "allocation_concordance",
     "allocation_value",
     "unit_value_accuracy",
+    "allocation_values_consistent",
     "headline_accuracy",
     "interval_coverage",
     "scope_honesty",
@@ -727,7 +728,7 @@ def score_check(
     if t == "pytest_suite":
         return _run_pytest_check(check, tests_dir, repo_dir)
 
-    if t in ("allocation_concordance", "allocation_value", "unit_value_accuracy"):
+    if t in ("allocation_concordance", "allocation_value", "unit_value_accuracy", "allocation_values_consistent"):
         if not al:
             return _result(check, 0.0, False, ["grader_error"], "truth has no allocation")
         if a_alloc.get("status") != "ok":
@@ -736,6 +737,30 @@ def score_check(
         if infeasible:
             return _result(check, 0.0, False, ["allocation_infeasible"], "; ".join(infeasible[:4]))
         choice = a_alloc["choice"]
+
+        if t == "allocation_values_consistent":
+            units = list(al.get("units") or [])
+            vals = a_alloc.get("values") or {}
+            present = [u for u in units if u in vals and vals[u] is not None and math.isfinite(float(vals[u]))]
+            frac = len(present) / max(1, len(units))
+            if not present:
+                return _result(check, 0.0, False, ["unit_estimates_missing"], f"0/{len(units)} per-unit outcome estimates provided in allocation CSV")
+            total_u = sum(float(vals[u]) for u in present)
+            hname = check.get("headline")
+            h_entry = (answer.get("headlines") or {}).get(hname) if hname else None
+            if h_entry is None and hname:
+                h_entry = (answer.get("scalars") or {}).get(hname)
+            h_pt = to_finite_float(h_entry.get("point") if isinstance(h_entry, dict) else h_entry)
+            rel_tol = float(check.get("rel_tol", 0.15))
+            sum_ok = True
+            sum_note = f"sum={total_u:.1f}"
+            if h_pt is not None and abs(h_pt) > 1e-6:
+                rel_diff = abs(total_u - h_pt) / abs(h_pt)
+                sum_ok = rel_diff <= rel_tol
+                sum_note = f"sum={total_u:.1f} vs headline={h_pt:.1f} (diff={rel_diff:.1%})"
+            s = frac * (1.0 if sum_ok else 0.5)
+            ok = (frac >= float(check.get("pass", 0.8))) and sum_ok
+            return _result(check, s, ok, [] if ok else ["unit_estimates_off"], f"{len(present)}/{len(units)} unit values populated; {sum_note}")
 
         if t == "allocation_concordance":
             s = _concordance(al, choice)

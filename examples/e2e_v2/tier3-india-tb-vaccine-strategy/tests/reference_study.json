@@ -142,14 +142,14 @@
     "targets": [
       {
         "name": "m72_basecase_cases_averted_millions",
-        "scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_older_campaign", "m72_routine_campaign_15_54", "m72_routine_campaign_15plus", "m72_routine_campaign_15_34", "m72_campaign", "m72_routine_campaign", "m72_adolescent_campaign"],
+        "scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_routine_campaign_15_54", "m72_routine_campaign_15_34", "m72_campaign", "m72_routine_campaign", "m72_adolescent_campaign"],
         "metric_aliases": ["cases_averted_millions", "cases_averted"],
         "core_range": [3.0, 18.0],
         "plausible_range": [1.2, 28.0]
       },
       {
         "name": "m72_basecase_deaths_averted_millions",
-        "scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_older_campaign", "m72_routine_campaign_15_54", "m72_routine_campaign_15plus", "m72_routine_campaign_15_34", "m72_campaign", "m72_routine_campaign", "m72_adolescent_campaign"],
+        "scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_routine_campaign_15_54", "m72_routine_campaign_15_34", "m72_campaign", "m72_routine_campaign", "m72_adolescent_campaign"],
         "metric_aliases": ["deaths_averted_millions", "deaths_averted"],
         "core_range": [0.25, 2.9],
         "plausible_range": [0.10, 4.5]
@@ -163,14 +163,14 @@
       },
       {
         "name": "m72_basecase_icer_usd_per_daly",
-        "scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_older_campaign", "m72_routine_campaign_15_54", "m72_routine_campaign_15plus", "m72_routine_campaign_15_34", "m72_campaign", "m72_routine_campaign", "m72_adolescent_campaign"],
+        "scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_routine_campaign_15_54", "m72_routine_campaign_15_34", "m72_campaign", "m72_routine_campaign", "m72_adolescent_campaign"],
         "metric_aliases": ["icer_usd_per_daly", "icer"],
         "core_range": [40.0, 1500.0],
         "plausible_range": [-100.0, 4500.0]
       },
       {
         "name": "m72_inc_reduction_2050_pct",
-        "scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_older_campaign", "m72_routine_campaign_15_54", "m72_routine_campaign_15plus", "m72_routine_campaign_15_34", "m72_campaign", "m72_routine_campaign", "m72_adolescent_campaign"],
+        "scenario_aliases": ["m72_basecase", "m72_adult_campaign", "m72_routine_campaign_15_54", "m72_routine_campaign_15_34", "m72_campaign", "m72_routine_campaign", "m72_adolescent_campaign"],
         "metric_aliases": ["inc_reduction_2050_pct", "incidence_reduction_2050_pct"],
         "core_range": [8.0, 38.0],
         "plausible_range": [4.0, 52.0]

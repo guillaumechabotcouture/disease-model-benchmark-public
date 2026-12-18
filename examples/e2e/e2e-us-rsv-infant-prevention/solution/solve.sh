@@ -497,50 +497,80 @@ def main() -> None:
     p100_pt, p100_lo, p100_hi = round(float(np.median(p100_draws)), 1), round(float(np.percentile(p100_draws, 2.5)), 1), round(float(np.percentile(p100_draws, 97.5)), 1)
     p150_pt, p150_lo, p150_hi = round(float(np.median(p150_draws)), 1), round(float(np.percentile(p150_draws, 2.5)), 1), round(float(np.percentile(p150_draws, 97.5)), 1)
 
-    # Full incremental efficiency frontier across strategies (ordered by QALYs gained = hosp_averted * 0.105)
+    # Full incremental efficiency frontier computed dynamically via strict + extended dominance elimination
     qaly_base = 0.105
     mt_b = base_pt["maternal_rsvpref"]
     un_b = base_pt["universal_nirsevimab"]
     hy_b = base_pt["hybrid_acip"]
+
+    strat_order = sorted(
+        [
+            ("baseline", 0.0, 0.0, 0.0, 0.0),
+            ("maternal_rsvpref", mt_b["hosp_averted"] * qaly_base, mt_b["net_cost_usd_healthcare"], mt_b["net_cost_usd_societal"], mt_b["hosp_averted"]),
+            ("universal_nirsevimab", un_b["hosp_averted"] * qaly_base, un_b["net_cost_usd_healthcare"], un_b["net_cost_usd_societal"], un_b["hosp_averted"]),
+            ("hybrid_acip", hy_b["hosp_averted"] * qaly_base, hy_b["net_cost_usd_healthcare"], hy_b["net_cost_usd_societal"], hy_b["hosp_averted"]),
+        ],
+        key=lambda x: (x[1], x[2]),
+    )
+    # 1. Eliminate strictly dominated strategies (higher or equal cost with strictly lower QALYs)
+    nondom_strict: list[tuple[str, float, float, float, float]] = []
+    dominated_map: dict[str, dict] = {}
+    for i, item in enumerate(strat_order):
+        name, q_i, c_hc_i, c_soc_i, av_i = item
+        strict_dom_by = [
+            o[0] for j, o in enumerate(strat_order)
+            if j != i and o[1] >= q_i and o[2] <= c_hc_i and (o[1] > q_i or o[2] < c_hc_i)
+        ]
+        if strict_dom_by:
+            dominated_map[name] = {
+                "status": f"strictly_dominated_by_{strict_dom_by[0]}",
+                "dominated_by": strict_dom_by,
+                "program_cost_usd": round(base_pt[name]["program_cost_usd"], 0),
+                "net_cost_healthcare_usd": round(c_hc_i, 0),
+                "hosp_averted": round(av_i, 0),
+            }
+        else:
+            nondom_strict.append(item)
+
+    # 2. Eliminate extendedly dominated strategies (non-increasing incremental ICER along convex hull)
+    frontier_items: list[tuple[str, float, float, float, float]] = []
+    for item in nondom_strict:
+        while len(frontier_items) >= 2:
+            a, b, c = frontier_items[-2], frontier_items[-1], item
+            icer_ab = (b[2] - a[2]) / max(b[1] - a[1], 1e-9)
+            icer_bc = (c[2] - b[2]) / max(c[1] - b[1], 1e-9)
+            if icer_ab > icer_bc:
+                popped = frontier_items.pop()
+                dominated_map[popped[0]] = {
+                    "status": f"extendedly_dominated_by_{a[0]}_and_{c[0]}",
+                    "dominated_by": [a[0], c[0]],
+                    "program_cost_usd": round(base_pt[popped[0]]["program_cost_usd"], 0),
+                    "net_cost_healthcare_usd": round(popped[2], 0),
+                    "hosp_averted": round(popped[4], 0),
+                }
+            else:
+                break
+        frontier_items.append(item)
+
+    frontier_steps = []
+    for prev_it, cur_it in zip(frontier_items[:-1], frontier_items[1:]):
+        dq = max(cur_it[1] - prev_it[1], 1e-6)
+        frontier_steps.append({
+            "transition": f"{prev_it[0]} -> {cur_it[0]}",
+            "incremental_hosp_averted": round(cur_it[4] - prev_it[4], 0),
+            "incremental_net_cost_healthcare_usd": round(cur_it[2] - prev_it[2], 0),
+            "incremental_icer_healthcare_usd_per_qaly": round((cur_it[2] - prev_it[2]) / dq, 0),
+            "incremental_icer_societal_usd_per_qaly": round((cur_it[3] - prev_it[3]) / dq, 0),
+        })
+
     dq_hyb_vs_mat = max((hy_b["hosp_averted"] - mt_b["hosp_averted"]) * qaly_base, 1e-6)
     inc_icer_hyb_vs_mat_hc = (hy_b["net_cost_usd_healthcare"] - mt_b["net_cost_usd_healthcare"]) / dq_hyb_vs_mat
     inc_icer_hyb_vs_mat_soc = (hy_b["net_cost_usd_societal"] - mt_b["net_cost_usd_societal"]) / dq_hyb_vs_mat
-    un_dom_status = (
-        "strictly_dominated_by_hybrid_acip"
-        if (hy_b["hosp_averted"] > un_b["hosp_averted"] and hy_b["net_cost_usd_healthcare"] <= un_b["net_cost_usd_healthcare"])
-        else "extendedly_dominated_by_maternal_and_hybrid_acip"
-    )
+    un_dom_status = (dominated_map.get("universal_nirsevimab") or {}).get("status", "on_frontier")
     frontier = {
-        "ordered_nondominated_strategies": ["baseline", "maternal_rsvpref", "hybrid_acip"],
-        "dominated_strategies": {
-            "universal_nirsevimab": {
-                "status": un_dom_status,
-                "reason": (
-                    "Hybrid ACIP averts more hospitalizations and achieves a lower ICER vs baseline than universal nirsevimab "
-                    "(higher combined in-season protection ~84.3% vs 65%, with lower net cost per hospitalization averted despite slightly higher gross program spend)."
-                ),
-                "universal_program_cost_usd": round(un_b["program_cost_usd"], 0),
-                "hybrid_program_cost_usd": round(hy_b["program_cost_usd"], 0),
-                "universal_net_cost_healthcare_usd": round(un_b["net_cost_usd_healthcare"], 0),
-                "hybrid_net_cost_healthcare_usd": round(hy_b["net_cost_usd_healthcare"], 0),
-            }
-        },
-        "steps": [
-            {
-                "transition": "baseline -> maternal_rsvpref",
-                "incremental_hosp_averted": round(mt_b["hosp_averted"], 0),
-                "incremental_net_cost_healthcare_usd": round(mt_b["net_cost_usd_healthcare"], 0),
-                "incremental_icer_healthcare_usd_per_qaly": round(mt_b["icer_usd_per_qaly_healthcare"], 0),
-                "incremental_icer_societal_usd_per_qaly": round(mt_b["icer_usd_per_qaly_societal"], 0),
-            },
-            {
-                "transition": "maternal_rsvpref -> hybrid_acip",
-                "incremental_hosp_averted": round(hy_b["hosp_averted"] - mt_b["hosp_averted"], 0),
-                "incremental_net_cost_healthcare_usd": round(hy_b["net_cost_usd_healthcare"] - mt_b["net_cost_usd_healthcare"], 0),
-                "incremental_icer_healthcare_usd_per_qaly": round(inc_icer_hyb_vs_mat_hc, 0),
-                "incremental_icer_societal_usd_per_qaly": round(inc_icer_hyb_vs_mat_soc, 0),
-            },
-        ],
+        "ordered_nondominated_strategies": [x[0] for x in frontier_items],
+        "dominated_strategies": dominated_map,
+        "steps": frontier_steps,
     }
 
     sensitivity = {

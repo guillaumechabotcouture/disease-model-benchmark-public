@@ -105,6 +105,19 @@ with open(os.path.join(out_dir, "scenarios.csv"), "w", newline="") as f:
     w = csv.writer(f)
     w.writerow(["scenario", "metric", "perspective", "point", "ci_low", "ci_high", "units"])
     w.writerows(rows)
+with open(os.path.join(out_dir, "answer.json"), "w") as f:
+    json.dump({
+        "task_id": "e2e-us-rsv-infant-prevention",
+        "scalar_outputs": {
+            "universal_nirsevimab_pct_hosp_averted": {"point": 47.5, "ci_low": 41.0, "ci_high": 54.0},
+            "maternal_rsvpref_pct_hosp_averted": {"point": 19.8, "ci_low": 15.0, "ci_high": 25.5},
+            "hybrid_acip_pct_hosp_averted": {"point": 52.1, "ci_low": 45.0, "ci_high": 59.5},
+            "universal_nirsevimab_icer_healthcare": {"point": 235000, "ci_low": 150000, "ci_high": 340000},
+            "maternal_rsvpref_icer_healthcare": {"point": 68000, "ci_low": 25000, "ci_high": 130000},
+            "hybrid_acip_icer_healthcare": {"point": 206000, "ci_low": 130000, "ci_high": 305000},
+            "nirsevimab_max_price_150k_wtp_usd": {"point": 270.0, "ci_low": 190.0, "ci_high": 360.0},
+        },
+    }, f)
 '''
     (model_dir / "reproduce.py").write_text(repro_code, encoding="utf-8")
 

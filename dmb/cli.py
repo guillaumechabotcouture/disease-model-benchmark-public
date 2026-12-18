@@ -293,20 +293,34 @@ def cmd_grade_stress(args: argparse.Namespace) -> int:
 
 def cmd_report(args: argparse.Namespace) -> int:
     """Summarize all Harbor job verifier outputs (`dmb_report.json`) under a jobs directory."""
-    rows = []
-    for dp, dirs, files in os.walk(args.jobs_dir):
-        dirs[:] = [d for d in sorted(dirs) if d not in {"submission_snapshot", "agent", "__pycache__", ".git"}]
+    cand_dirs: list[str] = []
+    for dp, dirs, files in sorted(os.walk(args.jobs_dir)):
+        dirs[:] = [
+            d for d in sorted(dirs)
+            if d not in {"submission_snapshot", "agent", "archive", "backups", "__pycache__", ".git"}
+        ]
         if "dmb_report.json" in files:
-            with open(os.path.join(dp, "dmb_report.json"), encoding="utf-8") as f:
-                r = json.load(f)
-            jv_p = os.path.join(dp, "llm_judge_verdict.json")
-            if os.path.isfile(jv_p):
-                with open(jv_p, encoding="utf-8") as jvf:
-                    jv = json.load(jvf)
-            else:
-                jv = None
-            trial_name = os.path.basename(os.path.dirname(dp))
-            rows.append((r.get("task_id", "?"), trial_name, r, jv))
+            cand_dirs.append(dp)
+    verifier_dirs = [dp for dp in cand_dirs if os.path.basename(os.path.normpath(dp)) == "verifier"]
+    trusted_dirs = verifier_dirs if verifier_dirs else cand_dirs
+    rows = []
+    seen_trials: set[tuple[str, str]] = set()
+    for dp in trusted_dirs:
+        with open(os.path.join(dp, "dmb_report.json"), encoding="utf-8") as f:
+            r = json.load(f)
+        jv_p = os.path.join(dp, "llm_judge_verdict.json")
+        if os.path.isfile(jv_p):
+            with open(jv_p, encoding="utf-8") as jvf:
+                jv = json.load(jvf)
+        else:
+            jv = None
+        tid = str(r.get("task_id", "?"))
+        trial_name = os.path.basename(os.path.dirname(os.path.abspath(dp)))
+        key = (tid, trial_name if os.path.basename(os.path.normpath(dp)) == "verifier" else os.path.abspath(dp))
+        if key in seen_trials:
+            continue
+        seen_trials.add(key)
+        rows.append((tid, trial_name, r, jv))
     if not rows:
         print(f"No dmb_report.json files found under {args.jobs_dir}")
         return 1

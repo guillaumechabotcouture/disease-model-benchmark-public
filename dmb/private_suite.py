@@ -287,19 +287,31 @@ def _extract_trial_cost_and_meta(verifier_dir: str) -> dict[str, Any]:
 
 
 def load_arm_results(jobs_dir: str) -> dict[str, list[dict[str, Any]]]:
-    """Load all `dmb_report.json` trial outcomes under `jobs_dir`, grouped by `task_id`."""
+    """Load all trusted `dmb_report.json` trial outcomes under `jobs_dir`, grouped by `task_id`."""
     if not os.path.isdir(jobs_dir):
         raise FileNotFoundError(f"Jobs directory not found: {jobs_dir}")
-    by_task: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    candidate_dirs: list[str] = []
     for dp, dirs, files in sorted(os.walk(jobs_dir)):
-        # Never descend into agent-controlled submission snapshots or agent scratch directories!
-        dirs[:] = [d for d in sorted(dirs) if d not in {"submission_snapshot", "agent", "__pycache__", ".git"}]
+        # Never descend into agent-controlled submission snapshots, archives, or agent scratch directories!
+        dirs[:] = [
+            d for d in sorted(dirs)
+            if d not in {"submission_snapshot", "agent", "archive", "backups", "__pycache__", ".git"}
+        ]
         if "dmb_report.json" not in files:
             continue
-        # Only trust verifier/dmb_report.json (or a direct flat test fixture with no snapshot ancestor)
         norm_parts = os.path.normpath(dp).split(os.sep)
-        if "submission_snapshot" in norm_parts or "agent" in norm_parts:
+        if any(bad in norm_parts for bad in ("submission_snapshot", "agent", "archive", "backups")):
             continue
+        candidate_dirs.append(dp)
+
+    # Whenever canonical Harbor `verifier/dmb_report.json` outputs exist, trust ONLY `verifier/` dirs
+    # (prevents stray/copied reports anywhere else in the directory tree from double-counting a trial).
+    verifier_dirs = [dp for dp in candidate_dirs if os.path.basename(os.path.normpath(dp)) == "verifier"]
+    trusted_dirs = verifier_dirs if verifier_dirs else candidate_dirs
+
+    by_task: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    seen_trial_keys: set[tuple[str, str]] = set()
+    for dp in trusted_dirs:
         rep_path = os.path.join(dp, "dmb_report.json")
         try:
             with open(rep_path, encoding="utf-8") as rf:
@@ -311,6 +323,11 @@ def load_arm_results(jobs_dir: str) -> dict[str, list[dict[str, Any]]]:
         task_id = str(rep.get("task_id") or "").strip()
         if not task_id:
             continue
+        trial_name = os.path.basename(os.path.dirname(os.path.abspath(dp)))
+        dedup_key = (task_id, trial_name if os.path.basename(os.path.normpath(dp)) == "verifier" else os.path.abspath(dp))
+        if dedup_key in seen_trial_keys:
+            continue
+        seen_trial_keys.add(dedup_key)
         meta = _extract_trial_cost_and_meta(dp)
         # Allow cost_usd directly inside dmb_report.json as fallback
         cost = meta["cost_usd"] if meta["cost_usd"] is not None else _safe_float(rep.get("cost_usd"))
@@ -322,7 +339,7 @@ def load_arm_results(jobs_dir: str) -> dict[str, list[dict[str, Any]]]:
         canonical_reward = ql if ql is not None else qg
         by_task[task_id].append({
             "task_id": task_id,
-            "trial_name": os.path.basename(os.path.dirname(os.path.abspath(dp))),
+            "trial_name": trial_name,
             "reward": canonical_reward,
             "quality": q,
             "quality_gated": qg,

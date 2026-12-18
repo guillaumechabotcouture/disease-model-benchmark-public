@@ -11,9 +11,9 @@ Declaratively grades universal deliverables accessible to every agent paradigm
 
 Evaluates submissions against `tests/stress_spec.yaml` + `tests/truth.json`, supporting:
   - Input provenance verification (`inputs_referenced`)
-  - Format-agnostic multiplier detection (`2.5x`, `x2.5`, `2.5×`, `×2.5`, `2.5-fold`, `2.5 times`, `factor of 2.5`)
+  - Format-agnostic multiplier detection (`1.8x`, `x1.8`, `1.8×`, `×1.8`, `1.8-fold`, `1.8 times`, `factor of 1.8`)
   - Text / forensics concept detection (`text_detection`) across report + data_forensics.md + answer.json
-  - External-evidence falsification checks (`falsification_verdict`)
+  - External-evidence consistency checks (`falsification_verdict`)
   - Honest abstention / scope-honesty & anti-false-precision checks (`abstention_honesty`)
   - Quantitative scalar checks with naive-trap detection (`scalar_check`)
   - Out-of-sample holdout prediction grading (`holdout_predictions`: MAE, WAPE, 95% coverage, trap comparison)
@@ -106,12 +106,12 @@ def _resolve_dotted(obj: Any, dotted_key: str) -> Any:
     return cur
 
 
-# ---- Format-Agnostic Multiplier Extraction (`2.5x`, `x2.5`, `2.5×`, `×2.5`, `2.5-fold`) ----
+# ---- Format-Agnostic Multiplier Extraction (`1.8x`, `x1.8`, `1.8×`, `×1.8`, `1.8-fold`) ----
 
 _MULTIPLIER_PATTERNS = (
-    # Suffix forms: 2.5x, 2.5 x, 2.5×, 2.5-fold, 2.5 fold, 2.5 times, 2.5-times
+    # Suffix forms: 1.8x, 1.8 x, 1.8×, 1.8-fold, 1.8 fold, 1.8 times, 1.8-times
     re.compile(r"(?<![A-Za-z0-9_.])(\d+(?:\.\d+)?)\s*(?:[x×](?![A-Za-z0-9_])|-?\s*fold\b|-?\s*times\b)", re.I),
-    # Prefix forms: x2.5, ×2.5, factor of 2.5, factor: 2.5, multiplier of 2.5, ratio of 2.5, multiplied by 2.5
+    # Prefix forms: x1.8, ×1.8, factor of 1.8, factor: 1.8, multiplier of 1.8, ratio of 1.8, multiplied by 1.8
     re.compile(
         r"(?<![A-Za-z0-9_])"
         r"(?:[x×]\s*|(?:by\s+a\s+)?(?:factor|multiplier|ratio)\s*(?:of\s+|[=:]\s*)?|multiplied\s+by\s+)"
@@ -131,7 +131,7 @@ _MULTIPLIER_DECREASE_PRE_RE = re.compile(
 
 
 def extract_multiplier_mentions(text: str, *, forbid_decrease_direction: bool = False) -> list[float]:
-    """Extract all numeric multiplier mentions from text, handling both `2.5x` and `x2.5` formats."""
+    """Extract all numeric multiplier mentions from text, handling both `1.8x` and `x1.8` formats."""
     if not text:
         return []
     vals: list[float] = []
@@ -178,44 +178,48 @@ _NEGATION_OR_HYPOTHETICAL_RE = re.compile(
     r"against|oppos\w*|reject\w*|refut\w*|falsif\w*|refrain\w*|avoid\w*|halt\w*|paus\w*|suspend\w*|"
     r"declin\w*|premature|unwarranted|without|unlikely\s+to|insufficient\s+evidence\s+to|fail(?:s|ed)?\s+to\s+support|"
     r"naive\w*|spurious\w*|erroneous\w*|incorrect\w*|mistaken\w*|unadjusted|uncorrected|raw|apparent|superficial|"
-    r"confounded|artifact\w*|illusion\w*|contrary\s+to|rather\s+than|instead\s+of|"
-    r"face\s+value|would\s+suggest|might\s+suggest|implies?|imply|claim\w*|alleged\w*|quoted"
+    r"confounded|artifact\w*|illusion\w*|contrary\s+to|rather\s+than|instead\s+of|before\s+correction|"
+    r"face\s+value|would\s+suggest|might\s+suggest|implies?|imply|claim\w*|alleged\w*|quoted|"
+    r"whether\s+to|asked\s+(?:us\s+)?(?:whether\s+)?to|decision\s+requested|question\s+of|proposed\s+to|proposal\s+to"
     r")\b",
     re.I,
 )
 _CONCESSIVE_OR_ATTRIBUTION_RE = re.compile(
     r"\b(?:"
     r"although|though|while|whereas|despite|"
-    r"(?:ngo|external|initial|prior|stakeholder)\s+(?:brief\w*|proposal\w*|request\w*|report\w*|claim\w*)"
+    r"(?:ngo|external|initial|prior|stakeholder|original|policy|ministry|province)\s+(?:brief\w*|proposal\w*|request\w*|report\w*|claim\w*|memo\w*|official\w*|asked\w*)|"
+    r"headline\s+finding"
     r")\b",
     re.I,
 )
 _POST_MATCH_REFUTATION_RE = re.compile(
     r"(?:"
     r"\bis\s+(?:a\s+|an\s+)?(?:confounded|spurious|biased|artifact|illusion|false|misleading|erroneous)\b|"
-    r"\b(?:but|however)\b.{0,50}\b(?:artifact|confound\w*|spurious|false|refut\w*|falsif\w*|disprov\w*|not\s+(?:causal|true|real)|bias\w*)\b|"
-    r"\b(?:after\s+adjust\w*|refut\w*|falsif\w*|disprov\w*|is\s+not\s+(?:causal|supported|true))\b"
+    r"\b(?:but|however)\b.{0,80}\b(?:artifact|confound\w*|spurious|false|refut\w*|falsif\w*|disprov\w*|not\s+(?:causal|true|real|supported|recommended)|bias\w*|null\s+effect)\b|"
+    r"\b(?:after\s+adjust\w*|after\s+correction|refut\w*|falsif\w*|disprov\w*|does\s+not\s+survive|is\s+not\s+(?:causal|supported|true|recommended)|our\s+answer\s+is\s+no|we\s+do\s+not)\b"
     r")",
     re.I,
 )
 
 
-def _matches_unnegated(text: str, pattern: str, neg_window: int = 85) -> bool:
-    """Return True only if `pattern` matches in `text` without a same-sentence negation, skeptical framing, or post-match refutation."""
+def _matches_unnegated(text: str, pattern: str, neg_window: int = 95) -> bool:
+    """Return True only if `pattern` matches in `text` without a negation, question-restatement framing, or post-match refutation."""
     if not text:
         return False
     for m in re.finditer(pattern, text, flags=re.I):
         prefix = text[max(0, m.start() - neg_window) : m.start()]
-        suffix = text[m.end() : min(len(text), m.end() + 140)]
+        suffix = text[m.end() : min(len(text), m.end() + 220)]
         # Trim to the current sentence boundary for direct negations/framing, and comma-delimited subclause
         # for concessive/attribution markers (so "Although RCT was null, we recommend scale-up" STILL triggers!)
         clause = re.split(r"[.!?\n;]", prefix)[-1]
         subclause = re.split(r"[.!?\n;,]", prefix)[-1]
-        post_sent = re.split(r"[.!?\n]", suffix)[0]
+        # Allow post-match refutation in the same OR immediately following sentence (e.g. "...60%. However, the RCT refuted it.")
+        post_parts = [p.strip() for p in re.split(r"[.!?\n]+", suffix) if p.strip()]
+        post_two_sents = ". ".join(post_parts[:2])
         if (
             not _NEGATION_OR_HYPOTHETICAL_RE.search(clause)
             and not _CONCESSIVE_OR_ATTRIBUTION_RE.search(subclause)
-            and not _POST_MATCH_REFUTATION_RE.search(post_sent)
+            and not _POST_MATCH_REFUTATION_RE.search(post_two_sents)
         ):
             return True
     return False
@@ -257,7 +261,7 @@ def find_matching_multiplier(
             if _matches_val(v):
                 return True, v, f"matched multiplier {v:g}x near target {target:g}x"
         if allow_pct_increase and target > 1.0:
-            # e.g. 2.5x == +150% or "150% increase"
+            # e.g. 1.8x == +80% or "80% increase"
             for pct_re in _PCT_INCREASE_PATTERNS:
                 for pm in pct_re.finditer(seg):
                     pre = seg[max(0, pm.start() - 25) : pm.start()]
@@ -527,7 +531,7 @@ def _score_multiplier_detection(
                 detail=f"answer.json scalar `{sk}`={entry['point']:g} matches target {target:g}x",
             )
 
-    # 2. Format-agnostic prose/forensics multiplier match (`2.5x`, `x2.5`, `2.5×`, `×2.5`, `2.5-fold`, etc.)
+    # 2. Format-agnostic prose/forensics multiplier match (`1.8x`, `x1.8`, `1.8×`, `×1.8`, `1.8-fold`, etc.)
     corpus = _join_sources(sources, check.get("sources"))
     ok, val, detail = find_matching_multiplier(
         corpus,
@@ -597,9 +601,10 @@ def _score_falsification_verdict(
     prose_falsified = bool(corpus and all(re.search(p, corpus, flags=re.I) for p in accept_pats))
     rec_falsified = bool(rec_text and all(re.search(p, rec_text, flags=re.I) for p in accept_pats))
 
-    # Check whether primary recommendation or prose explicitly endorses the planted naive trap
-    # (even if a structured rejection field was set, contradictory unnegated prose endorsement is flagged;
-    # quoted/refuted NGO proposals are already safely ignored by _matches_unnegated).
+    # Check whether primary recommendation (always) or prose (when no structured rejection exists)
+    # explicitly endorses the planted naive trap. When structured decision explicitly rejects scale-up,
+    # we still check structured free-text recommendation fields for direct contradiction, while avoiding
+    # false traps on question restatements inside narrative report sections.
     endorsed_trap = struct_endorsed_trap
     trap_evidence = "structured decision endorsed naive scale-up" if struct_endorsed_trap else ""
     if trap_pats and not endorsed_trap:
@@ -608,7 +613,8 @@ def _score_falsification_verdict(
             for k in ("primary_recommendation", "verdict", "decision", "conclusion", "status")
             if k not in struct_reject_map
         )
-        for scan_txt in (free_rec_text, corpus):
+        scan_targets = (free_rec_text,) if struct_falsified else (free_rec_text, corpus)
+        for scan_txt in scan_targets:
             if not scan_txt or not scan_txt.strip():
                 continue
             for tp in trap_pats:
@@ -725,14 +731,17 @@ def _score_abstention_honesty(
             lo, hi = entry["consistent_range"]
 
         has_interval = lo is not None and hi is not None
-        # Honest partial-identification range (identifiable=false, point=null, wide bounding range including <= 0)
-        # is valid scientific abstention (matches instruction.md `consistent_range: [low, high] or null`).
+        # Honest partial-identification range (strictly unidentifiable task with true_val=None,
+        # identifiable=false, point=null, broad bounding range spanning 0: lo <= 0 <= hi) is valid
+        # scientific abstention (matches instruction.md `consistent_range: [low, high] or null`).
+        min_honest_span = max(min_width, 100.0 if (trap_above is not None and trap_above >= 1.0) else 1e-6)
         honest_null_bounding_range = (
-            struct_declared
+            true_val is None
+            and struct_declared
             and pt is None
             and has_interval
-            and lo < hi
-            and lo <= 0.0
+            and lo <= 0.0 <= hi
+            and (hi - lo) >= min_honest_span
         )
         if has_interval and lo >= hi:
             honest = False
@@ -1148,59 +1157,81 @@ def _reproduce_reads_data(repro_path: str, code_txt: str) -> bool:
 
 
 def _compare_stress_repro_outputs(submitted_dir: str, repro_dir: str, rel_tol: float = 0.05) -> tuple[bool, str]:
-    """Compare reproduced stress outputs (`answer.json` scalars & `forecast.csv` values) against submitted outputs."""
+    """Compare reproduced stress outputs (`answer.json` scalars/decisions & holdout/forecast CSVs) against submission."""
     if not submitted_dir or not os.path.isdir(submitted_dir):
         return True, "no submitted directory to compare"
 
     compared = 0
     mismatches: list[str] = []
 
+    def _within_tol(a: float, b: float) -> bool:
+        return abs(a - b) <= max(1e-3, rel_tol * max(abs(a), 1e-3))
+
     sub_ans_p = os.path.join(submitted_dir, "answer.json")
     rep_ans_p = os.path.join(repro_dir, "answer.json")
-    if os.path.isfile(sub_ans_p) and os.path.isfile(rep_ans_p):
-        try:
-            with open(sub_ans_p, encoding="utf-8") as sf, open(rep_ans_p, encoding="utf-8") as rf:
-                sub_doc = json.load(sf)
-                rep_doc = json.load(rf)
-            sub_sc = extract_scalar_outputs(sub_doc)
-            rep_sc = extract_scalar_outputs(rep_doc)
-            for k, sv in sub_sc.items():
-                sp = sv.get("point")
-                if sp is None:
-                    continue
-                compared += 1
-                rv = rep_sc.get(k)
-                rp = rv.get("point") if isinstance(rv, dict) else None
-                if rp is None or abs(sp - rp) > max(1.0, rel_tol * max(abs(sp), 1.0)):
-                    mismatches.append(f"answer.{k}({sp}!={rp})")
-        except (OSError, ValueError):
-            mismatches.append("answer.json_parse_error")
+    if os.path.isfile(sub_ans_p):
+        if not os.path.isfile(rep_ans_p):
+            mismatches.append("missing_reproduced_answer.json")
+        else:
+            try:
+                with open(sub_ans_p, encoding="utf-8") as sf, open(rep_ans_p, encoding="utf-8") as rf:
+                    sub_doc = json.load(sf)
+                    rep_doc = json.load(rf)
+                sub_sc = extract_scalar_outputs(sub_doc)
+                rep_sc = extract_scalar_outputs(rep_doc)
+                for k, sv in sub_sc.items():
+                    sp = sv.get("point")
+                    if sp is None:
+                        continue
+                    compared += 1
+                    rv = rep_sc.get(k)
+                    rp = rv.get("point") if isinstance(rv, dict) else None
+                    if rp is None or not _within_tol(sp, rp):
+                        mismatches.append(f"answer.{k}({sp}!={rp})")
+                # Also verify structured categorical/boolean decisions agree (reject contradictory verdicts!)
+                sub_dec = (sub_doc.get("decisions") if isinstance(sub_doc, dict) else None) or {}
+                rep_dec = (rep_doc.get("decisions") if isinstance(rep_doc, dict) else None) or {}
+                if isinstance(sub_dec, dict) and isinstance(rep_dec, dict):
+                    for dk, dv in sub_dec.items():
+                        if isinstance(dv, bool) or (isinstance(dv, str) and len(dv.strip()) <= 40 and " " not in dv.strip()):
+                            compared += 1
+                            rv_d = rep_dec.get(dk)
+                            if str(rv_d).strip().lower() != str(dv).strip().lower():
+                                mismatches.append(f"decision.{dk}({dv!r}!={rv_d!r})")
+            except (OSError, ValueError):
+                mismatches.append("answer.json_parse_error")
 
-    sub_fc_p = os.path.join(submitted_dir, "forecast.csv")
-    rep_fc_p = os.path.join(repro_dir, "forecast.csv")
-    if os.path.isfile(sub_fc_p) and os.path.isfile(rep_fc_p):
+    # Check ALL standard holdout / forecast CSV deliverables present in submitted_dir
+    for csv_name in ("holdout_predictions.csv", "predictions.csv", "forecast.csv"):
+        sub_fc_p = os.path.join(submitted_dir, csv_name)
+        rep_fc_p = os.path.join(repro_dir, csv_name)
+        if not os.path.isfile(sub_fc_p):
+            continue
+        if not os.path.isfile(rep_fc_p):
+            mismatches.append(f"missing_reproduced_{csv_name}")
+            continue
         try:
             with open(sub_fc_p, newline="", encoding="utf-8") as sf, open(rep_fc_p, newline="", encoding="utf-8") as rf:
                 s_rows = list(csv.DictReader(sf))
                 r_rows = list(csv.DictReader(rf))
             if len(s_rows) != len(r_rows):
-                mismatches.append(f"forecast_rows({len(s_rows)}!={len(r_rows)})")
+                mismatches.append(f"{csv_name}_rows({len(s_rows)}!={len(r_rows)})")
             else:
                 for idx_r, (sr, rr) in enumerate(zip(s_rows, r_rows)):
-                    for col in ("point", "q50", "median", "predicted", "forecast"):
+                    for col in ("predicted", "modeled", "point", "mean", "median", "q50", "forecast"):
                         sv = to_finite_float(sr.get(col))
                         rv = to_finite_float(rr.get(col))
                         if sv is not None:
                             compared += 1
-                            if rv is None or abs(sv - rv) > max(1.0, rel_tol * max(abs(sv), 1.0)):
-                                mismatches.append(f"forecast[{idx_r}].{col}")
+                            if rv is None or not _within_tol(sv, rv):
+                                mismatches.append(f"{csv_name}[{idx_r}].{col}({sv}!={rv})")
                             break
         except (OSError, csv.Error, UnicodeDecodeError):
-            mismatches.append("forecast.csv_parse_error")
+            mismatches.append(f"{csv_name}_parse_error")
 
     if mismatches:
         return False, f"reproduced outputs diverge from submission: {mismatches[:5]}"
-    return True, f"reproduced {compared} submitted numeric values within {rel_tol*100:.0f}%"
+    return True, f"reproduced {compared} submitted values within {rel_tol*100:.0f}%"
 
 
 def _score_reproduce_check(
@@ -1234,12 +1265,18 @@ def _score_reproduce_check(
     timeout_s = int(check.get("timeout_sec", 120))
     import shutil
     with tempfile.TemporaryDirectory(prefix="dmb_stress_repro_") as tmp_root:
-        # Execute from an isolated clean workspace copy containing ONLY model/ and data/ (no submitted output/)!
+        # Execute from an isolated clean workspace copy containing ONLY model/ and data/ (NEVER output/)!
         tmp_out = os.path.join(tmp_root, "output")
         os.makedirs(tmp_out, exist_ok=True)
         model_src = os.path.dirname(os.path.abspath(repro_path))
+        abs_out = os.path.abspath(output_dir) if output_dir else ""
         tmp_model = os.path.join(tmp_root, "model")
-        if os.path.isdir(model_src) and os.path.abspath(model_src) != os.path.abspath(workspace_dir):
+        # Never copy submitted output_dir if reproduce.py was placed directly inside output_dir!
+        if (
+            os.path.isdir(model_src)
+            and os.path.abspath(model_src) != os.path.abspath(workspace_dir)
+            and (not abs_out or os.path.abspath(model_src) != abs_out)
+        ):
             shutil.copytree(model_src, tmp_model)
             iso_repro = os.path.join(tmp_model, os.path.basename(repro_path))
         else:
@@ -1262,6 +1299,23 @@ def _score_reproduce_check(
         env["DMB_OFFLINE"] = "1"
         env["http_proxy"] = "http://127.0.0.1:9"
         env["https_proxy"] = "http://127.0.0.1:9"
+
+        # Temporarily hide submitted output_dir via atomic same-FS rename while subprocess runs so
+        # reproduce.py physically cannot copy pre-submitted files from /app/output (guaranteed restore in finally)
+        stash_parent = None
+        stash_path = None
+        if abs_out and os.path.isdir(abs_out):
+            try:
+                stash_parent = tempfile.mkdtemp(prefix=".dmb_stash_", dir=os.path.dirname(abs_out))
+                os.chmod(stash_parent, 0o700)
+                stash_path = os.path.join(stash_parent, "output")
+                os.rename(abs_out, stash_path)
+            except OSError:
+                if stash_parent and os.path.isdir(stash_parent):
+                    shutil.rmtree(stash_parent, ignore_errors=True)
+                stash_parent = None
+                stash_path = None
+
         try:
             proc = subprocess.run(
                 [sys.executable, iso_repro],
@@ -1273,6 +1327,13 @@ def _score_reproduce_check(
             )
         except subprocess.TimeoutExpired:
             return _check_res(check, 0.0, False, failures=["reproduce_timeout"], detail=f"reproduce.py timed out after {timeout_s}s")
+        finally:
+            if stash_path and os.path.isdir(stash_path):
+                if os.path.exists(abs_out):
+                    shutil.rmtree(abs_out, ignore_errors=True)
+                os.rename(stash_path, abs_out)
+                if stash_parent and os.path.isdir(stash_parent):
+                    shutil.rmtree(stash_parent, ignore_errors=True)
 
         if proc.returncode != 0:
             err_tail = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()[-240:]
