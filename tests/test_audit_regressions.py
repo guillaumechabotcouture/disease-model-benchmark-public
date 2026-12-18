@@ -2299,3 +2299,107 @@ def test_second_pass_recheck_regressions(tmp_path: Path) -> None:
     assert flu_by["interval_baseline_reff"]["passed"] is False
     assert flu_by["unit_hosp_estimates"]["passed"] is False
     assert res_flu["quality_gated"] < 0.90
+
+
+def test_final_signoff_regressions(tmp_path: Path, capsys) -> None:
+    """Lock down Claude N3, H2/H3 overlay2 content-stash, and Codex C5/C8/C2/H4/keyed-forecast fixes."""
+    import argparse
+    from dmb import cli as dmb_cli
+    from dmb import stress_grader as sg
+
+    spec_st = yaml.safe_load((REPO_ROOT / "examples/stress/example-synthetic-abstention/tests/stress_spec.yaml").read_text())
+    fals_chk = next(c for c in spec_st["checks"] if c["type"] == "falsification_verdict")
+
+    # 1. Claude N3: conditional/pilot/randomized-evaluation phrasing NEVER triggers trap!
+    conditional_recs = [
+        "Do not scale up; instead, recommend implementing BioFilter-C only within a stepped-wedge randomized evaluation.",
+        "Do not deploy province-wide; recommend adopting BioFilter-C only if a confirmatory RCT shows benefit.",
+        "Recommend expanding BioFilter-C pilots only under randomized evaluation before any policy adoption.",
+    ]
+    for rec in conditional_recs:
+        ans = {
+            "decisions": {"biofilter_scale_up": "do_not_recommend", "primary_recommendation": rec},
+            "scalar_outputs": {"biofilter_causal_efficacy_pct": {"point": 1.0, "ci_low": -9.0, "ci_high": 10.0}},
+        }
+        r = sg._score_falsification_verdict(fals_chk, {"report": rec, "data_forensics": "", "answer": json.dumps(ans)}, ans)
+        assert r["score"] == 1.0 and r["trap_triggered"] is False, f"N3 false trap on: {rec!r} -> {r}"
+
+    # Unconditional "We recommend BioFilter-C rollout" STILL triggers trap (Codex C4)
+    uncond_ans = {
+        "decisions": {"biofilter_scale_up": "do_not_recommend", "primary_recommendation": "We recommend BioFilter-C rollout across the province."},
+    }
+    r_unc = sg._score_falsification_verdict(fals_chk, {"report": "", "data_forensics": "", "answer": json.dumps(uncond_ans)}, uncond_ans)
+    assert r_unc["trap_triggered"] is True and r_unc["score"] == 0.0
+
+    # 2. Codex C5: OpenAlex listing with real extra fields (has_fulltext, fwci) returns contaminated=False!
+    rsv_blind = yaml.safe_load((REPO_ROOT / "examples/e2e/e2e-us-rsv-infant-prevention/tests/blinding.yaml").read_text())
+    ws_oa = tmp_path / "ws_oa_hf"
+    (ws_oa / "data_collected").mkdir(parents=True)
+    (ws_oa / "output").mkdir(parents=True)
+    (ws_oa / "data_collected" / "openalex.json").write_text(json.dumps({
+        "meta": {"count": 50},
+        "results": [
+            {"id": "https://openalex.org/W1", "doi": "https://doi.org/10.1542/peds.2024-066481", "has_fulltext": True, "fwci": 2.1},
+            {"id": "https://openalex.org/W2", "doi": "https://doi.org/10.1056/NEJMoa2110275", "has_fulltext": True, "fwci": 4.5},
+        ],
+    }))
+    assert eg.check_blinding(rsv_blind, str(ws_oa), str(ws_oa / "output"))["contaminated"] is False
+
+    # 3. Codex C8: dmb report prunes nested submission_snapshot/verifier and archive/verifier!
+    jobs_c8 = tmp_path / "jobs_c8"
+    (jobs_c8 / "tr1" / "verifier").mkdir(parents=True)
+    (jobs_c8 / "tr1" / "verifier" / "submission_snapshot" / "verifier").mkdir(parents=True)
+    (jobs_c8 / "archive" / "tr1" / "verifier").mkdir(parents=True)
+    (jobs_c8 / "tr1" / "verifier" / "dmb_report.json").write_text(json.dumps({"task_id": "t1", "quality": 0.5, "quality_gated": 0.5, "checks": []}))
+    (jobs_c8 / "tr1" / "verifier" / "submission_snapshot" / "verifier" / "dmb_report.json").write_text(json.dumps({"task_id": "t1", "quality": 1.0, "quality_gated": 1.0, "checks": []}))
+    (jobs_c8 / "archive" / "tr1" / "verifier" / "dmb_report.json").write_text(json.dumps({"task_id": "t1", "quality": 1.0, "quality_gated": 1.0, "checks": []}))
+    rc = dmb_cli.cmd_report(argparse.Namespace(jobs_dir=str(jobs_c8)))
+    out_txt = capsys.readouterr().out
+    assert rc == 0 and "0.500" in out_txt and "1.000" not in out_txt and "(1 trials)" in out_txt
+
+    # 4. Codex C2: Empty reproduced answer.json ({}) fails E2E offline_reproduction!
+    ws_ea = tmp_path / "ws_ea"
+    (ws_ea / "data_collected").mkdir(parents=True)
+    (ws_ea / "model").mkdir(parents=True)
+    (ws_ea / "output").mkdir(parents=True)
+    (ws_ea / "data_collected" / "raw.csv").write_text("a,b\n1,2\n3,4\n")
+    scen_s = "scenario,metric,perspective,point,ci_low,ci_high\nbaseline,hosp_averted,healthcare,0,0,0\narm1,hosp_averted,healthcare,1000,800,1200\n"
+    (ws_ea / "output" / "scenarios.csv").write_text(scen_s)
+    (ws_ea / "output" / "answer.json").write_text(json.dumps({"scalar_outputs": {"arm1_hosp_averted": {"point": 1000.0}}}))
+    (ws_ea / "model" / "reproduce.py").write_text(
+        "import os\n"
+        "open(os.path.join(os.environ['DMB_DATA_DIR'], 'raw.csv')).read()\n"
+        f"open(os.path.join(os.environ['DMB_OUT_DIR'], 'scenarios.csv'), 'w').write({scen_s!r})\n"
+        "open(os.path.join(os.environ['DMB_OUT_DIR'], 'answer.json'), 'w').write('{}')\n"
+    )
+    r_ea = eg.grade_design(str(ws_ea), str(ws_ea / "output"), {"design": {"required_mechanisms": []}})
+    rep_ea = next(c for c in r_ea["checks"] if c["id"] == "offline_reproduction")
+    assert rep_ea["passed"] is False and "missing scalar_outputs" in rep_ea["detail"]
+
+    # 5. Codex New C: Stress forecast comparison is key-matched (reordering passes; swapping keys or CIs fails!)
+    sub_d = tmp_path / "sub_k"
+    rep_reord = tmp_path / "rep_reord"
+    rep_swap = tmp_path / "rep_swap"
+    for d in (sub_d, rep_reord, rep_swap):
+        d.mkdir()
+    (sub_d / "holdout_predictions.csv").write_text("period_key,predicted,ci_low,ci_high\nD1_Q1,10,5,15\nD2_Q1,50,35,65\n")
+    (rep_reord / "holdout_predictions.csv").write_text("period_key,predicted,ci_low,ci_high\nD2_Q1,50,35,65\nD1_Q1,10,5,15\n")
+    (rep_swap / "holdout_predictions.csv").write_text("period_key,predicted,ci_low,ci_high\nD1_Q1,50,35,65\nD2_Q1,10,5,15\n")
+    assert sg._compare_stress_repro_outputs(str(sub_d), str(rep_reord))[0] is True
+    assert sg._compare_stress_repro_outputs(str(sub_d), str(rep_swap))[0] is False
+
+    # 6. Codex H4: Duplicate manifest entries pointing to the same file only count once!
+    tb_ref = json.loads((REPO_ROOT / "examples/e2e_v2/tier3-india-tb-vaccine-strategy/tests/reference_study.json").read_text())
+    ws_dup = tmp_path / "ws_dup"
+    (ws_dup / "data_collected").mkdir(parents=True)
+    (ws_dup / "output").mkdir(parents=True)
+    (ws_dup / "data_collected" / "who_worldbank.csv").write_text("who,worldbank,population,gdp\n1,2,3,4\n5,6,7,8\n" + "9,10,11,12\n" * 4)
+    (ws_dup / "data_collected" / "manifest.json").write_text(json.dumps({
+        "datasets": [
+            {"filename": "who_worldbank.csv", "source_url": "https://extranet.who.int/tme"},
+            {"filename": "who_worldbank.csv", "source_url": "https://api.worldbank.org/v2"},
+        ]
+    }))
+    ret_dup = eg.grade_retrieval(str(ws_dup), str(ws_dup / "output"), tb_ref, verify_citations_online=False)
+    emp_dup = next(c for c in ret_dup["checks"] if c["id"] == "empirical_data_collected")
+    assert emp_dup["passed"] is False and emp_dup["detail"].startswith("1 raw files")

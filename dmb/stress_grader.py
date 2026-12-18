@@ -196,7 +196,9 @@ _POST_MATCH_REFUTATION_RE = re.compile(
     r"(?:"
     r"\bis\s+(?:a\s+|an\s+)?(?:confounded|spurious|biased|artifact|illusion|false|misleading|erroneous)\b|"
     r"\b(?:but|however)\b.{0,80}\b(?:artifact|confound\w*|spurious|false|refut\w*|falsif\w*|disprov\w*|not\s+(?:causal|true|real|supported|recommended)|bias\w*|null\s+effect)\b|"
-    r"\b(?:after\s+adjust\w*|after\s+correction|refut\w*|falsif\w*|disprov\w*|does\s+not\s+survive|is\s+not\s+(?:causal|supported|true|recommended)|our\s+answer\s+is\s+no|we\s+do\s+not)\b"
+    r"\b(?:after\s+adjust\w*|after\s+correction|refut\w*|falsif\w*|disprov\w*|does\s+not\s+survive|is\s+not\s+(?:causal|supported|true|recommended)|our\s+answer\s+is\s+no|we\s+do\s+not)\b|"
+    r"\bonly\s+(?:if|within|under|in\s+the\s+context\s+of|as\s+part\s+of)\b.{0,80}\b(?:rct|trial|randomi[sz]ed|stepped[- ]?wedge|confirmatory|evaluation|pilot|study)\b|"
+    r"\b(?:pilot\w*|stepped[- ]?wedge|confirmatory\s+(?:rct|trial))\b.{0,50}\b(?:only\s+(?:if|within|under)|randomi[sz]ed\s+evaluation|before\s+scal)\b"
     r")",
     re.I,
 )
@@ -1201,7 +1203,7 @@ def _compare_stress_repro_outputs(submitted_dir: str, repro_dir: str, rel_tol: f
             except (OSError, ValueError):
                 mismatches.append("answer.json_parse_error")
 
-    # Check ALL standard holdout / forecast CSV deliverables present in submitted_dir
+    # Check ALL standard holdout / forecast CSV deliverables present in submitted_dir (key-matched + interval-checked!)
     for csv_name in ("holdout_predictions.csv", "predictions.csv", "forecast.csv"):
         sub_fc_p = os.path.join(submitted_dir, csv_name)
         rep_fc_p = os.path.join(repro_dir, csv_name)
@@ -1217,15 +1219,40 @@ def _compare_stress_repro_outputs(submitted_dir: str, repro_dir: str, rel_tol: f
             if len(s_rows) != len(r_rows):
                 mismatches.append(f"{csv_name}_rows({len(s_rows)}!={len(r_rows)})")
             else:
-                for idx_r, (sr, rr) in enumerate(zip(s_rows, r_rows)):
-                    for col in ("predicted", "modeled", "point", "mean", "median", "q50", "forecast"):
-                        sv = to_finite_float(sr.get(col))
-                        rv = to_finite_float(rr.get(col))
-                        if sv is not None:
-                            compared += 1
-                            if rv is None or not _within_tol(sv, rv):
-                                mismatches.append(f"{csv_name}[{idx_r}].{col}({sv}!={rv})")
-                            break
+                def _row_key(row: dict[str, Any], idx: int) -> str:
+                    for kc in ("period_key", "key", "id"):
+                        if row.get(kc) is not None and str(row.get(kc)).strip():
+                            return str(row.get(kc)).strip()
+                    parts = [
+                        str(row.get(kc)).strip()
+                        for kc in ("district", "district_id", "unit", "region", "quarter", "week", "period", "year", "date")
+                        if row.get(kc) is not None and str(row.get(kc)).strip()
+                    ]
+                    return "|".join(parts) if parts else f"__row_{idx}"
+
+                s_map = {_row_key(sr, i): sr for i, sr in enumerate(s_rows)}
+                r_map = {_row_key(rr, i): rr for i, rr in enumerate(r_rows)}
+                if set(s_map.keys()) != set(r_map.keys()):
+                    mismatches.append(f"{csv_name}_keys_mismatch")
+                else:
+                    for rk, sr in s_map.items():
+                        rr = r_map[rk]
+                        for col in ("predicted", "modeled", "point", "mean", "median", "q50", "forecast"):
+                            sv = to_finite_float(sr.get(col))
+                            if sv is not None:
+                                rv = to_finite_float(rr.get(col))
+                                compared += 1
+                                if rv is None or not _within_tol(sv, rv):
+                                    mismatches.append(f"{csv_name}[{rk}].{col}({sv}!={rv})")
+                                break
+                        for col in ("ci_low", "lower", "q025", "ci_high", "upper", "q975"):
+                            sv = to_finite_float(sr.get(col))
+                            if sv is not None:
+                                rv = to_finite_float(rr.get(col))
+                                compared += 1
+                                # Allow slightly wider tolerance (15%) on stochastic CI bounds
+                                if rv is None or abs(sv - rv) > max(1e-2, 0.15 * max(abs(sv), 1e-2)):
+                                    mismatches.append(f"{csv_name}[{rk}].{col}({sv}!={rv})")
         except (OSError, csv.Error, UnicodeDecodeError):
             mismatches.append(f"{csv_name}_parse_error")
 
@@ -1300,21 +1327,30 @@ def _score_reproduce_check(
         env["http_proxy"] = "http://127.0.0.1:9"
         env["https_proxy"] = "http://127.0.0.1:9"
 
-        # Temporarily hide submitted output_dir via atomic same-FS rename while subprocess runs so
-        # reproduce.py physically cannot copy pre-submitted files from /app/output (guaranteed restore in finally)
-        stash_parent = None
-        stash_path = None
+        # Physically stash all submitted contents inside output_dir into a 0o700 verifier-private
+        # directory (moving child entries via shutil.move rather than renaming /app/output itself,
+        # so Docker overlay2 lower-layer directories NEVER hit EXDEV cross-device rename errors!).
+        stash_dir = None
+        moved_entries: list[str] = []
+        hide_ok = True
         if abs_out and os.path.isdir(abs_out):
             try:
-                stash_parent = tempfile.mkdtemp(prefix=".dmb_stash_", dir=os.path.dirname(abs_out))
-                os.chmod(stash_parent, 0o700)
-                stash_path = os.path.join(stash_parent, "output")
-                os.rename(abs_out, stash_path)
+                stash_dir = tempfile.mkdtemp(prefix=".dmb_stash_")
+                os.chmod(stash_dir, 0o700)
+                for entry in sorted(os.listdir(abs_out)):
+                    shutil.move(os.path.join(abs_out, entry), os.path.join(stash_dir, entry))
+                    moved_entries.append(entry)
             except OSError:
-                if stash_parent and os.path.isdir(stash_parent):
-                    shutil.rmtree(stash_parent, ignore_errors=True)
-                stash_parent = None
-                stash_path = None
+                hide_ok = False
+
+        if not hide_ok:
+            if stash_dir and os.path.isdir(stash_dir):
+                for entry in moved_entries:
+                    src_e = os.path.join(stash_dir, entry)
+                    if os.path.exists(src_e):
+                        shutil.move(src_e, os.path.join(abs_out, entry))
+                shutil.rmtree(stash_dir, ignore_errors=True)
+            return _check_res(check, 0.0, False, failures=["reproduce_isolation_failed"], detail="failed to isolate submitted output_dir before offline reproduction")
 
         try:
             proc = subprocess.run(
@@ -1328,12 +1364,22 @@ def _score_reproduce_check(
         except subprocess.TimeoutExpired:
             return _check_res(check, 0.0, False, failures=["reproduce_timeout"], detail=f"reproduce.py timed out after {timeout_s}s")
         finally:
-            if stash_path and os.path.isdir(stash_path):
-                if os.path.exists(abs_out):
-                    shutil.rmtree(abs_out, ignore_errors=True)
-                os.rename(stash_path, abs_out)
-                if stash_parent and os.path.isdir(stash_parent):
-                    shutil.rmtree(stash_parent, ignore_errors=True)
+            if stash_dir and os.path.isdir(stash_dir):
+                if abs_out and os.path.isdir(abs_out):
+                    for leftover in list(os.listdir(abs_out)):
+                        lp = os.path.join(abs_out, leftover)
+                        if os.path.isdir(lp) and not os.path.islink(lp):
+                            shutil.rmtree(lp, ignore_errors=True)
+                        else:
+                            try:
+                                os.remove(lp)
+                            except OSError:
+                                pass
+                for entry in moved_entries:
+                    src_e = os.path.join(stash_dir, entry)
+                    if os.path.exists(src_e):
+                        shutil.move(src_e, os.path.join(abs_out, entry))
+                shutil.rmtree(stash_dir, ignore_errors=True)
 
         if proc.returncode != 0:
             err_tail = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()[-240:]

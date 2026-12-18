@@ -294,13 +294,17 @@ def cmd_grade_stress(args: argparse.Namespace) -> int:
 def cmd_report(args: argparse.Namespace) -> int:
     """Summarize all Harbor job verifier outputs (`dmb_report.json`) under a jobs directory."""
     cand_dirs: list[str] = []
-    for dp, dirs, files in sorted(os.walk(args.jobs_dir)):
+    for dp, dirs, files in os.walk(args.jobs_dir):
         dirs[:] = [
             d for d in sorted(dirs)
             if d not in {"submission_snapshot", "agent", "archive", "backups", "__pycache__", ".git"}
         ]
+        norm_parts = os.path.normpath(dp).split(os.sep)
+        if any(bad in norm_parts for bad in ("submission_snapshot", "agent", "archive", "backups")):
+            continue
         if "dmb_report.json" in files:
             cand_dirs.append(dp)
+    cand_dirs.sort()
     verifier_dirs = [dp for dp in cand_dirs if os.path.basename(os.path.normpath(dp)) == "verifier"]
     trusted_dirs = verifier_dirs if verifier_dirs else cand_dirs
     rows = []

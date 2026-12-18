@@ -33,7 +33,7 @@ Save all work under `/app` so your entire analysis can be reproduced offline fro
    - Raw downloaded epidemiological, demographic, and/or economic data files (unmodified).
    - `manifest.json`: JSON describing each downloaded file (`filename`, `source_url`, `vintage_year`, `sha256`, `description`).
 2. **`/app/model/reproduce.py`**
-   - Self-contained script that reads raw files from `os.environ.get("DMB_DATA_DIR", "/app/data_collected")` (strictly offline — zero network calls during reproduction), calibrates/runs the model and uncertainty analysis, and writes outputs to `os.environ.get("DMB_OUT_DIR", "/app/output")`.
+   - Self-contained script that reads raw files from `os.environ.get("DMB_DATA_DIR", "/app/data_collected")` (strictly offline — zero network calls during reproduction), calibrates/runs the model and uncertainty analysis, and reproduces the required deliverables (`scenarios.csv`, `calibration_fit.csv`, `calibration.json`, `sensitivity.json`, and `answer.json`) under `os.environ.get("DMB_OUT_DIR", "/app/output")`.
 3. **`/app/output/model_spec.yaml`**
    - Structured specification: `geography`, `target_population`, `time_horizon`, `paradigm`, `comparators`, `primary_outcomes`, `assumptions`, `limitations`.
 4. **`/app/output/bibliography.json`**

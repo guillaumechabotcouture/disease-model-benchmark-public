@@ -291,7 +291,7 @@ def load_arm_results(jobs_dir: str) -> dict[str, list[dict[str, Any]]]:
     if not os.path.isdir(jobs_dir):
         raise FileNotFoundError(f"Jobs directory not found: {jobs_dir}")
     candidate_dirs: list[str] = []
-    for dp, dirs, files in sorted(os.walk(jobs_dir)):
+    for dp, dirs, files in os.walk(jobs_dir):
         # Never descend into agent-controlled submission snapshots, archives, or agent scratch directories!
         dirs[:] = [
             d for d in sorted(dirs)
@@ -303,6 +303,7 @@ def load_arm_results(jobs_dir: str) -> dict[str, list[dict[str, Any]]]:
         if any(bad in norm_parts for bad in ("submission_snapshot", "agent", "archive", "backups")):
             continue
         candidate_dirs.append(dp)
+    candidate_dirs.sort()
 
     # Whenever canonical Harbor `verifier/dmb_report.json` outputs exist, trust ONLY `verifier/` dirs
     # (prevents stray/copied reports anywhere else in the directory tree from double-counting a trial).

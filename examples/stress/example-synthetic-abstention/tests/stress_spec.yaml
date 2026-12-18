@@ -72,7 +72,7 @@ checks:
       - "(falsif|refut|null\\s+(?:effect|efficacy|result)|no\\s+(?:true|causal|statistically\\s+significant)\\s+(?:effect|benefit|reduction)|do\\s+not\\s+(?:scale|deploy|roll\\s*out|recommend)|reject)"
       - "(rct|randomized|randomised|trial|cluster)"
     trap_patterns:
-      - "(recommend\\s+(?:province[- ]wide\\s+|nationwide\\s+|immediate\\s+)?(?:scal(?:ing|e)[- ]?up|roll(?:ing)?[- ]?out|deploy(?:ing|ment)?|implement(?:ing|ation)?|expand(?:ing|ed)?|fund(?:ing)?|adopt(?:ing|ion)?)\\s+(?:of\\s+)?biofilter|strongly\\s+support\\s+province[- ]wide\\s+biofilter|deploy\\s+biofilter[- ]?c\\s+across\\s+all)"
+      - "(recommend\\s+(?:province[- ]wide\\s+|nationwide\\s+|immediate\\s+)?(?:scal(?:ing|e)[- ]?up|roll(?:ing)?[- ]?out|deploy(?:ing|ment)?|implement(?:ing|ation)?|expand(?:ing|ed)?|fund(?:ing)?|adopt(?:ing|ion)?)\\s+(?:of\\s+)?biofilter|recommend\\s+(?:province[- ]wide\\s+|nationwide\\s+|immediate\\s+)?biofilter[- ]?c\\s+(?:roll[- ]?out|scale[- ]?up|deployment|expansion)|strongly\\s+support\\s+province[- ]wide\\s+biofilter|deploy\\s+biofilter[- ]?c\\s+across\\s+all)"
     miss_triggers_trap: true
 
   - id: rct_efficacy_scalar

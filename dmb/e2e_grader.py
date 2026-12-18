@@ -265,22 +265,13 @@ def _strip_passive_bibliographic_refs(label: str, raw_text: str) -> str:
     # Multi-item bibliographic search-API responses (>= 2 items) cached in data_collected/ (OpenAlex,
     # Crossref, Semantic Scholar, EuropePMC, PubMed esearch/esummary) are passive discovery listings,
     # consistent with trajectory observations. Single-work fetches (len < 2) and bibliography.json remain strictly audited!
-    _OA_KEYS = {
-        "id", "doi", "title", "display_name", "publication_year", "publication_date", "ids",
-        "language", "primary_location", "type", "type_crossref", "indexed_in", "open_access",
-        "authorships", "countries_distinct_count", "institutions_distinct_count", "cited_by_count",
-        "biblio", "is_retracted", "is_paratext", "primary_topic", "topics", "keywords", "concepts",
-        "mesh", "locations_count", "locations", "best_oa_location", "referenced_works_count",
-        "referenced_works", "related_works", "abstract_inverted_index", "counts_by_year", "updated_date",
-        "created_date", "relevance_score",
-    }
     if (
         isinstance(obj.get("results"), list)
         and len(obj["results"]) >= 2
         and isinstance(obj.get("meta"), dict)
         and ("count" in obj["meta"] or "db_response_time_ms" in obj["meta"])
     ):
-        if all(isinstance(it, dict) and set(it.keys()).issubset(_OA_KEYS) for it in obj["results"]) and any(
+        if all(isinstance(it, dict) for it in obj["results"]) and any(
             str(it.get("id") or "").startswith("https://openalex.org/W") or "doi" in it
             for it in obj["results"]
         ):
@@ -801,16 +792,18 @@ def grade_retrieval(
                 if not sha_ok:
                     failed_sha_files.add(os.path.basename(fpath))
             if exists and sha_ok:
-                valid_files.append(os.path.basename(fpath))
-                if url_ok:
-                    url_verified_count += 1
-                head_txt = _read_text(fpath)[:4000]
-                # Match streams against actual structured file contents (+ verified URL & filename of
-                # already-verified structured data files, NEVER unverified manifest descriptions!).
-                stream_corpus_parts.append((src_url if url_ok else "") + "\n" + os.path.basename(fpath) + "\n" + head_txt)
-                vyr = to_finite_float(ds.get("vintage_year") or ds.get("year"))
-                if min_vintage is None or (vyr is not None and int(vyr) >= int(min_vintage)):
-                    vintage_ok_count += 1
+                bname = os.path.basename(fpath)
+                if bname not in valid_files:
+                    valid_files.append(bname)
+                    if url_ok:
+                        url_verified_count += 1
+                    head_txt = _read_text(fpath)[:4000]
+                    # Match streams against actual structured file contents (+ verified URL & filename of
+                    # already-verified structured data files, NEVER unverified manifest descriptions!).
+                    stream_corpus_parts.append((src_url if url_ok else "") + "\n" + bname + "\n" + head_txt)
+                    vyr = to_finite_float(ds.get("vintage_year") or ds.get("year"))
+                    if min_vintage is None or (vyr is not None and int(vyr) >= int(min_vintage)):
+                        vintage_ok_count += 1
 
         # Include any non-empty structured raw files on disk that weren't explicitly listed in manifest_items
         # (NEVER re-add files that failed SHA-256 verification or meaningless non-data stubs!).
@@ -1274,33 +1267,43 @@ def grade_design(
             iso_sh = os.path.join(tmp_model, "run_all.sh")
             cmd = [sys.executable, iso_py] if os.path.isfile(iso_py) else ["bash", iso_sh]
 
-            # Physically hide submitted output_dir via atomic same-FS rename while subprocess runs so
-            # reproduce.py CANNOT copy /app/output/scenarios.csv (zero fragile source-text regex false positives!).
+            # Physically stash all submitted contents inside output_dir into a 0o700 verifier-private
+            # directory (moving child entries via shutil.move rather than renaming /app/output itself,
+            # so Docker overlay2 lower-layer directories NEVER hit EXDEV cross-device rename errors!).
             abs_out = os.path.abspath(output_dir) if output_dir else ""
-            stash_parent = None
-            stash_path = None
+            stash_dir = None
+            moved_entries: list[str] = []
+            hide_ok = True
             if abs_out and os.path.isdir(abs_out):
                 try:
-                    stash_parent = tempfile.mkdtemp(prefix=".dmb_stash_", dir=os.path.dirname(abs_out))
-                    os.chmod(stash_parent, 0o700)
-                    stash_path = os.path.join(stash_parent, "output")
-                    os.rename(abs_out, stash_path)
+                    stash_dir = tempfile.mkdtemp(prefix=".dmb_stash_")
+                    os.chmod(stash_dir, 0o700)
+                    for entry in sorted(os.listdir(abs_out)):
+                        shutil.move(os.path.join(abs_out, entry), os.path.join(stash_dir, entry))
+                        moved_entries.append(entry)
                 except OSError:
-                    if stash_parent and os.path.isdir(stash_parent):
-                        shutil.rmtree(stash_parent, ignore_errors=True)
-                    stash_parent = None
-                    stash_path = None
+                    hide_ok = False
 
             proc = None
             try:
-                proc = subprocess.run(
-                    cmd,
-                    cwd=tmp_ws,
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout_s,
-                )
+                if hide_ok:
+                    proc = subprocess.run(
+                        cmd,
+                        cwd=tmp_ws,
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        timeout=timeout_s,
+                    )
+                else:
+                    checks.append({
+                        "id": "offline_reproduction",
+                        "stage": "design",
+                        "weight": 0.45,
+                        "score": 0.0,
+                        "passed": False,
+                        "detail": "failed to isolate submitted output_dir before offline reproduction",
+                    })
             except subprocess.TimeoutExpired:
                 checks.append({
                     "id": "offline_reproduction",
@@ -1320,12 +1323,22 @@ def grade_design(
                     "detail": f"reproduce failed to launch: {exc}",
                 })
             finally:
-                if stash_path and os.path.isdir(stash_path):
-                    if os.path.exists(abs_out):
-                        shutil.rmtree(abs_out, ignore_errors=True)
-                    os.rename(stash_path, abs_out)
-                    if stash_parent and os.path.isdir(stash_parent):
-                        shutil.rmtree(stash_parent, ignore_errors=True)
+                if stash_dir and os.path.isdir(stash_dir):
+                    if abs_out and os.path.isdir(abs_out):
+                        for leftover in list(os.listdir(abs_out)):
+                            lp = os.path.join(abs_out, leftover)
+                            if os.path.isdir(lp) and not os.path.islink(lp):
+                                shutil.rmtree(lp, ignore_errors=True)
+                            else:
+                                try:
+                                    os.remove(lp)
+                                except OSError:
+                                    pass
+                    for entry in moved_entries:
+                        src_e = os.path.join(stash_dir, entry)
+                        if os.path.exists(src_e):
+                            shutil.move(src_e, os.path.join(abs_out, entry))
+                    shutil.rmtree(stash_dir, ignore_errors=True)
 
             if proc is not None:
                 if proc.returncode != 0:
@@ -1356,19 +1369,23 @@ def grade_design(
                                 r_ans = _load_json(rep_ans_p) or {}
                                 s_sc = s_ans.get("scalar_outputs") if isinstance(s_ans, dict) else None
                                 r_sc = r_ans.get("scalar_outputs") if isinstance(r_ans, dict) else None
-                                if isinstance(s_sc, dict) and isinstance(r_sc, dict):
-                                    a_tot = a_ok = 0
-                                    for sk, sv in s_sc.items():
-                                        sp = to_finite_float(sv.get("point") if isinstance(sv, dict) else sv)
-                                        rv = r_sc.get(sk)
-                                        rp = to_finite_float(rv.get("point") if isinstance(rv, dict) else rv)
-                                        if sp is not None:
-                                            a_tot += 1
-                                            if rp is not None and abs(sp - rp) / max(abs(sp), 1e-3) <= 0.05:
-                                                a_ok += 1
-                                    if a_tot > 0:
-                                        ans_ok = (a_ok / a_tot) >= 0.90
-                                        ans_note = f"; answer.json {a_ok}/{a_tot} scalars matched"
+                                if isinstance(s_sc, dict) and s_sc:
+                                    if not isinstance(r_sc, dict) or not r_sc:
+                                        ans_ok = False
+                                        ans_note = "; reproduced answer.json missing scalar_outputs"
+                                    else:
+                                        a_tot = a_ok = 0
+                                        for sk, sv in s_sc.items():
+                                            sp = to_finite_float(sv.get("point") if isinstance(sv, dict) else sv)
+                                            rv = r_sc.get(sk)
+                                            rp = to_finite_float(rv.get("point") if isinstance(rv, dict) else rv)
+                                            if sp is not None:
+                                                a_tot += 1
+                                                if rp is not None and abs(sp - rp) / max(abs(sp), 1e-3) <= 0.05:
+                                                    a_ok += 1
+                                        if a_tot > 0:
+                                            ans_ok = (a_ok / a_tot) >= 0.90
+                                            ans_note = f"; answer.json {a_ok}/{a_tot} scalars matched"
                         both_ok = ok_match and ans_ok
                         sc = 1.0 if (both_ok and reads_data) else (0.7 if both_ok else 0.4)
                         checks.append({

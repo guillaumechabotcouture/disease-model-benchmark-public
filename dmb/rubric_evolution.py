@@ -679,7 +679,11 @@ def regrade_job_snapshots(
 
     tdirs = [tasks_dirs] if isinstance(tasks_dirs, str) else list(tasks_dirs)
     rows: list[dict] = []
-    for dp, _, files in os.walk(jobs_dir):
+    for dp, dirs, files in os.walk(jobs_dir):
+        dirs[:] = [
+            d for d in sorted(dirs)
+            if d not in {"submission_snapshot", "agent", "archive", "backups", "__pycache__", ".git"}
+        ]
         if "dmb_report.json" not in files:
             continue
         old_rep = _load_json_safe(os.path.join(dp, "dmb_report.json")) or {}
