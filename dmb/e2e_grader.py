@@ -1995,24 +1995,27 @@ def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
             t_scores.append(sc)
             t_notes.append(f"{tname}={pt:g}({sc:.2f})")
 
-            # Check UQ validity & anti-false-precision (including zero-width hi <= lo degenerate CIs)
-            uq_checked += 1
-            raw_lo, raw_hi = rec.get("ci_low"), rec.get("ci_high")
-            lo = (raw_lo * scale_factor) if raw_lo is not None else None
-            hi = (raw_hi * scale_factor) if raw_hi is not None else None
-            if lo is not None and hi is not None:
-                if hi <= lo:
-                    false_precision_count += 1
-                    penalties.append({"id": f"false_precision:{tname}", "value": 0.06})
-                elif lo <= pt <= hi:
-                    rel_w = (hi - lo) / max(abs(pt), 1e-9)
-                    overlaps_core = not (hi < core_lo or lo > core_hi)
-                    if rel_w < min_rel_width:
+            # Check UQ validity & anti-false-precision (including zero-width hi <= lo degenerate CIs),
+            # exempting explicitly deterministic policy-input targets (e.g., fixed-price program_cost_usd).
+            is_deterministic_target = bool(t.get("deterministic") or "program_cost" in _norm(tname))
+            if not is_deterministic_target:
+                uq_checked += 1
+                raw_lo, raw_hi = rec.get("ci_low"), rec.get("ci_high")
+                lo = (raw_lo * scale_factor) if raw_lo is not None else None
+                hi = (raw_hi * scale_factor) if raw_hi is not None else None
+                if lo is not None and hi is not None:
+                    if hi <= lo:
                         false_precision_count += 1
-                        if not overlaps_core:
-                            penalties.append({"id": f"false_precision:{tname}", "value": 0.06})
-                    else:
-                        uq_valid += 1 if overlaps_core else 0.5
+                        penalties.append({"id": f"false_precision:{tname}", "value": 0.06})
+                    elif lo <= pt <= hi:
+                        rel_w = (hi - lo) / max(abs(pt), 1e-9)
+                        overlaps_core = not (hi < core_lo or lo > core_hi)
+                        if rel_w < min_rel_width:
+                            false_precision_count += 1
+                            if not overlaps_core:
+                                penalties.append({"id": f"false_precision:{tname}", "value": 0.06})
+                        else:
+                            uq_valid += 1 if overlaps_core else 0.5
         avg_cf = sum(t_scores) / len(targets)
         all_icers_zero = bool(icer_scores) and all(s <= 0.0 for s in icer_scores)
         checks.append({

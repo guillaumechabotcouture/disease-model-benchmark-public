@@ -1251,6 +1251,38 @@ def test_step6_e2e_blinding_provenance_ast_and_unit_matching(tmp_path: Path) -> 
     assert "false_precision_uq" in (g_fp["hygiene_gate"].get("cap_reasons") or [])
     assert any("catastrophic_outliers" in r or "all_icer_targets_zero" in r for r in (g_fp["hygiene_gate"].get("cap_reasons") or []))
 
+    # 10b. Deterministic policy-input program_cost_usd with ci_low==ci_high does NOT trigger false_precision
+    out_det = tmp_path / "out_det"
+    out_det.mkdir()
+    (out_det / "scenarios.csv").write_text(
+        "scenario,metric,perspective,point,ci_low,ci_high\n"
+        "universal_nirsevimab,program_cost_usd,healthcare,982800000,982800000,982800000\n"
+        "universal_nirsevimab,hosp_averted,healthcare,18000,14000,22000\n"
+    )
+    (out_det / "sensitivity.json").write_text(
+        json.dumps(
+            {
+                "analyses": [
+                    {"name": "price_threshold", "nirsevimab_100k_wtp": 250.0, "nirsevimab_150k_wtp": 360.0},
+                    {"name": "surge_2022_23", "hosp_averted": 31000.0, "icer_healthcare": 95000.0},
+                ]
+            }
+        )
+    )
+    cf_det = eg.grade_counterfactuals(
+        str(out_det),
+        {
+            "counterfactuals": {
+                "targets": [
+                    {"name": "universal_nirsevimab_program_cost_usd", "scenario_aliases": ["universal_nirsevimab"], "metric_aliases": ["program_cost_usd"], "core_range": [8e8, 1.1e9], "plausible_range": [7e8, 1.3e9], "deterministic": True},
+                    {"name": "universal_nirsevimab_hosp_averted", "scenario_aliases": ["universal_nirsevimab"], "metric_aliases": ["hosp_averted"], "core_range": [12000, 25000], "plausible_range": [8000, 35000]},
+                ]
+            }
+        },
+    )
+    uq_det = next(c for c in cf_det["checks"] if c["id"] == "uq_and_sensitivity")
+    assert uq_det["passed"] is True and "false_precision=0" in uq_det["detail"]
+
 
 def test_step6_reasoning_audit_judge_blinding_and_unbalanced_fixed_effects(tmp_path: Path) -> None:
     # 1. split=="sensitivity" does NOT trigger OFFSEASON_ZERO_INFLATED_R2 or NEGATIVE_STRATUM_R2_EV (H-12)
