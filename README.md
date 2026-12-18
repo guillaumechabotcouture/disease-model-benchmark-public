@@ -68,6 +68,8 @@ This public repository ships **7 complete example tasks** covering every grader 
 
 ## Founding Benchmark Results (`v0.4` — All 7 Public Tasks, Public GA Models Only)
 
+![Disease Model Benchmark v0.4 Founding Multi-Harness Evaluation](results/founding_v0.4/founding_v04_overview.png)
+
 To benchmark frontier models and harnesses across offline synthetic traps, live real-world E2E modeling, and blinded scientific reasoning review, we ran **62 live Harbor Docker trials** across all **7 public example tasks** using **strictly publicly released GA models** (`claude-opus-5-5`, `gpt-6.2-sol`, `gpt-6.2-sol-healthcare`, plus retained early-2026 reference runs on `claude-sonnet-4-6` and `gpt-5.2`). All 14 late-2026 E2E trials were also audited by a **blinded cross-family LLM-judge panel** (`anthropic:claude-opus-5-5` + `openai:gpt-6.2-sol-healthcare`). Full tables, paired bootstrap statistics, bio-safety refusal ablations, and `$0` re-grading notes live in [`results/founding_v0.4/README.md`](results/founding_v0.4/README.md) (archived pre-recalibration pilot in [`results/founding_v0.2/README.md`](results/founding_v0.2/README.md)).
 
 | Arm (Harness + Public Model) | 5-Offline Mean *(4 Micro + Stress)* | `US RSV E2E` *(Det / Judge)* | `India TB E2E` *(Det / Judge)* | 7-Task Mean | Mean Cost/Task | Pareto (7-Task) |

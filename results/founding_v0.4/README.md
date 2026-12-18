@@ -10,7 +10,9 @@ This directory archives the canonical **v0.4 founding evaluation** across all **
   - `claude-sonnet-4-6` (`claude-code`, `openhands-sdk`) and `gpt-5.2` (`codex`, `PromptedBaselineAgent`) on the 5 offline synthetic tasks (+ `gpt-5.2` on US RSV E2E)
 - **Blinded Cross-Family Reasoning Audit:** All 14 completed late-2026 E2E trials were independently evaluated by a strictly blinded 2-family LLM judge panel (`anthropic:claude-opus-5-5` + `openai:gpt-6.2-sol-healthcare`).
 
-Machine-readable outputs: [`summary.json`](summary.json) and [`comparisons.json`](comparisons.json).
+Machine-readable outputs: [`summary.json`](summary.json) and [`comparisons.json`](comparisons.json). Figure reproducible via `python3 scripts/plot_founding_v04.py`.
+
+![Disease Model Benchmark v0.4 Founding Multi-Harness Evaluation](founding_v04_overview.png)
 
 ---
 
