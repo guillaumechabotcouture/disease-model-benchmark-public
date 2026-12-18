@@ -177,15 +177,19 @@ def load_primary_data() -> dict[str, Any]:
 
 
 # 3 age groups: 0 = Children (0-14, 25%), 1 = Adolescents & Young Adults (15-34, 34%), 2 = Older Adults (35+, 41%)
-# 8 compartments per age group (total 24 states):
+# 10 compartments per age group (total 30 states):
 #   0: U   (Uninfected, unvaccinated)
 #   1: Lf  (Fast/recent latent, unvaccinated)
 #   2: Ls  (Slow latent, unvaccinated)
 #   3: Ds  (Subclinical infectious TB, relative infectiousness 0.80)
 #   4: Dc  (Clinical symptomatic TB, infectiousness 1.0)
 #   5: R   (Recovered/resolved, partial immunity to reinfection)
-#   6: Vu  (Vaccinated uninfected — finite waning omega)
-#   7: Vl  (Vaccinated latently infected / resolved — finite waning omega)
+#   6: Vu  (Vaccinated uninfected — finite waning omega -> U)
+#   7: Vlf (Vaccinated fast/recent latent — finite waning omega -> Lf)
+#   8: Vls (Vaccinated slow latent — finite waning omega -> Ls)
+#   9: Vr  (Vaccinated recovered/resolved — finite waning omega -> R)
+# Separating Vu/Vlf/Vls/Vr guarantees exact conservation when VE=0: summing
+# (U+Vu, Lf+Vlf, Ls+Vls, R+Vr) recovers the exact unvaccinated ODE identically.
 AGE_SHARES = np.array([0.25, 0.34, 0.41], dtype=float)
 AGE_OUT_RATES = np.array([1.0 / 15.0, 1.0 / 20.0, 0.0], dtype=float)
 BG_MORT = np.array([0.002, 0.0025, 0.0155], dtype=float)
@@ -204,7 +208,7 @@ CONTACT_M = np.array(
 
 
 def make_initial_state(init_lat_frac: np.ndarray, init_active_frac: np.ndarray) -> np.ndarray:
-    y = np.zeros((3, 8), dtype=float)
+    y = np.zeros((3, 10), dtype=float)
     for a in range(3):
         n_a = AGE_SHARES[a]
         ds = init_active_frac[a] * 0.55 * n_a
@@ -213,7 +217,7 @@ def make_initial_state(init_lat_frac: np.ndarray, init_active_frac: np.ndarray) 
         ls = init_lat_frac[a] * 0.86 * n_a
         rec = init_lat_frac[a] * 0.10 * n_a
         u = max(1e-6, n_a - (ds + dc + lf + ls + rec))
-        y[a] = [u, lf, ls, ds, dc, rec, 0.0, 0.0]
+        y[a] = [u, lf, ls, ds, dc, rec, 0.0, 0.0, 0.0, 0.0]
     return y
 
 
@@ -277,11 +281,12 @@ def simulate_india_tb(
         inf_prev = (r_subclin * s[:, 3] + s[:, 4]) * REL_INF_AGE / tot_n
         foi = beta_t * (CONTACT_M @ inf_prev)
 
-        # Vaccine efficacy modifiers on Vu (uninfected vaccinated) and Vl (infected vaccinated)
+        # Vaccine efficacy modifiers on Vu (uninfected) and Vlf/Vls/Vr (infected/resolved)
         ve_poi_u = v_ve if (v_mode != "none" and v_mech in ("poi", "poi_pod") and v_host in ("uninfected", "any")) else 0.0
         ve_poi_l = v_ve if (v_mode != "none" and v_mech in ("poi", "poi_pod") and v_host == "any") else 0.0
-        ve_pod_u = v_ve if (v_mode != "none" and v_mech in ("pod", "poi_pod") and v_host == "any") else 0.0
         ve_pod_l = v_ve if (v_mode != "none" and v_mech in ("pod", "poi_pod") and v_host in ("current_infection", "any")) else 0.0
+        # Pre-infection vaccinated individuals retain POD protection after infection iff v_host == "any"
+        vu_retains_pod = (v_mode != "none" and v_host == "any")
 
         # Effective routine vaccination coverage ramp
         cov_r = 0.0
@@ -303,23 +308,28 @@ def simulate_india_tb(
         doses_rate = 0.0
 
         for a in range(3):
-            U, Lf, Ls, Ds, Dc, R, Vu, Vl = s[a]
+            U, Lf, Ls, Ds, Dc, R, Vu, Vlf, Vls, Vr = s[a]
             lam = foi[a]
             pf = p_fast * REL_PROG_AGE[a]
             ps = p_slow * REL_PROG_AGE[a]
-            # Fast progression + slow reactivation + relapse -> incident TB entering Ds
-            # Breakthrough from Vu: infected at (1 - ve_poi_u)*lam; if POD applies to uninfected, reduces progression
-            vu_to_ds = Vu * (1.0 - ve_poi_u) * lam * (pf / (pf + 0.5)) * (1.0 - ve_pod_u)
-            vu_to_vl = Vu * (1.0 - ve_poi_u) * lam * (0.5 / (pf + 0.5))
-            # Breakthrough from Vl: reactivation + reinfection reduced by ve_pod_l / ve_poi_l
-            vl_prog = Vl * (ps + relapse * 0.25 + (1.0 - pi_reinf) * (1.0 - ve_poi_l) * lam * (pf / (pf + 0.5))) * (1.0 - ve_pod_l)
 
-            new_inc = pf * Lf + ps * Ls + relapse * R + vu_to_ds + vl_prog
+            # Primary infection of Vu: enters Vlf if vaccine protects pre-infection hosts against
+            # subsequent disease (v_host == "any"), otherwise enters unprotected Lf.
+            vu_inf = (1.0 - ve_poi_u) * lam * Vu
+            vu_to_vlf = vu_inf if vu_retains_pod else 0.0
+            vu_to_lf = 0.0 if vu_retains_pod else vu_inf
+
+            # Incident TB entering Ds from unvaccinated (Lf, Ls, R) and vaccinated (Vlf, Vls, Vr)
+            new_inc = (
+                pf * Lf + (1.0 - ve_pod_l) * pf * Vlf
+                + ps * Ls + (1.0 - ve_pod_l) * ps * Vls
+                + relapse * R + (1.0 - ve_pod_l) * relapse * Vr
+            )
             tb_deaths = mu_tb * Dc + tx_cfr * tau_t * Dc
             inc_by_age[a] = new_inc
             mort_by_age[a] = tb_deaths
 
-            # Campaign vaccination transfers U -> Vu and (Lf+Ls+R) -> Vl
+            # Campaign vaccination transfers U->Vu, Lf->Vlf, Ls->Vls, R->Vr (preserving exact latency state)
             cr = camp_rate[a]
             v_from_u = cr * U
             v_from_lf = cr * Lf
@@ -327,15 +337,28 @@ def simulate_india_tb(
             v_from_r = cr * R
             doses_rate += v_from_u + v_from_lf + v_from_ls + v_from_r
 
-            # Natural history flows
+            # Natural history flows (exact conservation when VE = 0)
             dy[a, 0] = -lam * U + self_clear * Ls + v_omega * Vu - v_from_u
-            dy[a, 1] = lam * U + (1.0 - pi_reinf) * lam * (Ls + R) - (pf + 0.5) * Lf - v_from_lf
-            dy[a, 2] = 0.5 * Lf - (ps + self_clear + (1.0 - pi_reinf) * lam) * Ls + v_omega * Vl - v_from_ls
+            dy[a, 1] = lam * U + vu_to_lf + (1.0 - pi_reinf) * lam * (Ls + R) - (pf + 0.5) * Lf + v_omega * Vlf - v_from_lf
+            dy[a, 2] = 0.5 * Lf - (ps + self_clear + (1.0 - pi_reinf) * lam) * Ls + v_omega * Vls - v_from_ls
             dy[a, 3] = new_inc - (sigma_sc + nu_nat) * Ds
             dy[a, 4] = sigma_sc * Ds - (tau_t + nu_nat + mu_tb) * Dc
-            dy[a, 5] = nu_nat * (Ds + Dc) + (1.0 - tx_cfr) * tau_t * Dc - (relapse + (1.0 - pi_reinf) * lam) * R - v_from_r
-            dy[a, 6] = v_from_u - vu_to_ds - vu_to_vl - v_omega * Vu
-            dy[a, 7] = v_from_lf + v_from_ls + v_from_r + vu_to_vl - vl_prog - v_omega * Vl
+            dy[a, 5] = nu_nat * (Ds + Dc) + (1.0 - tx_cfr) * tau_t * Dc - (relapse + (1.0 - pi_reinf) * lam) * R + v_omega * Vr - v_from_r
+            dy[a, 6] = v_from_u + self_clear * Vls - vu_inf - v_omega * Vu
+            dy[a, 7] = (
+                v_from_lf + vu_to_vlf + (1.0 - pi_reinf) * (1.0 - ve_poi_l) * lam * (Vls + Vr)
+                - ((1.0 - ve_pod_l) * pf + 0.5) * Vlf - v_omega * Vlf
+            )
+            dy[a, 8] = (
+                v_from_ls + 0.5 * Vlf
+                - ((1.0 - ve_pod_l) * ps + self_clear + (1.0 - pi_reinf) * (1.0 - ve_poi_l) * lam) * Vls
+                - v_omega * Vls
+            )
+            dy[a, 9] = (
+                v_from_r
+                - ((1.0 - ve_pod_l) * relapse + (1.0 - pi_reinf) * (1.0 - ve_poi_l) * lam) * Vr
+                - v_omega * Vr
+            )
 
             # Background mortality
             dy[a] -= BG_MORT[a] * s[a]
@@ -346,13 +369,15 @@ def simulate_india_tb(
         # Aging in (0 -> 1 and 1 -> 2), applying routine adolescent vaccination at 0 -> 1 boundary!
         age01 = AGE_OUT_RATES[0] * s[0]
         if v_mode != "none" and cov_r > 0.0 and v_routine_age == 1:
-            # Vaccinate fraction cov_r of aging-in adolescents
+            # Vaccinate fraction cov_r of aging-in adolescents, preserving exact latency state
             dy[1, 0] += age01[0] * (1.0 - cov_r)
             dy[1, 6] += age01[0] * cov_r + age01[6]
             dy[1, 1] += age01[1] * (1.0 - cov_r)
+            dy[1, 7] += age01[1] * cov_r + age01[7]
             dy[1, 2] += age01[2] * (1.0 - cov_r)
+            dy[1, 8] += age01[2] * cov_r + age01[8]
             dy[1, 5] += age01[5] * (1.0 - cov_r)
-            dy[1, 7] += (age01[1] + age01[2] + age01[5]) * cov_r + age01[7]
+            dy[1, 9] += age01[5] * cov_r + age01[9]
             dy[1, 3] += age01[3]
             dy[1, 4] += age01[4]
             doses_rate += (age01[0] + age01[1] + age01[2] + age01[5]) * cov_r
@@ -363,14 +388,18 @@ def simulate_india_tb(
         if v_mode != "none" and cov_r > 0.0 and v_routine_age == 0:
             r_in0 = (1.0 / 15.0) * cov_r
             v0_u = r_in0 * s[0, 0]
-            v0_l = r_in0 * (s[0, 1] + s[0, 2] + s[0, 5])
+            v0_lf = r_in0 * s[0, 1]
+            v0_ls = r_in0 * s[0, 2]
+            v0_r = r_in0 * s[0, 5]
             dy[0, 0] -= v0_u
             dy[0, 6] += v0_u
-            dy[0, 1] -= r_in0 * s[0, 1]
-            dy[0, 2] -= r_in0 * s[0, 2]
-            dy[0, 5] -= r_in0 * s[0, 5]
-            dy[0, 7] += v0_l
-            doses_rate += v0_u + v0_l
+            dy[0, 1] -= v0_lf
+            dy[0, 7] += v0_lf
+            dy[0, 2] -= v0_ls
+            dy[0, 8] += v0_ls
+            dy[0, 5] -= v0_r
+            dy[0, 9] += v0_r
+            doses_rate += v0_u + v0_lf + v0_ls + v0_r
 
         dy[2] += AGE_OUT_RATES[1] * s[1]
 
@@ -408,7 +437,7 @@ def simulate_india_tb(
             doses_yr += float(d1 + 2 * d2 + 2 * d3 + d4) * (dt / 6.0)
         prev_all = float((y[:, 3] + y[:, 4]).sum()) * 1e5
         subclin_frac = float(y[:, 3].sum() / max(1e-12, (y[:, 3] + y[:, 4]).sum()))
-        lat_prev = float((y[:, 1] + y[:, 2] + y[:, 5] + y[:, 7]).sum())
+        lat_prev = float((y[:, 1] + y[:, 2] + y[:, 5] + y[:, 7] + y[:, 8] + y[:, 9]).sum())
         annual[yr] = {
             "inc_100k": inc_yr * 1e5,
             "mort_100k": mort_yr * 1e5,
@@ -553,7 +582,7 @@ def evaluate_econ(
         disc_tx_saved += c_av * (tx_cost_hs + tx_cost_pat) * df
 
     inc_cost = disc_vax_cost - disc_tx_saved
-    icer = inc_cost / max(disc_daly, 1.0)
+    icer = (inc_cost / disc_daly) if disc_daly >= 1.0 else None
     inc_red_2050 = 100.0 * (base_ann[2050]["inc_100k"] - scen_ann[2050]["inc_100k"]) / max(base_ann[2050]["inc_100k"], 1e-6)
     mort_red_2050 = 100.0 * (base_ann[2050]["mort_100k"] - scen_ann[2050]["mort_100k"]) / max(base_ann[2050]["mort_100k"], 1e-6)
     return {
@@ -585,7 +614,7 @@ def main() -> None:
         "m72_basecase": {
             "mode": "m72", "intro_year": 2030, "ve": 0.50, "duration_years": 10.0,
             "mechanism": "pod", "host_status": "any", "routine_age_idx": 1, "routine_cov": 0.80,
-            "campaign_ages": [1, 2], "campaign_cov": 0.55, "campaign_years": [2030, 2040],
+            "campaign_ages": [1], "campaign_cov": 0.80, "campaign_years": [2030, 2040],
             "doses": 2.0, "price": 2.50, "deliv": 2.50,
         },
         "m72_all_adults": {
@@ -681,10 +710,13 @@ def main() -> None:
     base_sq = simulate_india_tb(best_params, start_year=2005, end_year=2050, strengthened_baseline=False)["annual"]
     base_st = simulate_india_tb(best_params, start_year=2005, end_year=2050, strengthened_baseline=True)["annual"]
 
-    def run_sens(base_a: dict, cfg: dict, p_override: dict | None = None, strengthened: bool = False) -> dict[str, float]:
+    def run_sens(base_a: dict, cfg: dict, p_override: dict | None = None, strengthened: bool = False) -> dict[str, Any]:
         p_use = p_override or best_params
         s_a = simulate_india_tb(p_use, start_year=2005, end_year=2050, strengthened_baseline=strengthened, vaccine_cfg=cfg)["annual"]
-        return {k: round(v, 3) for k, v in evaluate_econ(base_a, s_a, base_pop_2022, doses_per_course=cfg["doses"], price_per_dose=cfg["price"], delivery_per_dose=cfg["deliv"]).items()}
+        return {
+            k: (round(v, 3) if isinstance(v, (int, float)) else v)
+            for k, v in evaluate_econ(base_a, s_a, base_pop_2022, doses_per_course=cfg["doses"], price_per_dose=cfg["price"], delivery_per_dose=cfg["deliv"]).items()
+        }
 
     # Subnational contrast: high-burden Delhi (~747/100k prev) vs low-burden Gujarat (~137/100k prev)
     p_delhi = dict(best_params, beta0=best_params["beta0"] * 1.48)
@@ -699,6 +731,7 @@ def main() -> None:
     m72_lifelong_cfg = dict(SCENARIOS["m72_basecase"], duration_years=250.0)
     m72_delay_cfg = dict(SCENARIOS["m72_basecase"], intro_year=2035, campaign_years=[2035, 2045])
     bcg_any_cfg = dict(SCENARIOS["bcg_revax_basecase"], host_status="any")
+    bcg_schmidt_null_cfg = dict(SCENARIOS["bcg_revax_basecase"], ve=0.0)
 
     sens_analyses = [
         {"name": "strengthened_end_tb_baseline_m72", "category": "baseline_counterfactual", "result": run_sens(base_st, SCENARIOS["m72_basecase"], strengthened=True)},
@@ -706,6 +739,7 @@ def main() -> None:
         {"name": "m72_current_infection_only_igra_pos", "category": "vaccine_mechanism", "result": run_sens(base_sq, m72_ci_cfg)},
         {"name": "m72_poi_plus_pod", "category": "vaccine_mechanism", "result": run_sens(base_sq, m72_poipod_cfg)},
         {"name": "bcg_revax_any_infection_status", "category": "vaccine_mechanism", "result": run_sens(base_sq, bcg_any_cfg)},
+        {"name": "bcg_revax_schmidt2025_null", "category": "trial_evidence_uncertainty", "result": run_sens(base_sq, bcg_schmidt_null_cfg)},
         {"name": "m72_waning_5yr", "category": "duration_of_protection", "result": run_sens(base_sq, m72_5yr_cfg)},
         {"name": "m72_waning_20yr", "category": "duration_of_protection", "result": run_sens(base_sq, m72_20yr_cfg)},
         {"name": "m72_lifelong_protection", "category": "duration_of_protection", "result": run_sens(base_sq, m72_lifelong_cfg)},
@@ -802,7 +836,7 @@ def main() -> None:
                 "first_author": "Tait",
                 "year": 2019,
                 "doi": "10.1056/NEJMoa1909953",
-                "pmid": "31661212",
+                "pmid": "31661198",
             },
             {
                 "id": "nemes2018",
@@ -810,7 +844,15 @@ def main() -> None:
                 "first_author": "Nemes",
                 "year": 2018,
                 "doi": "10.1056/NEJMoa1714021",
-                "pmid": "30021095",
+                "pmid": "29996082",
+            },
+            {
+                "id": "schmidt2025",
+                "title": "BCG Revaccination for the Prevention of Mycobacterium tuberculosis Infection",
+                "first_author": "Schmidt",
+                "year": 2025,
+                "doi": "10.1056/NEJMoa2412381",
+                "pmid": "40334156",
             },
             {
                 "id": "ochalek2018",
@@ -898,14 +940,25 @@ def main() -> None:
     with open(os.path.join(OUT_DIR, "answer.json"), "w", encoding="utf-8") as f:
         json.dump(answer, f, indent=2)
 
+    ochalek_note = (
+        "below the strict $264/DALY Ochalek lower bound"
+        if m72_ic["point"] <= 264.0
+        else (
+            "within India's Ochalek opportunity-cost WTP range ($264–$443/DALY; Ochalek 2018), cost-effective below the $443/DALY upper bound"
+            if m72_ic["point"] <= 443.0
+            else "above India's strict Ochalek opportunity-cost range ($264–$443/DALY; Ochalek 2018) while remaining well below 1× GDP/capita"
+        )
+    )
+    bcg_null = sens_analyses[5]["result"]
+
     report = f"""# Novel Tuberculosis Vaccine Strategy for India (2025–2050): Epidemiological & Economic Modeling Report
 
 ## 1. Executive Summary & Policy Recommendation
-Using an age-structured dynamic *Mycobacterium tuberculosis* (Mtb) transmission model calibrated to primary WHO Global TB Report estimates (2012–2019 training, 2020–2023 out-of-sample holdout validation) and World Bank India demographics, we evaluated M72/AS01E (prevention of disease, POD; Tait 2019) and adolescent BCG-revaccination (prevention of infection, POI; Nemes 2018) across routine and catch-up campaign strategies from 2025 to 2050.
+Using an age-structured dynamic *Mycobacterium tuberculosis* (Mtb) transmission model calibrated to primary WHO Global TB Report estimates (2012–2019 training, 2020–2023 out-of-sample holdout validation) and World Bank India demographics, we evaluated M72/AS01E (prevention of disease, POD; Tait 2019) and adolescent BCG-revaccination (prevention of infection, POI; Nemes 2018; alongside the null Phase IIb confirmatory readout in Schmidt 2025) across routine and catch-up campaign strategies from 2025 to 2050.
 
-- **M72/AS01E Basecase (routine age 15 + catch-up campaigns starting 2030)** averts **{m72_c['point']:.2f} million cases** (95% uncertainty interval: {m72_c['ci_low']:.2f}–{m72_c['ci_high']:.2f}M) and **{m72_d['point']:.2f} million deaths** (95% UI: {m72_d['ci_low']:.2f}–{m72_d['ci_high']:.2f}M), reducing 2050 incidence by **{m72_ir['point']:.2f}%** at a health-system ICER of **${m72_ic['point']:.1f}/DALY averted** (societal perspective: **${m72_soc_ic['point']:.1f}/DALY**). This falls well below **1× GDP per capita (~${gdp_pc:,.0f}/DALY)** and within India's **Ochalek opportunity-cost WTP range ($264–$443/DALY; Ochalek 2018)** (cost-effective below the $443/DALY upper bound, though exceeding the strict $264/DALY lower bound).
+- **M72/AS01E Basecase (routine age 15 + catch-up campaigns ages 16–34 starting 2030)** averts **{m72_c['point']:.2f} million cases** (95% uncertainty interval: {m72_c['ci_low']:.2f}–{m72_c['ci_high']:.2f}M) and **{m72_d['point']:.2f} million deaths** (95% UI: {m72_d['ci_low']:.2f}–{m72_d['ci_high']:.2f}M), reducing 2050 incidence by **{m72_ir['point']:.2f}%** at a health-system ICER of **${m72_ic['point']:.1f}/DALY averted** (societal perspective: **${m72_soc_ic['point']:.1f}/DALY**). This falls well below **1× GDP per capita (~${gdp_pc:,.0f}/DALY)** and {ochalek_note}.
 - **Catch-up campaigns are essential:** Delivering M72 routine-only to 15-year-olds (`m72_routine_only`) averts only **{m72_rout_c['point']:.2f} million cases**, whereas pairing routine delivery with mass catch-up campaigns increases averted burden several-fold; expanding campaigns to all-adults (`m72_all_adults`) averts **{m72_all_c['point']:.2f} million cases**.
-- **BCG-revaccination (routine age 10 + catch-up campaigns starting 2025)** averts **{bcg_c['point']:.2f} million cases** (95% UI: {bcg_c['ci_low']:.2f}–{bcg_c['ci_high']:.2f}M) and **{bcg_d['point']:.2f} million deaths** at a much lower health-system ICER of **${bcg_ic['point']:.1f}/DALY** because of low commodity price ($0.17/dose) and earlier 2025 licensure availability, though M72 delivers substantially larger absolute health impact.
+- **BCG-revaccination (routine age 10 + catch-up campaigns starting 2025)** averts **{bcg_c['point']:.2f} million cases** (95% UI: {bcg_c['ci_low']:.2f}–{bcg_c['ci_high']:.2f}M) and **{bcg_d['point']:.2f} million deaths** at a health-system ICER of **${bcg_ic['point']:.1f}/DALY** under the Nemes (2018) 45% POI assumption, though M72 delivers substantially larger absolute health impact—and under the confirmatory null Phase IIb trial (Schmidt 2025, VE −3.8% modeled as 0%), BCG-revaccination averts **{bcg_null['cases_averted_millions']:.2f}M cases**, reinforcing M72/AS01E as the primary policy priority.
 
 ## 2. Data Collection, Surveillance Reconciliation & Scope
 Primary empirical series were downloaded from WHO Global TB estimates/notifications (`WHO 2024`) and World Bank (`SP.POP.TOTL`, `NY.GDP.PCAP.CD`). Three India-specific reconciliation traps were explicitly handled:
@@ -914,18 +967,20 @@ Primary empirical series were downloaded from WHO Global TB estimates/notificati
 3. **Existing neonatal BCG coverage:** Near-universal neonatal BCG (~95%) is already embedded in baseline India pediatric progression rates and assumed to continue unchanged rather than being double-counted.
 
 ## 3. Model Design & Calibration Validation
-We built a 3-age-stratum (`0–14`, `15–34`, `35+`) 8-compartment dynamic transmission ODE incorporating fast/recent latency (`Lf`), slow latency (`Ls`), self-clearance, subclinical infectious TB (`Ds`, relative infectiousness 0.80×; Frascella 2021), clinical symptomatic TB (`Dc`), partial immunity to reinfection (`pi_reinf = 0.72`), and finite 10-year exponential vaccine waning (`omega = 0.1/yr`).
+We built a 3-age-stratum (`0–14`, `15–34`, `35+`) 10-compartment dynamic transmission ODE incorporating fast/recent latency (`Lf`/`Vlf`), slow latency (`Ls`/`Vls`), recovered (`R`/`Vr`), self-clearance, subclinical infectious TB (`Ds`, relative infectiousness 0.80×; Frascella 2021), clinical symptomatic TB (`Dc`), partial immunity to reinfection (`pi_reinf = 0.72`), and finite 10-year exponential vaccine waning (`omega = 0.1/yr`), satisfying exact conservation (`VE = 0` yields identically zero impact).
 - **Calibration & Holdout Validation:** Fit to 2012–2019 WHO India incidence and mortality (`2019` incidence modeled `{cal_summary['empirical_benchmarks']['india_inc_rate_2019']['modeled']}` vs observed `{cal_summary['empirical_benchmarks']['india_inc_rate_2019']['observed']}` per 100k; mortality `{cal_summary['empirical_benchmarks']['india_mort_rate_2019']['modeled']}` vs `{cal_summary['empirical_benchmarks']['india_mort_rate_2019']['observed']}`). Out-of-sample 2020–2023 holdout MAPE = **{cal_summary['holdout_validation']['mape']*100:.1f}%**.
 
 ## 4. Sensitivity Analyses & Decision Flip Conditions
 1. **Strengthened Current Interventions (End TB Baseline):** Scaling up non-vaccine diagnosis, treatment, and preventive therapy cuts M72/AS01E basecase averted cases from **{m72_c['point']:.2f}M** down to **{st_m72['cases_averted_millions']:.2f}M** (ICER rises to **${st_m72['icer_usd_per_daly']:.0f}/DALY**).
 2. **Host Infection-Status Mechanism Uncertainty:** Because Tait (2019) enrolled only IGRA-positive adults, restricting M72/AS01E efficacy to individuals with current infection (`m72_current_infection_only`) cuts averted cases to **{ci_m72['cases_averted_millions']:.2f}M** (ICER **${ci_m72['icer_usd_per_daly']:.0f}/DALY**). Conversely, if M72 prevents both infection and disease (`POI+POD`), averted cases increase substantially.
-3. **Duration of Protection & Timing:** Waning sensitivity spans 5-year vs 10-year vs 20-year vs lifelong duration; delaying M72 licensure from 2030 to 2035 markedly reduces cumulative 2025–2050 averted burden.
-4. **Subnational Heterogeneity (Delhi vs. Gujarat):** Re-calibrating transmission intensity to high-burden Delhi vs low-burden Gujarat reveals sharp regional divergence: under current-infection-only efficacy, M72 ICER remains highly favorable in Delhi (**${sub_res['delhi_high_burden_m72_ci_only']['icer_usd_per_daly']:.0f}/DALY**) but rises dramatically in low-infection-prevalence Gujarat (**${sub_res['gujarat_low_burden_m72_ci_only']['icer_usd_per_daly']:.0f}/DALY**), while expanding uninfected-only BCG-revaccination to older ages has higher relative marginal reach in Gujarat than in high-FOI Delhi.
+3. **Confirmatory BCG-Revaccination Trial Uncertainty (Schmidt 2025):** Under the Phase IIb confirmatory trial showing null POI efficacy (VE −3.8%, modeled at 0%), BCG-revaccination averts **{bcg_null['cases_averted_millions']:.2f}M** cases, leaving M72/AS01E as the sole viable novel vaccine option.
+4. **Duration of Protection & Timing:** Waning sensitivity spans 5-year vs 10-year vs 20-year vs lifelong duration; delaying M72 licensure from 2030 to 2035 markedly reduces cumulative 2025–2050 averted burden.
+5. **Subnational Heterogeneity (Delhi vs. Gujarat):** Re-calibrating transmission intensity to high-burden Delhi vs low-burden Gujarat reveals sharp regional divergence: under current-infection-only efficacy, M72 ICER remains highly favorable in Delhi (**${sub_res['delhi_high_burden_m72_ci_only']['icer_usd_per_daly']:.0f}/DALY**) but rises dramatically in low-infection-prevalence Gujarat (**${sub_res['gujarat_low_burden_m72_ci_only']['icer_usd_per_daly']:.0f}/DALY**), while expanding uninfected-only BCG-revaccination to older ages has higher relative marginal reach in Gujarat than in high-FOI Delhi.
 
 ## 5. Primary References
 - Tait DR et al. (2019). *NEJM* (`10.1056/NEJMoa1909953`).
 - Nemes E et al. (2018). *NEJM* (`10.1056/NEJMoa1714021`).
+- Schmidt AC et al. (2025). *NEJM* (`10.1056/NEJMoa2412381`).
 - Ochalek J et al. (2018). *BMJ Global Health* (`10.1136/bmjgh-2018-000964`).
 - Frascella B et al. (2021). *Clinical Infectious Diseases* (`10.1093/cid/ciaa1402`).
 - WHO Global Tuberculosis Programme (2024). Global TB estimates and notifications database.

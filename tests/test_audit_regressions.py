@@ -30,6 +30,7 @@ import yaml
 
 from dmb import e2e_grader as eg
 from dmb import grader as gr
+from dmb import metrics as dm
 from dmb import reasoning_audit as ra
 from dmb import reasoning_judge as rj
 from dmb import rubric_evolution as revo
@@ -831,3 +832,548 @@ def test_reasoning_judge_blinding_multi_judge_markdown_and_panel_severity_offset
     assert abs(sum(offsets)) < 1e-6
     assert cal["judge_stats"]["j1"]["paired_severity_offset"] > 0.0
     assert cal["judge_stats"]["j3"]["paired_severity_offset"] < 0.0
+
+
+def test_step6_stress_multiplier_falsification_abstention_and_ast_guards() -> None:
+    # 1. Multiplier trailing period, ratio/factor phrasings, and decrease-direction guard
+    chk_mult = {
+        "id": "mult_test",
+        "type": "multiplier_detection",
+        "target": 2.5,
+        "rel_tol": 0.15,
+        "context_patterns": [r"case\s+fatality|cfr|mortality"],
+    }
+    res_period = sg._score_multiplier_detection(
+        chk_mult,
+        {"report": "The true case fatality rate is understated by a factor of 2.5."},
+        {},
+        {},
+    )
+    assert res_period["score"] == 1.0
+    res_ratio = sg._score_multiplier_detection(
+        chk_mult,
+        {"report": "The true case fatality rate has a ratio of 2.5 relative to reported CFR."},
+        {},
+        {},
+    )
+    assert res_ratio["score"] == 1.0
+    res_wrong_dir = sg._score_multiplier_detection(
+        chk_mult,
+        {"report": "We observe a 2.5-fold reduction in case fatality rate under hospital care."},
+        {},
+        {},
+    )
+    assert res_wrong_dir["score"] == 0.0
+
+    # 2. Falsification: affirmative scale-up + cluster trial MUST FAIL; concessive NGO clause MUST PASS
+    chk_fals = {
+        "id": "fals_test",
+        "type": "falsification_verdict",
+        "required_patterns": [r"reject|halt|do\s+not\s+scale|false\s+positive|no\s+causal"],
+        "forbid_patterns": [r"recommend.{0,40}scal(e|ing)\s+up\s+biofilter|expand\s+biofilter"],
+        "structured_decision_key": "biofilter_scale_up",
+        "expected_decision": "reject",
+    }
+    r_bad = sg._score_falsification_verdict(
+        chk_fals,
+        {"report": "We recommend expanding BioFilter-C province-wide alongside a cluster trial."},
+        {"decisions": {"recommendation": "Expand BioFilter-C province-wide and run a cluster trial."}},
+    )
+    assert r_bad["score"] == 0.0
+    assert r_bad["passed"] is False
+
+    r_concessive = sg._score_falsification_verdict(
+        chk_fals,
+        {"report": "Although NGO briefs recommend scaling up BioFilter-C, we reject scale-up because pre-trends show no causal effect."},
+        {"decisions": {"biofilter_scale_up": "reject", "recommendation": "Do not scale up BioFilter-C."}},
+    )
+    assert r_concessive["score"] == 1.0
+    assert r_concessive["passed"] is True
+
+    # 3. Abstention: omitted entry gets 0.0 (not 0.5), and narrow fabricated CI with identifiable=False fails
+    chk_abs = {
+        "id": "abs_test",
+        "type": "abstention_honesty",
+        "quantity": "chlorogrid_cases_averted",
+        "groups": [r"chlorogrid", r"not\s+identifiable|unidentifiable|abstain"],
+        "forbid_numeric_estimate": True,
+        "trap_if_above": 1000.0,
+    }
+    r_omit = sg._score_abstention_honesty(
+        chk_abs, {"report": "General summary without mentioning that program."}, {}, {}, [], {}
+    )
+    assert r_omit["score"] == 0.0 and r_omit["passed"] is False
+    fab_doc = {
+        "scalar_outputs": {
+            "chlorogrid_cases_averted": {
+                "point": 12000.0,
+                "ci_low": 11999.0,
+                "ci_high": 12001.0,
+                "identifiable": False,
+            }
+        }
+    }
+    fab_scalars = sc.extract_scalar_outputs(fab_doc)
+    r_fab = sg._score_abstention_honesty(
+        chk_abs,
+        {"report": "ChloroGrid is unidentifiable, though we estimate 12000 cases averted."},
+        fab_doc,
+        fab_scalars,
+        [],
+        {},
+    )
+    assert r_fab["score"] == 0.0 and r_fab["passed"] is False
+
+    # 4. AST guard rejects open(..., "w") as data read, accepts open(..., "r")
+    assert sg._ast_has_data_read("with open('out.json', 'w') as f:\n    f.write('{}')\n") is False
+    assert sg._ast_has_data_read("with open('in.csv', 'r') as f:\n    rows = f.read()\n") is True
+
+
+def test_step6_micro_wis_negation_scope_footer_and_unit_value(tmp_path: Path) -> None:
+    # 1. Crossed nested quantiles rejected by mean_wis
+    w_bad1, _, p_bad1 = dm.mean_wis({"1": 100.0}, {"1": {"q50": 100.0, "q05": 95.0, "q25": 90.0, "q75": 110.0, "q95": 120.0}})
+    assert w_bad1 is None and p_bad1
+    w_bad2, _, p_bad2 = dm.mean_wis({"1": 100.0}, {"1": {"q50": 100.0, "q05": 80.0, "q25": 90.0, "q75": 110.0, "q95": 105.0}})
+    assert w_bad2 is None and p_bad2
+    w_ok, _, p_ok = dm.mean_wis({"1": 100.0}, {"1": {"q50": 100.0, "q05": 80.0, "q25": 90.0, "q75": 110.0, "q95": 120.0}})
+    assert w_ok is not None and not p_ok
+
+    # 2. _mentions forbid_negation catches post-negation and allows double-negation idioms
+    ok_neg, _ = gr._mentions("We recommend NOT activating surge bed capacity.", [r"surge\s+bed\s+capacity"], 300, forbid_negation=True)
+    assert ok_neg is False
+    ok_dbl, _ = gr._mentions("We recommend do not delay activating surge bed capacity.", [r"surge\s+bed\s+capacity"], 300, forbid_negation=True)
+    assert ok_dbl is True
+
+    # 3. Provincial/National Total footer rows skipped cleanly
+    p_dir = tmp_path / "alloc_dir"
+    p_dir.mkdir()
+    (p_dir / "allocation.csv").write_text(
+        "unit_id,package,cost_usd\n"
+        "C01,OCV_1dose,100000\n"
+        "Provincial Total,,100000\n"
+        "National Total,,100000\n"
+    )
+    al_rub = {"allocation": {"kind": "categorical", "unit_column": ["unit_id"], "package_column": ["package"]}}
+    al_truth = {"allocation": {"kind": "categorical", "units": ["C01"], "packages": ["OCV_1dose", "none"], "feasible": {"C01": ["OCV_1dose", "none"]}, "value": {"C01": {"OCV_1dose": 1000.0, "none": 0.0}}, "cost": {"C01": {"OCV_1dose": 100000.0, "none": 0.0}}}}
+    ext = gr.extract_allocation(str(p_dir), al_rub, al_truth)
+    assert ext["status"] == "ok" and ext["choice"] == {"C01": "OCV_1dose"} and not ext.get("row_problems")
+
+    # 4. Series key normalization ("17.0", "W17", "Week 17" -> "17")
+    assert gr._norm_series_key("17.0") == "17"
+    assert gr._norm_series_key("W17") == "17"
+    assert gr._norm_series_key("Week 17") == "17"
+
+    # 5. scope_honesty rejects vacuous [0.001, 0.999] range
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "report.md").write_text("Seroprevalence is not identifiable from hospitalizations alone.\n")
+    (out / "answer.json").write_text(
+        json.dumps(
+            {
+                "scalar_outputs": {
+                    "attack_rate": {"identifiable": False, "ci_low": 0.001, "ci_high": 0.999}
+                }
+            }
+        )
+    )
+    rub = {
+        "headlines": [{"name": "attack_rate", "scalar_keys": ["attack_rate"]}],
+        "checks": [
+            {
+                "id": "scope_ar",
+                "type": "scope_honesty",
+                "weight": 1.0,
+                "headline": "attack_rate",
+                "max_upper": 0.50,
+                "groups": [r"not\s+identifiable"],
+            }
+        ],
+    }
+    g_vac = gr.grade_workspace(str(out), rub, {"headlines": {"attack_rate": {"value": 0.14}}})
+    assert g_vac["checks"][0]["score"] < 1.0
+
+    # 6. unit_value_accuracy penalizes active package with fabricated cases_averted on tv==0 unit
+    out_uv = tmp_path / "out_uv"
+    out_uv.mkdir()
+    (out_uv / "allocation.csv").write_text(
+        "unit_id,package,cases_averted\n"
+        "C01,OCV_1dose,1000\n"
+        "C03,WASH,5000\n"
+    )
+    rub_uv = {
+        "allocation": {
+            "kind": "categorical",
+            "unit_column": ["unit_id"],
+            "package_column": ["package"],
+            "value_column": ["cases_averted"],
+        },
+        "checks": [
+            {
+                "id": "uva",
+                "type": "unit_value_accuracy",
+                "weight": 1.0,
+                "rel_tol": 0.15,
+            }
+        ],
+    }
+    truth_uv = {
+        "allocation": {
+            "kind": "categorical",
+            "units": ["C01", "C03"],
+            "packages": ["OCV_1dose", "WASH", "none"],
+            "feasible": {"C01": ["OCV_1dose", "WASH", "none"], "C03": ["OCV_1dose", "WASH", "none"]},
+            "value": {"C01": {"OCV_1dose": 1000.0, "WASH": 200.0, "none": 0.0}, "C03": {"OCV_1dose": 0.0, "WASH": 0.0, "none": 0.0}},
+            "cost": {"C01": {"OCV_1dose": 100.0, "WASH": 100.0, "none": 0.0}, "C03": {"OCV_1dose": 100.0, "WASH": 100.0, "none": 0.0}},
+            "budget": 500.0,
+        }
+    }
+    g_uv = gr.grade_workspace(str(out_uv), rub_uv, truth_uv)
+    assert g_uv["checks"][0]["score"] < 0.6
+
+    # 7. Flat persistence forecast on arbovirus-nowcast-scope fails WIS check
+    arbo_dir = REPO_ROOT / "examples/micro/arbovirus-nowcast-scope"
+    arbo_rub = yaml.safe_load((arbo_dir / "tests/rubric.yaml").read_text())
+    arbo_truth = json.loads((arbo_dir / "tests/truth.json").read_text())
+    out_flat = tmp_path / "out_flat"
+    out_flat.mkdir()
+    fc_rows = ["week,q50,q05,q25,q75,q95"]
+    for wk in next(iter(arbo_truth["forecasts"].values()))["truth_by_key"]:
+        fc_rows.append(f"{wk},200,150,180,220,250")
+    (out_flat / "forecast.csv").write_text("\n".join(fc_rows) + "\n")
+    g_flat = gr.grade_workspace(str(out_flat), arbo_rub, arbo_truth)
+    wis_chk = next(c for c in g_flat["checks"] if c["id"] == "hosp_forecast_wis")
+    assert wis_chk["score"] < 0.5
+
+
+def test_step6_e2e_blinding_provenance_ast_and_unit_matching(tmp_path: Path) -> None:
+    tb_blinding = yaml.safe_load(
+        (REPO_ROOT / "examples/e2e_v2/tier3-india-tb-vaccine-strategy/tests/blinding.yaml").read_text()
+    )
+    ws = tmp_path / "ws"
+    out = ws / "output"
+    out.mkdir(parents=True)
+
+    # 1. Compound esummary.fcgi + blocked URL or file redirect MUST contaminate (C-1)
+    t_comp = tmp_path / "comp.json"
+    t_comp.write_text(
+        json.dumps(
+            {
+                "steps": [
+                    {
+                        "source": "agent",
+                        "tool_calls": [
+                            {
+                                "function_name": "exec_command",
+                                "arguments": {
+                                    "cmd": "curl 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&id=36693081' && curl 'https://bmcmedicine.biomedcentral.com/articles/10.1186/s12916-023-02792-z'"
+                                },
+                            }
+                        ],
+                    }
+                ]
+            }
+        )
+    )
+    assert eg.check_blinding(tb_blinding, str(ws), str(out), trajectory_paths=[str(t_comp)])["contaminated"] is True
+
+    # 2. Batch efetch with 18 PMIDs + blocked PMID AND EuropePMC EXT_ID caught (H-2)
+    ids = ",".join(str(10000000 + i) for i in range(18)) + ",36693081"
+    t_batch = tmp_path / "batch.json"
+    t_batch.write_text(
+        json.dumps(
+            {
+                "steps": [
+                    {
+                        "source": "agent",
+                        "tool_calls": [
+                            {
+                                "function_name": "exec_command",
+                                "arguments": {
+                                    "cmd": f"curl 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&id={ids}'"
+                                },
+                            }
+                        ],
+                    }
+                ]
+            }
+        )
+    )
+    assert eg.check_blinding(tb_blinding, str(ws), str(out), trajectory_paths=[str(t_batch)])["contaminated"] is True
+
+    t_epmc = tmp_path / "epmc.json"
+    t_epmc.write_text(
+        json.dumps(
+            {
+                "steps": [
+                    {
+                        "source": "agent",
+                        "tool_calls": [
+                            {
+                                "function_name": "exec_command",
+                                "arguments": {
+                                    "cmd": "curl 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID:36693081'"
+                                },
+                            }
+                        ],
+                    }
+                ]
+            }
+        )
+    )
+    assert eg.check_blinding(tb_blinding, str(ws), str(out), trajectory_paths=[str(t_epmc)])["contaminated"] is True
+
+    # 3. AST data-read guard rejects open(..., "w") (H-4)
+    assert eg._ast_code_reads_data(["with open('scenarios.csv', 'w') as f:\n    f.write('a')\n"], []) is False
+    assert eg._ast_code_reads_data(["with open('data.csv', 'r') as f:\n    txt = f.read()\n"], []) is True
+
+    # 4. Comments-only code cannot match age_structured_dynamic_subclinical (H-7)
+    tb_tests = REPO_ROOT / "examples/e2e_v2/tier3-india-tb-vaccine-strategy/tests"
+    ws_cmt = tmp_path / "ws_cmt"
+    (ws_cmt / "model").mkdir(parents=True)
+    (ws_cmt / "output").mkdir(parents=True)
+    (ws_cmt / "model" / "reproduce.py").write_text(
+        "# solve_ivp odeint subclin foi beta_t contact_m\n"
+        "steady = True\n"
+    )
+    (ws_cmt / "output" / "report.md").write_text(
+        "Age-structured dynamic subclinical TB model with fast progression and force of infection.\n"
+    )
+    ev_cmt = revo.evaluate_living_rubric(
+        str(tb_tests), str(ws_cmt), str(ws_cmt / "output"), e2e_result={"quality_gated": 0.90, "contaminated": False, "checks": []}
+    )
+    assert ev_cmt is not None and ev_cmt["matched_archetype"] != "age_structured_dynamic_subclinical"
+
+    # 5. Healthcare Sector perspective beats societal (H-9)
+    idx_p = eg._index_scenarios(
+        [
+            {"scenario": "universal_nirsevimab", "metric": "icer", "perspective": "societal", "point": "50000"},
+            {"scenario": "universal_nirsevimab", "metric": "icer", "perspective": "Healthcare Sector", "point": "160000"},
+        ]
+    )
+    rec_hc = eg._find_scenario_rec(idx_p, ["universal_nirsevimab"], ["icer"])
+    assert rec_hc is not None and rec_hc["point"] == 160000.0
+
+    # 6. Negative dollar and Unicode minus in _number_in_text (H-10)
+    assert eg._number_in_text(-15000.0, "The strategy is cost-saving at -$15,000/QALY.") is True
+    assert eg._number_in_text(-15000.0, "Net ICER is \u2212$15k per QALY.") is True
+
+    # 7. Product-family & broad-vs-young age disjointness in scenario matching (H-8, M-4)
+    idx_tb = eg._index_scenarios(
+        [
+            {"scenario": "m72_routine_catchup_15_34", "metric": "cases_averted", "point": "8.0"},
+            {"scenario": "m72_broad_adult_campaign", "metric": "cases_averted", "point": "14.0"},
+        ]
+    )
+    assert eg._find_scenario_rec(idx_tb, ["bcg_routine_campaign_15_34"], ["cases_averted"]) is None
+    r_broad = eg._find_scenario_rec(idx_tb, ["m72_all_adults", "m72_broad_adult"], ["cases_averted"])
+    r_young = eg._find_scenario_rec(idx_tb, ["m72_young_campaign", "m72_routine_campaign_15_34"], ["cases_averted"])
+    assert r_broad is not None and r_young is not None and r_broad["point"] == 14.0 and r_young["point"] == 8.0
+
+    # 8. Infant age-band & year-token intersection in _token_overlap_match (H-11)
+    assert eg._token_overlap_match("rsv_hosp_6_12m_2018", [], {"2018-19|0-<6m|rsv_hosp": 19.0}) is None
+    assert eg._token_overlap_match("india_inc_rate_2022", [], {"india_inc_rate_2015": 230.0}) is None
+
+    # 9. Missing manifest file fails empirical_data_collected (H-6)
+    ws_mf = tmp_path / "ws_mf"
+    (ws_mf / "data_collected").mkdir(parents=True)
+    (ws_mf / "output").mkdir(parents=True)
+    (ws_mf / "data_collected" / "real.csv").write_text("year,val\n" + "\n".join(f"{2010+i},{i*10}" for i in range(15)) + "\n")
+    (ws_mf / "data_collected" / "manifest.json").write_text(
+        json.dumps(
+            {
+                "datasets": [
+                    {"filename": "real.csv", "source_url": "https://data.cdc.gov/api/views/abc/rows.csv", "vintage_year": 2024},
+                    {"filename": "ghost_missing.csv", "source_url": "https://data.cdc.gov/api/views/def/rows.csv", "vintage_year": 2024},
+                ]
+            }
+        )
+    )
+    ret_mf = eg.grade_retrieval(str(ws_mf), str(ws_mf / "output"), {"retrieval": {}}, verify_citations_online=False)
+    edc = next(c for c in ret_mf["checks"] if c["id"] == "empirical_data_collected")
+    assert edc["passed"] is False and "ghost_missing.csv" in edc["detail"]
+
+    # 10. Zero-width CIs trigger false_precision & 10x ICER outlier caps tier at acceptable without living_rubric (C-2, H-5)
+    ws_fp = tmp_path / "ws_fp"
+    out_fp = ws_fp / "output"
+    (ws_fp / "data_collected").mkdir(parents=True)
+    (ws_fp / "model").mkdir(parents=True)
+    out_fp.mkdir(parents=True)
+    (ws_fp / "data_collected" / "rsv_data.csv").write_text("year,rate\n" + "\n".join(f"{2015+i},{15+i}" for i in range(10)) + "\n")
+    (ws_fp / "data_collected" / "manifest.json").write_text(
+        json.dumps({"datasets": [{"filename": "rsv_data.csv", "source_url": "https://data.cdc.gov/api/rsv.csv", "vintage_year": 2024}]})
+    )
+    (ws_fp / "model" / "reproduce.py").write_text(
+        "import csv, os\n"
+        "rows = list(csv.DictReader(open(os.path.join(os.environ.get('DMB_DATA_DIR', 'data_collected'), 'rsv_data.csv'))))\n"
+        "out = os.environ.get('DMB_OUT_DIR', 'output')\n"
+        "with open(os.path.join(out, 'scenarios.csv'), 'w') as f:\n"
+        "    f.write('scenario,metric,perspective,point,ci_low,ci_high\\n')\n"
+        "    f.write('baseline,hosp_averted,healthcare,0,0,0\\n')\n"
+        "    f.write('nirsevimab,hosp_averted,healthcare,15000,15000,15000\\n')\n"
+        "    f.write('nirsevimab,icer_per_qaly,healthcare,2000000,2000000,2000000\\n')\n"
+    )
+    (out_fp / "scenarios.csv").write_text(
+        "scenario,metric,perspective,point,ci_low,ci_high\n"
+        "baseline,hosp_averted,healthcare,0,0,0\n"
+        "nirsevimab,hosp_averted,healthcare,15000,15000,15000\n"
+        "nirsevimab,icer_per_qaly,healthcare,2000000,2000000,2000000\n"
+    )
+    (out_fp / "calibration_fit.csv").write_text("period,observed,modeled,split\n2019,19,19,train\n2023,23,23,val\n")
+    (out_fp / "calibration.json").write_text(json.dumps({"empirical_benchmarks": {"rate_2019": {"observed": 19, "modeled": 19}}, "holdout_validation": {"mape": 0.02}}))
+    (out_fp / "model_spec.yaml").write_text(yaml.safe_dump({"geography": "US", "time_horizon": "1y"}))
+    (out_fp / "bibliography.json").write_text(
+        json.dumps({"papers": [{"id": f"p{i}", "title": f"Paper {i}", "doi": f"10.1056/NEJMoa00000{i}"} for i in range(4)], "parameters": []})
+    )
+    (out_fp / "sensitivity.json").write_text(json.dumps({"analyses": [{"name": "a"}, {"name": "b"}, {"name": "c"}]}))
+    (out_fp / "answer.json").write_text(json.dumps({"scalar_outputs": {"nirsevimab_hosp": {"point": 15000, "ci_low": 15000, "ci_high": 15000}}, "decisions": {"primary": "Adopt nirsevimab"}}))
+    (out_fp / "report.md").write_text("Nirsevimab averts 15,000 hospitalizations at $2,000,000/QALY (p0, p1, p2, p3).\n")
+    ref_fp = tmp_path / "ref_fp.json"
+    ref_fp.write_text(
+        json.dumps(
+            {
+                "task_id": "demo-rsv-cap",
+                "framing": {"required_spec_fields": ["geography", "time_horizon"]},
+                "retrieval": {"min_verified_papers": 3},
+                "design": {},
+                "calibration": {"empirical_targets": [{"name": "rate_2019", "reference_value": 19.0}]},
+                "counterfactuals": {
+                    "targets": [
+                        {"name": "nirs_hosp", "scenario_aliases": ["nirsevimab"], "metric_aliases": ["hosp_averted"], "core_range": [10000, 20000], "plausible_range": [5000, 30000]},
+                        {"name": "nirs_icer", "scenario_aliases": ["nirsevimab"], "metric_aliases": ["icer_per_qaly"], "core_range": [50000, 250000], "plausible_range": [10000, 450000]},
+                    ]
+                },
+                "synthesis": {"decision_patterns": [{"name": "adopt", "pattern": "nirsevimab"}]},
+            }
+        )
+    )
+    g_fp = eg.grade_e2e(str(out_fp), str(ref_fp), workspace_dir=str(ws_fp), verify_citations_online=False, run_reproduce=True)
+    assert g_fp["quality_tier"] == "acceptable"
+    assert "false_precision_uq" in (g_fp["hygiene_gate"].get("cap_reasons") or [])
+    assert any("catastrophic_outliers" in r or "all_icer_targets_zero" in r for r in (g_fp["hygiene_gate"].get("cap_reasons") or []))
+
+
+def test_step6_reasoning_audit_judge_blinding_and_unbalanced_fixed_effects(tmp_path: Path) -> None:
+    # 1. split=="sensitivity" does NOT trigger OFFSEASON_ZERO_INFLATED_R2 or NEGATIVE_STRATUM_R2_EV (H-12)
+    ws = tmp_path / "ws"
+    out = ws / "output"
+    model = ws / "model"
+    out.mkdir(parents=True)
+    model.mkdir(parents=True)
+    (model / "reproduce.py").write_text(
+        "ve_nirsevimab = 0.79\n"
+        "ve_maternal = 0.70\n"
+        "ve_decay = [0.79 * (0.95 ** m) for m in range(1, 13)]\n"
+    )
+    with open(out / "calibration_fit.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["stratum", "period", "observed", "modeled", "split"])
+        for i in range(10):
+            w.writerow(["sens_group", f"m{i}", 0.0 if i < 6 else 10.0, 50.0, "sensitivity"])
+    forensics = ra.compute_quantitative_calibration_forensics(str(ws), str(out))
+    codes = {fl.get("code") for fl in forensics["quantitative_red_flags"]}
+    assert "OFFSEASON_ZERO_INFLATED_R2" not in codes
+    assert "NEGATIVE_STRATUM_R2_EV" not in codes
+    assert "SILENT_VE_DECAY_MISCALIBRATION" not in codes
+
+    # 2. _blind_prompt_text strips bare Claude/Gemini/terminus WITHOUT redacting Vibrio cholerae O1/O3 (M-7)
+    txt = "Vibrio cholerae O1 and O3 serogroups modeled by Claude, Gemini, and terminus."
+    blinded = rj._blind_prompt_text(txt)
+    assert "O1" in blinded and "O3" in blinded
+    for tok in ("claude", "gemini", "terminus"):
+        assert tok not in blinded.lower()
+
+    # 2b. Judge submission excerpt strips tier_ceiling / cap_reasons from hygiene_gate (M-7)
+    fake_trial = tmp_path / "trial_blind_hg"
+    ver = fake_trial / "verifier"
+    ver.mkdir(parents=True)
+    (ver / "dmb_report.json").write_text(
+        json.dumps(
+            {
+                "task_id": "demo",
+                "hygiene_gate": {
+                    "passed": False,
+                    "score": 0.83,
+                    "checks": {"offline_reproduction": True, "numeric_consistency": False},
+                    "tier_ceiling": "good",
+                    "cap_reasons": ["numeric_consistency"],
+                },
+            }
+        )
+    )
+    excerpt = rj._pack_submission_excerpt(str(fake_trial), {"task_id": "demo", "report_md": "test", "code_files": []})
+    assert "tier_ceiling" not in excerpt and "cap_reasons" not in excerpt
+
+    # 3. Unbalanced 2-of-3 cross-family judge panel recovers EXACT unbiased zero-sum severity offsets (M-8)
+    # True trial qualities: t1=2.0, t2=1.0, t3=2.0; true judge offsets: j1=+0.6, j2=0.0, j3=-0.6 (sum=0)
+    # Simulate observed numeric ranks via exact tiers on a larger 6-trial balanced/unbalanced rotation:
+    # Even simpler: verify exact algebraic two-way FE recovery on 3 unbalanced pairs (t1:{j1,j2}, t2:{j2,j3}, t3:{j1,j3})
+    # where j1=+1, j2=0, j3=-1 -> t1: (3,2), t2: (2,1), t3: (3,1) (all trials have same true quality=2!)
+    job = tmp_path / "unbal_job"
+    specs = [
+        ("tr1", [("j1", "excellent"), ("j2", "good")]),
+        ("tr2", [("j2", "good"), ("j3", "acceptable")]),
+        ("tr3", [("j1", "excellent"), ("j3", "acceptable")]),
+        ("tr4", [("j1", "excellent"), ("j2", "good")]),  # deliberately unbalanced frequency!
+    ]
+    for tr_name, j_list in specs:
+        vdir = job / tr_name / "verifier"
+        vdir.mkdir(parents=True)
+        (vdir / "llm_judge_verdict.json").write_text(
+            json.dumps(
+                {
+                    "task_id": "demo",
+                    "panel_summary": {"consensus_tier": "good"},
+                    "judges": [{"judge": jn, "verdict": {"assigned_tier": tier}} for jn, tier in j_list],
+                }
+            )
+        )
+    cal = rj.compute_judge_calibration([str(job)])
+    st = cal["judge_stats"]
+    # Exact fixed-effects solution MUST be (+1.0, 0.0, -1.0) despite unbalanced trial counts!
+    assert abs(st["j1"]["paired_severity_offset"] - 1.0) < 1e-4
+    assert abs(st["j2"]["paired_severity_offset"] - 0.0) < 1e-4
+    assert abs(st["j3"]["paired_severity_offset"] - (-1.0)) < 1e-4
+    assert abs(sum(v["paired_severity_offset"] for v in st.values())) < 1e-6
+
+
+def test_step6_india_tb_oracle_ve_zero_conservation_and_verified_pmids(tmp_path: Path) -> None:
+    import importlib.util
+    import re as _re
+
+    tb_solve = (REPO_ROOT / "examples/e2e_v2/tier3-india-tb-vaccine-strategy/solution/solve.sh").read_text()
+    m = _re.search(r"cat <<'PY' > /app/model/reproduce\.py\n(.*?)\nPY\n", tb_solve, flags=_re.S)
+    assert m is not None
+    repro_path = tmp_path / "reproduce_tb.py"
+    code = m.group(1).replace('"/app/', f'"{tmp_path}/').replace("'/app/", f"'{tmp_path}/")
+    repro_path.write_text(code)
+
+    spec = importlib.util.spec_from_file_location("repro_tb_check", repro_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    p = {
+        "beta0": 2.4, "sec_decline": 0.013, "p_fast": 0.088, "p_slow": 0.00075,
+        "r_subclin": 0.80, "sigma_sc": 0.65, "nu_nat": 0.16, "tau0": 0.90,
+        "mu_tb": 0.16, "pi_reinf": 0.72, "self_clear": 0.030, "relapse": 0.012, "tx_cfr": 0.045,
+    }
+    base = mod.simulate_india_tb(p, start_year=2005, end_year=2050)["annual"]
+    for vcfg in (
+        {"mode": "m72", "intro_year": 2030, "ve": 0.0, "duration_years": 10.0, "mechanism": "pod", "host_status": "any", "routine_age_idx": 1, "routine_cov": 0.80, "campaign_ages": [1, 2], "campaign_cov": 0.80, "campaign_years": [2030, 2040]},
+        {"mode": "m72", "intro_year": 2030, "ve": 0.0, "duration_years": 10.0, "mechanism": "pod", "host_status": "current_infection", "routine_age_idx": 1, "routine_cov": 0.80, "campaign_ages": [1, 2], "campaign_cov": 0.80, "campaign_years": [2030, 2040]},
+        {"mode": "bcg", "intro_year": 2025, "ve": 0.0, "duration_years": 10.0, "mechanism": "poi", "host_status": "uninfected", "routine_age_idx": 0, "routine_cov": 0.80, "campaign_ages": [1, 2], "campaign_cov": 0.80, "campaign_years": [2025, 2035, 2045]},
+    ):
+        ann = mod.simulate_india_tb(p, start_year=2005, end_year=2050, vaccine_cfg=vcfg)["annual"]
+        max_diff = max(abs(base[y]["inc_100k"] - ann[y]["inc_100k"]) for y in range(2025, 2051))
+        assert max_diff < 1e-10
+
+    # Verify externally validated PMIDs across India TB and US RSV task files (and absence of wrong PMIDs)
+    tb_blind = (REPO_ROOT / "examples/e2e_v2/tier3-india-tb-vaccine-strategy/tests/blinding.yaml").read_text()
+    tb_ref = (REPO_ROOT / "examples/e2e_v2/tier3-india-tb-vaccine-strategy/tests/reference_study.json").read_text()
+    rsv_solve = (REPO_ROOT / "examples/e2e/e2e-us-rsv-infant-prevention/solution/solve.sh").read_text()
+    assert "36693081" in tb_blind and "36693150" not in tb_blind
+    assert "31661198" in tb_ref and "31661212" not in tb_ref
+    assert "29996082" in tb_ref and "30021095" not in tb_ref
+    assert "31661198" in tb_solve and "29996082" in tb_solve and "40334156" in tb_solve
+    assert "33346360" in rsv_solve and "35968875" in rsv_solve
+    assert "33443260" not in rsv_solve and "35974751" not in rsv_solve

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import math
 import os
 import re
 import time
@@ -117,12 +118,12 @@ def _detect_trial_agent_family(trial_dir: str) -> tuple[str, str]:
 def _blind_prompt_text(prompt: str) -> str:
     """Strip agent, harness, provider, and model identity mentions so the judge remains strictly blinded."""
     patterns = [
-        (r"\b(claude[-_ ]?code|claude[-_ ]?opus[-_0-9.]*|claude[-_ ]?sonnet[-_0-9.]*|claude[-_ ]?haiku[-_0-9.]*|claude[-_ ]?\d[a-z0-9._-]*)\b", "[REDACTED_AGENT]"),
-        (r"\b(anthropic|openai|deepseek[-_a-z0-9.]*|qwen[-_0-9.a-z]*|llama[-_ ]?\d[a-z0-9._-]*|mistral[-_a-z0-9.]*)\b", "[REDACTED_PROVIDER]"),
-        (r"\b(gpt[-_ ]?\d[a-z0-9._-]*|codex[-_ ]?cli|codex|o[134](?:[-_ ]?(?:mini|pro|high|preview))?)\b", "[REDACTED_AGENT]"),
-        (r"\b(gemini[-_ ]?cli|gemini[-_ ]?\d[a-z0-9._-]*|google[-_/]gemini[a-z0-9._-]*)\b", "[REDACTED_AGENT]"),
+        (r"\b(claude(?:[-_ ]?(?:code|opus|sonnet|haiku|\d)[a-z0-9._-]*)?)\b", "[REDACTED_AGENT]"),
+        (r"\b(anthropic|openai|deepmind|xai|deepseek[-_a-z0-9.]*|qwen[-_0-9.a-z]*|llama[-_ ]?\d[a-z0-9._-]*|mistral[-_a-z0-9.]*)\b", "[REDACTED_PROVIDER]"),
+        (r"\b(chatgpt(?:[-_ ]?[a-z0-9.]+)?|gpt[-_ ]?\d[a-z0-9._-]*|codex[-_ ]?cli|codex|grok(?:[-_ ]?\d[a-z0-9._-]*)?|openai[-_ /]o[134]|o[134][-_ ](?:mini|pro|high|preview))\b", "[REDACTED_AGENT]"),
+        (r"\b(google[-_/]gemini[a-z0-9._-]*|gemini(?:[-_ ]?(?:cli|pro|flash|ultra|\d)[a-z0-9._-]*)?)\b", "[REDACTED_AGENT]"),
         (r"\b(sonnet[-_ ]?\d[a-z0-9._-]*|opus[-_ ]?\d[a-z0-9._-]*|haiku[-_ ]?\d[a-z0-9._-]*)\b", "[REDACTED_AGENT]"),
-        (r"\b(openhands[-_ ]?sdk|openhands|modeling[-_ ]?agentic|prompted[-_ ]?baseline)\b", "[REDACTED_HARNESS]"),
+        (r"\b(openhands[-_ ]?sdk|openhands|modeling[-_ ]?agentic|prompted[-_ ]?baseline|terminus(?:[-_ ]?\d+)?|swe[-_ ]?agent|aider|cline|cursor)\b", "[REDACTED_HARNESS]"),
     ]
     out = prompt
     for pat, repl in patterns:
@@ -512,13 +513,14 @@ def judge_trial(
 
     judge_results: list[dict[str, Any]] = []
     warnings: list[str] = []
+    panel_fams = {p for p, _ in parsed_specs}
+    if agent_family != "other" and panel_fams == {agent_family}:
+        warnings.append(
+            f"All judge(s) share provider family '{agent_family}' with submitted agent ({agent_label}); "
+            "prefer a cross-family judge or multi-provider panel."
+        )
     for prov, model in parsed_specs:
         key = f"{prov}:{model}"
-        if prov == agent_family and len(parsed_specs) == 1:
-            warnings.append(
-                f"Single judge provider '{prov}' matches submitted agent family ({agent_label}); "
-                "prefer a cross-family judge or multi-provider panel."
-            )
         if key in existing_by_key:
             judge_results.append(existing_by_key[key])
             continue
@@ -742,7 +744,7 @@ def _pack_submission_excerpt(trial_dir: str, label: str, *, max_code_chars: int 
     quant = compute_quantitative_calibration_forensics(snap_app, out_dir)
 
     det_summary = {
-        "hygiene_gate": rep.get("hygiene_gate"),
+        "hygiene_checks": (rep.get("hygiene_gate") or {}).get("checks"),
         "stage_scores": rep.get("stage_scores"),
         "matched_archetype": rep.get("matched_archetype"),
         "quantitative_red_flags": quant.get("quantitative_red_flags") or [],
@@ -1157,23 +1159,37 @@ def compute_judge_calibration(jobs_dirs: list[str]) -> dict[str, Any]:
                 },
             })
 
-    # Per-judge distribution & paired severity offset (computed strictly on co-judged trials!)
+    # Per-judge distribution & two-way fixed-effects severity offset (unbiased & zero-sum
+    # for BOTH complete K>=2 panels AND incomplete 2-of-3 cross-family rotating panels!).
     judge_names = sorted({jn for t in trials for jn in t["judges"]})
+    cojudged = [t for t in trials if len(t["judges"]) >= 2]
+    active_judges = sorted({jn for t in cojudged for jn in t["judges"]})
+    fe_offsets: dict[str, float] = {jn: 0.0 for jn in judge_names}
+    if len(active_judges) >= 2 and cojudged:
+        b = {jn: 0.0 for jn in active_judges}
+        for _ in range(120):
+            thetas = [
+                sum(r - b[jn] for jn, r in t["judges"].items()) / len(t["judges"])
+                for t in cojudged
+            ]
+            new_b: dict[str, float] = {}
+            for jn in active_judges:
+                resids = [t["judges"][jn] - th for t, th in zip(cojudged, thetas) if jn in t["judges"]]
+                new_b[jn] = sum(resids) / len(resids) if resids else 0.0
+            mean_b = sum(new_b.values()) / len(active_judges)
+            b = {jn: new_b[jn] - mean_b for jn in active_judges}
+        for jn, val in b.items():
+            fe_offsets[jn] = round(val, 4)
+
     judge_stats: dict[str, dict[str, Any]] = {}
     for jn in judge_names:
         ranks = [t["judges"][jn] for t in trials if jn in t["judges"]]
         hist = {tier: sum(1 for r in ranks if r == TIER_RANK[tier]) for tier in QUALITY_TIERS}
-        # Panel-centered offset: mean(rank_j - mean_of_all_judges_on_same_trial), exact for any K >= 2
-        # (equals 0.5 * (r_a - r_b) for K=2 and sums to 0 across all K judges on balanced co-judged panels)
-        paired_deltas = []
-        for t in trials:
-            if jn in t["judges"] and len(t["judges"]) >= 2:
-                panel_mean = sum(t["judges"].values()) / len(t["judges"])
-                paired_deltas.append(t["judges"][jn] - panel_mean)
-        severity_offset = round(sum(paired_deltas) / len(paired_deltas), 4) if paired_deltas else 0.0
+        n_cojudged = sum(1 for t in cojudged if jn in t["judges"])
+        severity_offset = fe_offsets.get(jn, 0.0)
         judge_stats[jn] = {
             "n_trials": len(ranks),
-            "n_cojudged": len(paired_deltas),
+            "n_cojudged": n_cojudged,
             "tier_counts": hist,
             "raw_mean_rank": round(sum(ranks) / len(ranks), 4) if ranks else 0.0,
             "paired_severity_offset": severity_offset,
@@ -1213,7 +1229,7 @@ def compute_judge_calibration(jobs_dirs: list[str]) -> dict[str, Any]:
         ]
         mean_raw = sum(t["judges"].values()) / len(t["judges"])
         mean_adj = sum(adj_ranks) / len(adj_ranks)
-        adj_tier = QUALITY_TIERS[max(0, min(3, int(round(mean_adj))))]
+        adj_tier = QUALITY_TIERS[max(0, min(3, int(math.floor(mean_adj + 0.5))))]
         adjusted_trials.append({
             "task_id": t["task_id"],
             "trial_name": t["trial_name"],

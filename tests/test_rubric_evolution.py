@@ -279,7 +279,9 @@ def test_living_rubric_integration_snapshot_adjudicate_regrade_and_review_deck()
         )
         code = (
             "import csv, os\n"
-            "# baseline and strengthened alt_baseline comparing uninfected susceptible and latent infected\n"
+            "baseline = 'status_quo'\n"
+            "strengthened_alt_baseline = True\n"
+            "uninfected_susceptible, latent_infected = 0.65, 0.35\n"
             "data_path = os.path.join(os.environ.get('DMB_DATA_DIR', 'data_collected'), 'who_tb.csv')\n"
             "rows = list(csv.DictReader(open(data_path)))\n"
             "out = os.environ.get('DMB_OUT_DIR', 'output')\n"

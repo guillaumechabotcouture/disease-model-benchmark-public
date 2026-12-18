@@ -54,7 +54,7 @@ literature_corpus:
       - "Linked Mtb transmission model to WHO EPIC Solow human-capital macroeconomic model (2028-2080): +$1.62T GDP gain for adolescent/adult vaccine vs +$0.21T for infant vaccine; ROI 14.2x."
       - "Showed GDP dividends lag introduction by decades and turn negative in countries with TB incidence <125/100k."
   - role: subnational_heterogeneity_study
-    citation: "Clark RA, Portnoy A, Weerasuriya CK, et al. (2024). Estimating the potential health and economic impacts of new tuberculosis vaccines under varying delivery strategies in Delhi and Gujarat, India. The Lancet Regional Health - Southeast Asia 26:100424."
+    citation: "Clark RA, Portnoy A, Weerasuriya CK, et al. (2024). Estimating the potential health and economic impacts of new tuberculosis vaccines under varying delivery strategies in Delhi and Gujarat, India. The Lancet Regional Health - Southeast Asia 31:100424."
     doi: "10.1016/j.lansea.2024.100424"
     key_insights:
       - "Contrasted highest-burden Delhi (747/100k prevalence) vs lowest-burden Gujarat (137/100k): M72 averts 16.0% cases in Delhi vs 8.5% in Gujarat; BCG-revax averts 8.8% vs 5.1%."

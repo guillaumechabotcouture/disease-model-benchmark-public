@@ -156,6 +156,29 @@ def snapshot_submission(
     return snap_root
 
 
+def _strip_python_comments_and_docstrings(src: str) -> str:
+    """Remove Python comments and standalone docstring literals so archetype regexes only match executable code."""
+    import io
+    import tokenize
+
+    try:
+        out_toks: list[str] = []
+        prev_type = tokenize.INDENT
+        for tok in tokenize.generate_tokens(io.StringIO(src).readline):
+            ttype, tstr = tok.type, tok.string
+            if ttype == tokenize.COMMENT:
+                continue
+            if ttype == tokenize.STRING and prev_type in (tokenize.INDENT, tokenize.NEWLINE, tokenize.NL, tokenize.ENCODING, tokenize.DEDENT):
+                prev_type = ttype
+                continue
+            out_toks.append(tstr)
+            if ttype not in (tokenize.NL, tokenize.ENCODING):
+                prev_type = ttype
+        return " ".join(out_toks)
+    except (tokenize.TokenError, IndentationError):
+        return "\n".join(ln for ln in src.splitlines() if not ln.lstrip().startswith("#"))
+
+
 def _collect_corpora(workspace_dir: str, output_dir: str) -> tuple[str, str]:
     ws_parts: list[str] = []
     code_parts: list[str] = []
@@ -175,7 +198,8 @@ def _collect_corpora(workspace_dir: str, output_dir: str) -> tuple[str, str]:
                 if fn.endswith((".py", ".sh", ".R", ".r", ".jl", ".stan")):
                     try:
                         with open(os.path.join(dp, fn), encoding="utf-8", errors="replace") as f:
-                            code_parts.append(f.read(500_000))
+                            raw = f.read(500_000)
+                        code_parts.append(_strip_python_comments_and_docstrings(raw) if fn.endswith(".py") else raw)
                     except OSError:
                         pass
     return "\n".join(ws_parts), "\n".join(code_parts)
@@ -262,7 +286,8 @@ def classify_solution_archetype(rubric: dict, doc_corpus: str, code_corpus: str)
             continue
         hits_doc = sum(1 for p in pats if re.search(p, combined, flags=re.I))
         hits_code = sum(1 for p in code_pats if re.search(p, code_corpus, flags=re.I))
-        if code_pats and arch.get("require_code_match", True) and hits_code == 0:
+        min_code_req = int(arch.get("min_code_matches", 2 if len(code_pats) >= 3 else 1))
+        if code_pats and arch.get("require_code_match", True) and hits_code < min_code_req:
             continue
         tot = len(pats) + len(code_pats)
         hits = hits_doc + hits_code
@@ -441,10 +466,12 @@ def evaluate_living_rubric(
     if not contaminated and TIER_RANK[final_tier] < TIER_RANK[raw_tier]:
         reasons_cap: list[str] = []
         if hygiene_capped:
-            failed_h = hygiene_gate.get("failed_hard_checks") or (
-                ["numeric_consistency"] if not (hygiene_gate.get("checks") or {}).get("numeric_consistency", True) else []
+            failed_h = (
+                hygiene_gate.get("cap_reasons")
+                or hygiene_gate.get("failed_hard_checks")
+                or (["numeric_consistency"] if not (hygiene_gate.get("checks") or {}).get("numeric_consistency", True) else [])
             )
-            reasons_cap.append(f"failed hygiene gate ({failed_h})")
+            reasons_cap.append(f"failed hygiene/accuracy gate ({failed_h})")
         if forensics["critical_red_flags"] > 0:
             crit_ids = [f["id"] for f in forensics["red_flags"] if f["severity"] == "critical"]
             reasons_cap.append(f"critical reasoning/data-forensics red flag(s) ({crit_ids})")

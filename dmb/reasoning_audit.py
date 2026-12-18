@@ -604,11 +604,16 @@ def _audit_code_calibration_coupling_and_ve(
             "detail": f"Calibrated parameter(s) hit literal optimizer bounds: {bound_hits[:4]}",
         })
 
-    # 4. Check bi-exponential vaccine efficacy decay ONLY on monthly-scale multi-dose booster models
-    #    (skip annual-scale TB / adult vaccine models so tau in years isn't misread as months!)
+    # 4. Check bi-exponential vaccine efficacy decay ONLY on multi-dose/booster malaria models
+    #    (exclude annual-scale TB models AND infant RSV antibody-waning models!)
     is_monthly_booster_model = bool(
-        re.search(r"\b(month|months|dose4|4dose|booster|rtss|rts_s|r21|malaria)\b", code, re.I)
-        and not re.search(r"\b(tuberculosis|m72|bcg|nikshay|years_since_vax|tau_yr|half_life_years)\b", code, re.I)
+        re.search(r"\b(dose4|4dose|fourth_dose|booster|rtss|rts_s|r21|malaria|pfpr|smc)\b", code, re.I)
+        and not re.search(
+            r"\b(tuberculosis|m72|bcg|nikshay|years_since_vax|tau_yr|half_life_years|"
+            r"rsv|nirsevimab|rsvpref|palivizumab|matisse|melody|harmonie|rsv_net)\b",
+            code,
+            re.I,
+        )
     )
     biexp = re.search(
         r"([0-9.]+)\s*\*\s*(?:np\.)?exp\(\s*-[^/\n]+/\s*(?:p\[['\"]([^'\"]+)['\"]\]|([A-Za-z_0-9.]+))\s*\)\s*\+\s*"
@@ -734,7 +739,7 @@ def compute_quantitative_calibration_forensics(
                         "rmse": act_st["rmse"],
                         "rel_bias_pct": act_st["rel_bias_pct"],
                     }
-                    if act_st["r2_explained_var"] is not None and act_st["r2_explained_var"] < 0.20 and (st["r2_corr"] or 0) > 0.75:
+                    if sp != "sensitivity" and act_st["r2_explained_var"] is not None and act_st["r2_explained_var"] < 0.20 and (st["r2_corr"] or 0) > 0.75:
                         quant_flags.append({
                             "id": f"OFFSEASON_ZERO_INFLATED_R2__{key}",
                             "severity": "high",
@@ -784,7 +789,7 @@ def compute_quantitative_calibration_forensics(
                         worst_s = {"stratum": tag, "r2_ev": sst["r2_explained_var"], "active_r2_ev": act_r2, "min_r2_ev": score_r2, "rmse": sst["rmse"]}
             if worst_s is not None:
                 st["worst_stratum_check"] = worst_s
-                if worst_s["min_r2_ev"] < 0.0:
+                if sp != "sensitivity" and worst_s["min_r2_ev"] < 0.0:
                     quant_flags.append({
                         "id": f"NEGATIVE_STRATUM_R2_EV__{key}",
                         "severity": "high",
@@ -873,8 +878,13 @@ def compute_quantitative_calibration_forensics(
 
     daly_per_death: dict[str, float] = {}
     qaly_per_hosp: dict[str, float] = {}
+    _HC_PERSPS = {
+        "health_system", "healthcare", "healthcare_sector", "health_care", "health_care_sector",
+        "healthcare_system", "healthcare_perspective", "health_system_perspective",
+        "healthcare_payer", "payer", "public_payer", "health_sector", "direct_medical", "default",
+    }
     for (sc, pr), mdict in by_scen.items():
-        if pr not in {"health_system", "healthcare", "healthcare_payer", "payer", "public_payer", "default"}:
+        if re.sub(r"[^a-z0-9]+", "_", pr.lower()).strip("_") not in _HC_PERSPS:
             continue
         # DALYs per death (handling millions, thousands, and raw counts)
         daly_raw = (
@@ -901,8 +911,20 @@ def compute_quantitative_calibration_forensics(
                 "severity": "medium",
                 "detail": f"Implied discounted DALYs/death exceeds 55 in some scenarios ({daly_per_death}); verify whether an indirect mortality multiplier was double-applied to YLL.",
             })
+        if min(daly_per_death.values()) < 5.0:
+            quant_flags.append({
+                "id": "DEFLATED_DALYS_PER_DEATH_RATIO",
+                "severity": "high",
+                "detail": f"Implied DALYs/death is below 5.0 ({daly_per_death}); check for a 10x DALY/YLL scaling bug distorting ICERs.",
+            })
     if qaly_per_hosp:
         ratio_audit["qalys_per_hosp_by_scenario"] = qaly_per_hosp
+        if min(qaly_per_hosp.values()) < 0.003 or max(qaly_per_hosp.values()) > 0.50:
+            quant_flags.append({
+                "id": "IMPLAUSIBLE_QALYS_PER_HOSP_RATIO",
+                "severity": "high",
+                "detail": f"Implied QALYs gained per hospitalization averted outside [0.003, 0.50] ({qaly_per_hosp}); check for QALY unit/scaling bug distorting ICERs.",
+            })
 
     return {
         "calibration_fit_summary": fit_summary,
@@ -969,8 +991,8 @@ def load_human_calibration_anchors(
                     anchors.append({
                         "task_id": task_id,
                         "case_id": c.get("case_id"),
-                        "ruling_tier": c.get("ruling_tier"),
-                        "summary": c.get("summary"),
+                        "ruling_tier": c.get("ruling_tier") or c.get("assigned_tier"),
+                        "summary": c.get("summary") or c.get("approach_summary"),
                         "key_strengths": c.get("key_strengths") or [],
                         "key_flaws": c.get("key_flaws") or [],
                     })
@@ -1062,11 +1084,11 @@ def build_deep_reasoning_audit_prompt(
         ),
         "",
         "## 2. OBJECTIVE VERIFIER DIAGNOSTICS & CODE-EXECUTED QUANTITATIVE FORENSICS",
-        "(Note: deterministic tier/headline score intentionally withheld to prevent anchoring bias.)",
+        "(Note: deterministic tier/headline score and tier ceilings intentionally withheld to prevent anchoring bias.)",
         json.dumps(
             {
                 "task_id": rep.get("task_id"),
-                "hygiene_gate": rep.get("hygiene_gate"),
+                "hygiene_checks": (rep.get("hygiene_gate") or {}).get("checks"),
                 "matched_archetype": rep.get("matched_archetype"),
                 "stage_scores": rep.get("stage_scores"),
                 "automated_forensics": forensics,

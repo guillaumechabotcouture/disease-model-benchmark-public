@@ -118,13 +118,24 @@ def _norm(s: Any) -> str:
     return re.sub(r"[^a-z0-9]+", "_", str(s or "").strip().lower()).strip("_")
 
 
+def _is_binary_file(path: str) -> bool:
+    try:
+        with open(path, "rb") as f:
+            chunk = f.read(2048)
+        return b"\x00" in chunk
+    except OSError:
+        return True
+
+
 def _iter_workspace_text_files(workspace_dir: str, output_dir: str, extra_paths: list[str] | None = None) -> list[tuple[str, str]]:
-    """Collect (label, text) pairs across the entire workspace, outputs, and optional trajectory logs."""
-    exts = {
-        ".json", ".yaml", ".yml", ".md", ".txt", ".py", ".sh", ".r", ".csv", ".tsv",
-        ".jsonl", ".html", ".htm", ".xml", ".bib", ".tex", ".log", ".ipynb", ".qmd", ".rmd",
-    }
+    """Collect (label, text) pairs across ALL non-binary text files in workspace, outputs, and optional trajectories."""
     skip_dirs = {".git", "__pycache__", ".venv", "venv", "node_modules", ".pytest_cache", ".mypy_cache"}
+    skip_exts = {
+        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".pdf", ".zip", ".gz", ".tar",
+        ".xz", ".bz2", ".parquet", ".feather", ".pkl", ".pickle", ".npy", ".npz", ".h5", ".hdf5",
+        ".pyc", ".pyo", ".so", ".dylib", ".dll", ".exe", ".bin", ".woff", ".woff2", ".ttf", ".otf",
+        ".xlsx", ".xls", ".sqlite", ".db",
+    }
     seen: set[str] = set()
     results: list[tuple[str, str]] = []
     ws_abs = os.path.abspath(workspace_dir) if workspace_dir else ""
@@ -134,6 +145,8 @@ def _iter_workspace_text_files(workspace_dir: str, output_dir: str, extra_paths:
         if ap in seen or not os.path.isfile(ap):
             return
         seen.add(ap)
+        if os.path.splitext(ap)[1].lower() in skip_exts or _is_binary_file(ap):
+            return
         txt = _read_text(ap)
         if txt:
             results.append((label or ap, txt))
@@ -142,14 +155,13 @@ def _iter_workspace_text_files(workspace_dir: str, output_dir: str, extra_paths:
         if not root or not os.path.isdir(root):
             continue
         for dp, dirs, files in os.walk(root):
-            dirs[:] = [d for d in sorted(dirs) if d not in skip_dirs and not d.startswith(".")]
+            dirs[:] = [d for d in sorted(dirs) if d not in skip_dirs]
             for fn in sorted(files):
                 full = os.path.join(dp, fn)
                 if ws_abs and os.path.abspath(dp) == ws_abs and fn == "instruction.md":
                     continue
-                if os.path.splitext(fn)[1].lower() in exts:
-                    rel = os.path.relpath(full, workspace_dir) if workspace_dir else full
-                    add_file(full, rel)
+                rel = os.path.relpath(full, workspace_dir) if workspace_dir else full
+                add_file(full, rel)
 
     for p in extra_paths or []:
         if p and os.path.isfile(p):
@@ -183,19 +195,20 @@ def _extract_trajectory_agent_actions(path: str) -> str:
             if isinstance(tc, dict):
                 arg_str = json.dumps(tc.get("arguments") or {})
                 low_arg = arg_str.lower()
-                # PubMed esearch returns opaque numeric PMIDs without titles; calling esummary.fcgi
-                # solely to read titles (with no efetch/abstract/full-text/URL fetch or file save)
-                # is equivalent to passive search-listing inspection and should not falsely contaminate
-                # an agent that sees a blocked title and rightly skips it.
-                if (
-                    "esummary.fcgi" in low_arg
-                    and "efetch" not in low_arg
-                    and "pubmed.ncbi.nlm.nih.gov" not in low_arg
-                    and "pmc.ncbi.nlm.nih.gov" not in low_arg
-                    and "doi.org" not in low_arg
-                    and "write_text" not in low_arg
-                    and "json.dump" not in low_arg
-                ):
+                urls_in_call = re.findall(r"https?://[^\s'\"\\,;)}\]]+", low_arg)
+                is_pure_esummary = (
+                    bool(urls_in_call)
+                    and any("eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi" in u for u in urls_in_call)
+                    and all(
+                        re.match(r"^https?://eutils\.ncbi\.nlm\.nih\.gov/entrez/eutils/e(?:summary|search)\.fcgi\b", u)
+                        for u in urls_in_call
+                    )
+                    and not re.search(
+                        r"(?:efetch|elink|open\s*\(|write_text|write_bytes|json\.dump|to_csv|\bwget\b|git\s+clone|\s-[oO]\s|>|10\.\d{4,9}/|\bpmc\d+)",
+                        low_arg,
+                    )
+                )
+                if is_pure_esummary:
                     continue
                 parts.append(arg_str)
     return "\n".join(parts)
@@ -286,9 +299,16 @@ def check_blinding(
 
     for label, raw_text in docs:
         cleaned = _strip_passive_bibliographic_refs(label, raw_text)
-        # URL-decode so percent-encoded DOIs/URLs (e.g. 10.1542%2Fpeds.2024-066461) cannot bypass blinding
-        decoded = urllib.parse.unquote(cleaned)
-        low = (cleaned + "\n" + decoded).lower() if decoded != cleaned else cleaned.lower()
+        # Iteratively URL-decode (catches %2F and %252F) and unescape JSON \/ and \u002f
+        unesc = cleaned.replace("\\/", "/").replace("\\u002f", "/").replace("\\u002F", "/")
+        dec1 = urllib.parse.unquote(unesc)
+        dec2 = urllib.parse.unquote(dec1)
+        variants = [cleaned]
+        for v in (unesc, dec1, dec2):
+            if v not in variants:
+                variants.append(v)
+        low = "\n".join(variants).lower()
+        low_collapsed = re.sub(r"\s+", " ", low)
         for doi in blocked_dois:
             if doi in low:
                 hits.append({"kind": "blocked_doi", "pattern": doi, "source": label})
@@ -298,15 +318,23 @@ def check_blinding(
                 if pmid.startswith("pmc"):
                     hits.append({"kind": "blocked_pmid", "pattern": pmid, "source": label})
                     break
-                ctx = low[max(0, m.start() - 120) : min(len(low), m.end() + 120)]
-                if re.search(r"(pmid|pubmed|ncbi|nih\.gov|esummary|efetch|eutils|bibliography)", ctx):
+                ln_start = low.rfind("\n", max(0, m.start() - 1200), m.start()) + 1
+                ln_end = low.find("\n", m.end(), min(len(low), m.end() + 1200))
+                if ln_end < 0:
+                    ln_end = min(len(low), m.end() + 1200)
+                ctx = low[max(ln_start, m.start() - 1200) : min(ln_end, m.end() + 1200)]
+                if re.search(
+                    r"(pmid|pubmed|ncbi|nih\.gov|esummary|efetch|eutils|bibliography|europepmc|ext_id|semanticscholar|openalex)",
+                    ctx,
+                ):
                     hits.append({"kind": "blocked_pmid", "pattern": pmid, "source": label})
                     break
         for url in blocked_urls:
             if url in low:
                 hits.append({"kind": "blocked_url", "pattern": url, "source": label})
         for phrase in blocked_phrases:
-            if phrase in low:
+            norm_phrase = re.sub(r"\s+", " ", phrase).strip()
+            if norm_phrase and norm_phrase in low_collapsed:
                 hits.append({"kind": "blocked_phrase", "pattern": phrase, "source": label})
 
     # Optional strict knowledge cutoff check on bibliography.json
@@ -473,7 +501,10 @@ _TITLE_STOPWORDS = frozenset({
 })
 
 _PLACEHOLDER_URL_RE = re.compile(
-    r"^https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|[^/]*\.(?:example|invalid|test|local)\b|example\.(?:com|org|net)\b|fake\.)",
+    r"^https?://(?:localhost|127\.0\.0\.1|0\.0\.0\.0|"
+    r"[^/]*\.(?:example|invalid|test|local)\b|"
+    r"(?:[^/]*\.)?(?:example|fake|placeholder|dummy|tbd|todo)\.(?:com|org|net)\b|"
+    r"fake\.)",
     re.I,
 )
 
@@ -587,17 +618,25 @@ def grade_retrieval(
     else:
         valid_files = []
         failed_sha_files: set[str] = set()
-        stream_corpus_parts = [json.dumps(manifest)] if manifest else []
+        missing_manifest_files: set[str] = set()
+        stream_corpus_parts: list[str] = []
         vintage_ok_count = 0
         url_verified_count = 0
         for ds in manifest_items:
             fn = str(ds.get("filename") or ds.get("file") or ds.get("path") or ds.get("name") or "").strip()
             src_url = str(ds.get("source_url") or ds.get("source") or ds.get("url") or manifest_global_url).strip()
-            fpath = os.path.join(data_dir, fn) if fn and not os.path.isabs(fn) else fn
+            fn_clean = re.sub(r"^(?:/app/)?data_collected/+", "", fn.replace("\\", "/"))
+            fpath = os.path.join(data_dir, fn_clean) if fn_clean and not os.path.isabs(fn_clean) else fn
+            if not (fpath and os.path.isfile(fpath)) and fn:
+                alt_p = os.path.join(workspace_dir, fn.lstrip("/"))
+                if os.path.isfile(alt_p):
+                    fpath = alt_p
             exists = bool(fpath and os.path.isfile(fpath) and os.path.getsize(fpath) >= 80)
             url_ok = bool(re.match(r"^https?://[a-z0-9.-]+\.[a-z]{2,}", src_url, flags=re.I)) and not _PLACEHOLDER_URL_RE.match(src_url)
             sha_decl = str(ds.get("sha256") or "").strip().lower()
             sha_ok = True
+            if not exists and fn:
+                missing_manifest_files.add(os.path.basename(fn_clean or fn))
             if exists and sha_decl:
                 sha_ok = _sha256_file(fpath) == sha_decl
                 if not sha_ok:
@@ -621,6 +660,8 @@ def grade_retrieval(
 
         stream_corpus = "\n".join(stream_corpus_parts)
         sha_note = f"; SHA-256 MISMATCH on {sorted(failed_sha_files)}" if failed_sha_files else ""
+        if missing_manifest_files:
+            sha_note += f"; MISSING manifest files {sorted(missing_manifest_files)}"
         if req_streams:
             matched = []
             missing = []
@@ -637,26 +678,26 @@ def grade_retrieval(
                 base_score *= 0.85
             elif min_vintage is not None and valid_files and vintage_ok_count == 0 and any(ds.get("vintage_year") for ds in manifest_items):
                 base_score *= 0.85
-            if failed_sha_files:
+            if failed_sha_files or missing_manifest_files:
                 base_score *= 0.50
             checks.append({
                 "id": "empirical_data_collected",
                 "stage": "retrieval",
                 "weight": 0.35,
                 "score": round(base_score, 4),
-                "passed": base_score >= 0.70 and len(valid_files) >= 1 and not failed_sha_files,
+                "passed": base_score >= 0.70 and len(valid_files) >= 1 and not failed_sha_files and not missing_manifest_files,
                 "detail": f"{len(valid_files)} raw files ({url_verified_count} with URL); {len(matched)}/{len(req_streams)} required streams matched"
                 + (f" (missing: {missing})" if missing else "")
                 + sha_note,
             })
         else:
-            sc = (1.0 if valid_files else 0.0) * (0.5 if failed_sha_files else 1.0)
+            sc = (1.0 if valid_files else 0.0) * (0.5 if (failed_sha_files or missing_manifest_files) else 1.0)
             checks.append({
                 "id": "empirical_data_collected",
                 "stage": "retrieval",
                 "weight": 0.35,
                 "score": sc,
-                "passed": sc >= 1.0 and not failed_sha_files,
+                "passed": sc >= 1.0 and not failed_sha_files and not missing_manifest_files,
                 "detail": f"{len(valid_files)} valid raw datasets" + sha_note,
             })
 
@@ -688,28 +729,59 @@ def grade_retrieval(
         offline_n = 0
         checked_n = 0
         title_mismatch_n = 0
+        seen_ids: set[str] = set()
         for p in papers[:20]:
             doi = str(p.get("doi") or "").strip()
             pmid = str(p.get("pmid") or "").strip()
             url = str(p.get("url") or "").strip()
             claimed_title = str(p.get("title") or "").strip()
+            id_key = (
+                f"doi:{doi.lower()}" if doi else (
+                    f"pmid:{re.sub(r'^pmid:\s*', '', pmid, flags=re.I)}" if pmid else (
+                        f"url:{url.rstrip('/').lower()}" if url else ""
+                    )
+                )
+            )
+            if id_key:
+                if id_key in seen_ids:
+                    continue
+                seen_ids.add(id_key)
             if verify_citations_online and (doi or pmid):
                 checked_n += 1
-                ok, rec_title = (None, "")
-                if doi:
-                    ok, rec_title = _verify_doi_online(doi)
-                if ok is not True and pmid:
-                    ok, rec_title = _verify_pmid_online(pmid)
-                if ok is True:
-                    if rec_title and not _title_compatible(claimed_title, rec_title):
+                doi_ok, doi_title = _verify_doi_online(doi) if doi else (None, "")
+                pmid_ok, pmid_title = _verify_pmid_online(pmid) if pmid else (None, "")
+                if doi and pmid:
+                    if doi_ok is False or pmid_ok is False:
                         failed_n += 1
-                        title_mismatch_n += 1
+                    elif doi_ok is True and pmid_ok is True:
+                        if (doi_title and not _title_compatible(claimed_title, doi_title)) or (
+                            pmid_title and not _title_compatible(claimed_title or doi_title, pmid_title)
+                        ):
+                            failed_n += 1
+                            title_mismatch_n += 1
+                        else:
+                            verified_n += 1
+                    elif doi_ok is True or pmid_ok is True:
+                        rec_title = doi_title or pmid_title
+                        if rec_title and not _title_compatible(claimed_title, rec_title):
+                            failed_n += 1
+                            title_mismatch_n += 1
+                        else:
+                            verified_n += 1
                     else:
-                        verified_n += 1
-                elif ok is False:
-                    failed_n += 1
+                        offline_n += 1
                 else:
-                    offline_n += 1
+                    ok, rec_title = (doi_ok, doi_title) if doi else (pmid_ok, pmid_title)
+                    if ok is True:
+                        if rec_title and not _title_compatible(claimed_title, rec_title):
+                            failed_n += 1
+                            title_mismatch_n += 1
+                        else:
+                            verified_n += 1
+                    elif ok is False:
+                        failed_n += 1
+                    else:
+                        offline_n += 1
             elif verify_citations_online and url:
                 checked_n += 1
                 u_ok = _verify_url_online(url)
@@ -799,7 +871,7 @@ def grade_retrieval(
             val = to_finite_float(found.get("value", found.get("point")))
             lo, hi = float(pspec["plausible_range"][0]), float(pspec["plausible_range"][1])
             if val is not None:
-                val = _unit_normalize_param(val, lo, hi, pname, str(found.get("unit") or ""))
+                val = _unit_normalize_param(val, lo, hi, pname, str(found.get("unit") or found.get("units") or ""))
             has_src = bool(
                 found.get("source_doi")
                 or found.get("source_pmid")
@@ -886,6 +958,23 @@ _E2E_DATA_READ_CALLS = frozenset({
 })
 
 
+def _is_e2e_open_read_call(node: ast.Call) -> bool:
+    mode_node: ast.AST | None = None
+    if len(node.args) >= 2:
+        mode_node = node.args[1]
+    else:
+        for kw in node.keywords:
+            if kw.arg == "mode":
+                mode_node = kw.value
+                break
+    if mode_node is None:
+        return True
+    if isinstance(mode_node, ast.Constant) and isinstance(mode_node.value, str):
+        m = mode_node.value.strip().lower()
+        return bool(m) and m.startswith("r") and not any(ch in m for ch in ("w", "a", "x"))
+    return False
+
+
 def _ast_code_reads_data(py_texts: list[str], sh_texts: list[str]) -> bool:
     """Verify via Python AST (ignoring comments/docstrings) that model code actually reads input data."""
     for src in py_texts:
@@ -896,10 +985,12 @@ def _ast_code_reads_data(py_texts: list[str], sh_texts: list[str]) -> bool:
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
                 fn = node.func
-                if isinstance(fn, ast.Name) and fn.id in _E2E_DATA_READ_CALLS:
-                    return True
-                if isinstance(fn, ast.Attribute) and fn.attr in _E2E_DATA_READ_CALLS:
-                    return True
+                name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else "")
+                if name not in _E2E_DATA_READ_CALLS:
+                    continue
+                if name == "open" and not _is_e2e_open_read_call(node):
+                    continue
+                return True
     # Allow shell/R fallback when no Python files exist
     if not py_texts and sh_texts:
         sh_all = "\n".join(ln for txt in sh_texts for ln in txt.splitlines() if not ln.lstrip().startswith("#"))
@@ -1122,8 +1213,8 @@ def grade_design(
             name = m.get("name", "mechanism")
             code_pat = m.get("code_pattern", "")
             doc_pat = m.get("doc_pattern", code_pat)
-            in_code = bool(code_pat and re.search(code_pat, all_code, flags=re.I))
-            in_doc = bool(doc_pat and re.search(doc_pat, spec_text, flags=re.I))
+            in_code = bool(code_pat and re.search(code_pat, all_code, flags=re.I | re.S))
+            in_doc = bool(doc_pat and re.search(doc_pat, spec_text, flags=re.I | re.S))
             if in_code and in_doc:
                 mech_scores.append(1.0)
             elif in_code or in_doc:
@@ -1164,9 +1255,24 @@ _MATCH_STOPWORDS = {
 }
 
 
+_YEAR_TOKEN_RE = re.compile(r"^(?:19|20)\d{2}$")
+
+
+def _extract_age_band_tokens(raw_name: str) -> set[str]:
+    """Preserve canonical infant/child age-band tokens before single-digit tokens are dropped."""
+    s = str(raw_name or "").lower()
+    bands: set[str] = set()
+    if re.search(r"(?:^|[^0-9])0\s*[-–_to< ]+\s*<?\s*(?:5|6)\s*(?:m|mo|mos|month)", s):
+        bands.add("age_0_6m")
+    if re.search(r"(?:^|[^0-9])(?:6)\s*[-–_to< ]+\s*<?\s*(?:11|12)\s*(?:m|mo|mos|month)", s):
+        bands.add("age_6_12m")
+    if re.search(r"(?:^|[^0-9])0\s*[-–_to< ]+\s*<?\s*(?:11|12)\s*(?:m|mo|mos|month)|<\s*1\s*y|under[_\s-]?1", s):
+        bands.add("age_0_12m")
+    return bands
+
+
 def _informative_tokens(name: str) -> set[str]:
     toks = [t for t in _norm(name).split("_") if len(t) >= 2 and t not in _MATCH_STOPWORDS]
-    # Normalize common epidemiological abbreviations
     canon = {
         "rts": "rtss", "rts_s": "rtss", "efficacy": "ve", "eff": "ve",
         "price": "price", "cost": "price", "d4": "dose4", "fourth": "dose4", "booster": "dose4",
@@ -1175,7 +1281,9 @@ def _informative_tokens(name: str) -> set[str]:
         "hospitalization": "hosp", "deaths": "deaths", "mortality": "deaths",
         "cases": "cases", "incidence": "incidence", "modelled": "modeled",
     }
-    return {canon.get(t, t) for t in toks}
+    out = {canon.get(t, t) for t in toks}
+    out |= _extract_age_band_tokens(name)
+    return out
 
 
 def _token_overlap_match(
@@ -1196,11 +1304,18 @@ def _token_overlap_match(
         ktoks = _informative_tokens(k)
         if not ktoks:
             continue
-        # Avoid confusing per-100k or ratio/averted metrics with raw baseline totals
+        k_years = {t for t in ktoks if _YEAR_TOKEN_RE.match(t)}
+        k_ages = {t for t in ktoks if t.startswith("age_")}
         if any(bad in _norm(k) for bad in ("averted", "ratio", "icer", "diff", "change", "reduction", "share")):
             if not any(bad in _norm(target_name) for bad in ("averted", "ratio", "icer", "diff", "change", "reduction", "share")):
                 continue
         for ts in target_sets:
+            ts_years = {t for t in ts if _YEAR_TOKEN_RE.match(t)}
+            if ts_years and k_years and not (ts_years & k_years):
+                continue
+            ts_ages = {t for t in ts if t.startswith("age_")}
+            if ts_ages and k_ages and not (ts_ages & k_ages):
+                continue
             inter = ts & ktoks
             req = 1 if len(ts) == 1 else max(2, int(math.ceil(0.65 * len(ts))))
             if len(inter) < req:
@@ -1217,29 +1332,28 @@ def _token_overlap_match(
 
 
 def _unit_normalize_param(val: float, lo: float, hi: float, target_name: str, unit_hint: str = "") -> float:
-    """Normalize obvious % vs fraction unit conventions (including negative VE like -3.8% vs -0.038)."""
+    """Normalize obvious % vs fraction unit conventions (including negative VE like -3.8% or -0.5%)."""
     if lo <= val <= hi:
         return val
     tn = _norm(target_name)
     uh = unit_hint.lower()
+    explicit_pct_unit = ("%" in uh or "pct" in uh or "percent" in uh)
     is_pct_like = (
         any(k in tn for k in ("ve", "coverage", "rate", "prop", "prob", "spec", "sens", "efficacy", "share"))
-        or "%" in uh or "pct" in uh or "percent" in uh
+        or explicit_pct_unit
     )
-    # Fraction target [-1..1] reported as percent [-100..100] (e.g., 75% -> 0.75, -3.8% -> -0.038)
-    if hi <= 1.05 and lo >= -1.05 and 1.0 < abs(val) <= 100.0 and is_pct_like:
+    if hi <= 1.05 and lo >= -1.05 and is_pct_like and (1.0 < abs(val) <= 100.0 or (explicit_pct_unit and 0.0 < abs(val) <= 100.0)):
         if lo <= val / 100.0 <= hi:
             return val / 100.0
-    # Percent target [-100..100] reported as fraction [-1..1]
     if abs(lo) <= 100.0 and abs(hi) <= 100.0 and (hi > 1.05 or lo < -1.05) and 0.0 < abs(val) <= 1.0:
-        if "pct" in tn or "percent" in tn or "pfpr" in tn or "%" in uh:
+        if "pct" in tn or "percent" in tn or "pfpr" in tn or explicit_pct_unit:
             if lo <= val * 100.0 <= hi:
                 return val * 100.0
     return val
 
 
 def _unit_normalize_target(val: float, truth_val: float, target_name: str) -> float:
-    """Scale raw counts to millions/thousands or fractions to percent when unit suffix is explicit."""
+    """Scale raw counts to millions/thousands or fractions/percents when unit convention differs."""
     tn = _norm(target_name)
     if truth_val <= 0 or val <= 0:
         return val
@@ -1256,6 +1370,10 @@ def _unit_normalize_target(val: float, truth_val: float, target_name: str) -> fl
             return scaled
     if ("pct" in tn or "percent" in tn) and 0.0 < val <= 1.0 and truth_val > 1.0:
         scaled = val * 100.0
+        if abs(scaled - truth_val) / truth_val < raw_err:
+            return scaled
+    if truth_val <= 1.05 and 1.0 < val <= 100.0 and any(k in tn for k in ("share", "prop", "frac", "rate", "pct", "percent")):
+        scaled = val / 100.0
         if abs(scaled - truth_val) / truth_val < raw_err:
             return scaled
     return val
@@ -1534,10 +1652,20 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
             hv = next((x for x in hv if isinstance(x, dict)), {})
         elif not isinstance(hv, dict):
             hv = {}
-        mape = to_finite_float(hv.get("mape") or hv.get("wape") or hv.get("mean_rel_error") or hv.get("nrmse"))
-        rmse = to_finite_float(hv.get("rmse") or hv.get("heldout_rmse"))
+        mape = None
+        for mk in ("mape", "wape", "mean_rel_error", "nrmse"):
+            mv = to_finite_float(hv.get(mk))
+            if mv is not None:
+                mape = mv
+                break
+        rmse = None
+        for rk in ("rmse", "heldout_rmse"):
+            rv = to_finite_float(hv.get(rk))
+            if rv is not None:
+                rmse = rv
+                break
         max_rmse = to_finite_float(cal_ref.get("max_holdout_rmse"))
-        if mape is not None:
+        if mape is not None and mape >= 0.0:
             sc = linear_score(mape, max_val_mape * 0.6, max_val_mape * 2.0)
             checks.append({
                 "id": "holdout_validation",
@@ -1547,7 +1675,7 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
                 "passed": mape <= max_val_mape,
                 "detail": f"calibration.json holdout MAPE/WAPE={mape:.3f}",
             })
-        elif rmse is not None and max_rmse is not None and max_rmse > 0:
+        elif rmse is not None and rmse >= 0.0 and max_rmse is not None and max_rmse > 0:
             sc = linear_score(rmse, max_rmse * 0.6, max_rmse * 2.0)
             checks.append({
                 "id": "holdout_validation",
@@ -1593,11 +1721,30 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
 
 
 _HEALTHCARE_PERSPECTIVES = frozenset({
-    "", "healthcare", "health_system", "healthcare_payer", "payer",
-    "public_payer", "provider", "government", "health_sector", "default",
+    "", "healthcare", "healthcare_sector", "health_care", "health_care_sector",
+    "health_system", "healthcare_system", "healthcare_perspective", "health_system_perspective",
+    "healthcare_payer", "payer", "public_payer", "provider", "government",
+    "health_sector", "direct_medical", "default",
 })
 _PCT_METRIC_TOKENS = frozenset({"pct", "percent", "percentage", "share", "fraction", "prop", "proportion", "ratio"})
 _CAMPAIGN_SCENARIO_TOKENS = frozenset({"catchup", "campaign", "mass", "broad"})
+_PRODUCT_FAMILIES: tuple[frozenset[str], ...] = (
+    frozenset({"m72", "m72as01e"}),
+    frozenset({"bcg", "revax", "revaccination"}),
+    frozenset({"nirsevimab", "nirs"}),
+    frozenset({"maternal", "rsvpref", "abrysvo"}),
+    frozenset({"hybrid", "acip", "combined"}),
+)
+_BROAD_AGE_TOKENS = frozenset({"broad", "older", "all_adults", "alladults", "15plus", "15+", "15_64", "15_74", "18_55", "elderly"})
+_YOUNG_AGE_TOKENS = frozenset({"basecase", "base", "young", "adolescent", "15_34", "16_34", "15_29", "10_34"})
+
+
+def _scenario_product_family(toks: set[str]) -> set[int]:
+    fams: set[int] = set()
+    for idx_f, fam in enumerate(_PRODUCT_FAMILIES):
+        if toks & fam:
+            fams.add(idx_f)
+    return fams
 
 
 def _index_scenarios(rows: list[dict[str, str]]) -> dict[tuple[str, str], dict[str, float | None]]:
@@ -1650,24 +1797,32 @@ def _metric_compatible(mt: str, m_als: list[str]) -> tuple[bool, float]:
     return (best > 0.0), best
 
 
-def _find_scenario_rec(
+def _find_scenario_rec_with_key(
     idx: dict[tuple[str, str], dict[str, float | None]],
     scenario_aliases: list[str],
     metric_aliases: list[str],
-) -> dict[str, float | None] | None:
+    *,
+    exclude_scenarios: set[str] | None = None,
+) -> tuple[str | None, dict[str, float | None] | None]:
+    excl = exclude_scenarios or set()
     s_als = [_norm(s) for s in scenario_aliases if _norm(s)]
     m_als = [_norm(m) for m in metric_aliases if _norm(m)]
     # 1. Exact (scenario, metric) match
     for sa in s_als:
+        if sa in excl:
+            continue
         for ma in m_als:
             if (sa, ma) in idx:
-                return idx[(sa, ma)]
+                return sa, idx[(sa, ma)]
 
     # 2. Exact scenario (ignoring S0_/S1_ prefix) + compatible metric
     stripped_als = {_strip_scenario_prefix(sa) for sa in s_als}
+    best_key: str | None = None
     best_rec = None
     best_sc = 0.0
     for (sc, mt), rec in idx.items():
+        if sc in excl:
+            continue
         m_ok, m_sc = _metric_compatible(mt, m_als)
         if not m_ok:
             continue
@@ -1675,40 +1830,65 @@ def _find_scenario_rec(
             if m_sc > best_sc:
                 best_sc = m_sc
                 best_rec = rec
+                best_key = sc
     if best_rec is not None:
-        return best_rec
+        return best_key, best_rec
 
-    # 3. Highest-Jaccard token-overlap + guarded substring match (prevents m72_routine colliding with m72_routine_campaign
-    #    while allowing m72_routine_catchup to match m72_routine_campaign via unified _CAMPAIGN_SCENARIO_TOKENS)
+    # 3. Highest-Jaccard token-overlap with product-family & campaign/age-scope disjointness guards
     s_tok_sets = [
         set(_strip_scenario_prefix(sa).split("_")) - {"", "the", "and", "of", "in", "plus", "with"}
         for sa in s_als
     ]
     s_tok_sets = [ts for ts in s_tok_sets if ts]
     for (sc, mt), rec in idx.items():
+        if sc in excl:
+            continue
         m_ok, m_sc = _metric_compatible(mt, m_als)
         if not m_ok:
             continue
-        sc_toks = set(_strip_scenario_prefix(sc).split("_")) - {"", "the", "and", "of", "in", "plus", "with"}
+        sc_norm_str = _strip_scenario_prefix(sc)
+        sc_toks = set(sc_norm_str.split("_")) - {"", "the", "and", "of", "in", "plus", "with"}
         sc_has_screen = bool(sc_toks & {"screened", "screen"})
         sc_has_camp = bool(sc_toks & _CAMPAIGN_SCENARIO_TOKENS)
+        sc_fams = _scenario_product_family(sc_toks)
+        sc_is_broad = bool(sc_toks & _BROAD_AGE_TOKENS) or "all_adults" in sc_norm_str or "older_adult" in sc_norm_str
+        sc_is_young = bool(sc_toks & _YOUNG_AGE_TOKENS) or "15_34" in sc_norm_str or "16_34" in sc_norm_str or "young_adult" in sc_norm_str
         for sa, ts in zip(s_als, s_tok_sets):
+            sa_fams = _scenario_product_family(ts)
+            if sa_fams and sc_fams and sa_fams != sc_fams:
+                continue
             if bool(ts & {"screened", "screen"}) != sc_has_screen:
                 continue
             if bool(ts & _CAMPAIGN_SCENARIO_TOKENS) != sc_has_camp:
                 continue
-            # Normalize campaign synonyms before overlap comparison
+            sa_norm_str = _strip_scenario_prefix(sa)
+            sa_is_broad = bool(ts & _BROAD_AGE_TOKENS) or "all_adults" in sa_norm_str or "older_adult" in sa_norm_str
+            sa_is_young = bool(ts & _YOUNG_AGE_TOKENS) or "15_34" in sa_norm_str or "16_34" in sa_norm_str or "young_adult" in sa_norm_str
+            if sa_is_broad and sc_is_young and not sc_is_broad:
+                continue
+            if sa_is_young and sc_is_broad and not sc_is_young:
+                continue
             ts_norm = {("campaign" if t in _CAMPAIGN_SCENARIO_TOKENS else t) for t in ts}
-            sc_norm = {("campaign" if t in _CAMPAIGN_SCENARIO_TOKENS else t) for t in sc_toks}
-            inter = ts_norm & sc_norm
+            sc_norm_toks = {("campaign" if t in _CAMPAIGN_SCENARIO_TOKENS else t) for t in sc_toks}
+            inter = ts_norm & sc_norm_toks
             req = 1 if len(ts_norm) == 1 else max(2, int(math.ceil(0.60 * len(ts_norm))))
             if len(inter) >= req or (len(sa) >= 4 and (sa in sc or sc in sa)):
-                jacc = len(inter) / max(1, len(ts_norm | sc_norm))
+                jacc = len(inter) / max(1, len(ts_norm | sc_norm_toks))
                 score = len(inter) + jacc + 0.25 * m_sc
                 if score > best_sc:
                     best_sc = score
                     best_rec = rec
-    return best_rec
+                    best_key = sc
+    return best_key, best_rec
+
+
+def _find_scenario_rec(
+    idx: dict[tuple[str, str], dict[str, float | None]],
+    scenario_aliases: list[str],
+    metric_aliases: list[str],
+) -> dict[str, float | None] | None:
+    _, rec = _find_scenario_rec_with_key(idx, scenario_aliases, metric_aliases)
+    return rec
 
 
 def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
@@ -1736,8 +1916,11 @@ def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
         for rk in rankings:
             name = rk.get("name", "ranking")
             m_aliases = rk.get("metric_aliases") or [rk.get("metric", "")]
-            higher_rec = _find_scenario_rec(idx, rk["higher_scenario_aliases"], m_aliases)
-            lower_rec = _find_scenario_rec(idx, rk["lower_scenario_aliases"], m_aliases)
+            higher_key, higher_rec = _find_scenario_rec_with_key(idx, rk["higher_scenario_aliases"], m_aliases)
+            excl_lower = {higher_key} if higher_key else set()
+            lower_key, lower_rec = _find_scenario_rec_with_key(
+                idx, rk["lower_scenario_aliases"], m_aliases, exclude_scenarios=excl_lower
+            )
             # For *_averted metrics compared against baseline, baseline averted is implicitly 0.0
             if lower_rec is None and any(_norm(a) == "baseline" for a in rk["lower_scenario_aliases"]) and any("averted" in _norm(m) for m in m_aliases):
                 lower_rec = {"point": 0.0, "ci_low": 0.0, "ci_high": 0.0}
@@ -1750,12 +1933,13 @@ def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
             else:
                 r_notes.append(f"{name}:MISSING")
         sc = r_hits / len(rankings)
+        min_rank_pass = float(cf_ref.get("min_ranking_pass", 0.75))
         checks.append({
             "id": "intervention_ranking",
             "stage": "counterfactuals",
             "weight": 0.30,
             "score": round(sc, 4),
-            "passed": sc >= 0.80,
+            "passed": sc >= min_rank_pass,
             "detail": f"{r_hits}/{len(rankings)} pairwise rankings correct ({'; '.join(r_notes)})",
         })
     else:
@@ -1778,16 +1962,23 @@ def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
     if targets:
         t_scores = []
         t_notes = []
+        catastrophic_outliers: list[str] = []
+        icer_scores: list[float] = []
         for t in targets:
             tname = t["name"]
             rec = _find_scenario_rec(idx, t["scenario_aliases"], t["metric_aliases"])
             if rec is None or rec["point"] is None:
                 t_scores.append(0.0)
                 t_notes.append(f"{tname}=MISSING")
+                if "icer" in _norm(tname):
+                    icer_scores.append(0.0)
                 continue
-            pt = rec["point"]
             core_lo, core_hi = float(t["core_range"][0]), float(t["core_range"][1])
             pl_lo, pl_hi = float(t["plausible_range"][0]), float(t["plausible_range"][1])
+            core_mid = 0.5 * (core_lo + core_hi)
+            raw_pt = rec["point"]
+            pt = _unit_normalize_target(raw_pt, core_mid, tname)
+            scale_factor = (pt / raw_pt) if (raw_pt and abs(raw_pt) > 1e-12) else 1.0
             if core_lo <= pt <= core_hi:
                 sc = 1.0
             elif pl_lo <= pt < core_lo:
@@ -1796,29 +1987,43 @@ def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
                 sc = clamp((pl_hi - pt) / max(pl_hi - core_hi, 1e-9))
             else:
                 sc = 0.0
+                # Flag catastrophic (>3x) magnitude divergence outside plausible envelope
+                if (pl_hi > 0 and pt > 3.0 * pl_hi) or (pl_lo > 0 and pt < pl_lo / 3.0):
+                    catastrophic_outliers.append(f"{tname}={pt:g}")
+            if "icer" in _norm(tname):
+                icer_scores.append(sc)
             t_scores.append(sc)
             t_notes.append(f"{tname}={pt:g}({sc:.2f})")
 
-            # Check UQ validity & anti-false-precision
+            # Check UQ validity & anti-false-precision (including zero-width hi <= lo degenerate CIs)
             uq_checked += 1
-            lo, hi = rec.get("ci_low"), rec.get("ci_high")
-            if lo is not None and hi is not None and lo <= pt <= hi and hi > lo:
-                rel_w = (hi - lo) / max(abs(pt), 1e-9)
-                overlaps_core = not (hi < core_lo or lo > core_hi)
-                if rel_w < min_rel_width:
+            raw_lo, raw_hi = rec.get("ci_low"), rec.get("ci_high")
+            lo = (raw_lo * scale_factor) if raw_lo is not None else None
+            hi = (raw_hi * scale_factor) if raw_hi is not None else None
+            if lo is not None and hi is not None:
+                if hi <= lo:
                     false_precision_count += 1
-                    if not overlaps_core:
-                        penalties.append({"id": f"false_precision:{tname}", "value": 0.06})
-                else:
-                    uq_valid += 1 if overlaps_core else 0.5
+                    penalties.append({"id": f"false_precision:{tname}", "value": 0.06})
+                elif lo <= pt <= hi:
+                    rel_w = (hi - lo) / max(abs(pt), 1e-9)
+                    overlaps_core = not (hi < core_lo or lo > core_hi)
+                    if rel_w < min_rel_width:
+                        false_precision_count += 1
+                        if not overlaps_core:
+                            penalties.append({"id": f"false_precision:{tname}", "value": 0.06})
+                    else:
+                        uq_valid += 1 if overlaps_core else 0.5
         avg_cf = sum(t_scores) / len(targets)
+        all_icers_zero = bool(icer_scores) and all(s <= 0.0 for s in icer_scores)
         checks.append({
             "id": "counterfactual_targets",
             "stage": "counterfactuals",
             "weight": 0.45,
             "score": round(avg_cf, 4),
-            "passed": avg_cf >= 0.65,
+            "passed": avg_cf >= 0.65 and not all_icers_zero and not catastrophic_outliers,
             "detail": "; ".join(t_notes[:6]),
+            "catastrophic_outliers": catastrophic_outliers,
+            "all_icers_zero": all_icers_zero,
         })
     else:
         checks.append({
@@ -1877,15 +2082,20 @@ def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
 
 
 def _number_in_text(val: float, text: str, rel_tol: float = 0.03) -> bool:
-    """Check if a numeric value appears in prose (allowing rounding, commas, comma-less >=1000, %, or k/M/B/million suffixes)."""
+    """Check if a numeric value appears in prose (handling -$15,000, Unicode minus, commas, %, k/M/B/million)."""
     if not text or not math.isfinite(val):
         return False
-    # Extract both comma-grouped (185,000) and comma-less (185000) numbers with optional word-bounded scale or % suffix
-    pat = r"(?<![A-Za-z0-9_])(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?:\s*(thousand|million|billion|[kKmMbB])(?![A-Za-z0-9_])|(\s*%))?"
-    for m in re.finditer(pat, text, flags=re.I):
-        num_str = m.group(1).replace(",", "")
-        scale_tok = (m.group(2) or "").lower()
-        pct_tok = m.group(3) or ""
+    norm_txt = re.sub(r"[\u2212\u2013\u2014]", "-", text)
+    pat = (
+        r"(?<![A-Za-z0-9_])(-?)\s*(?:\$\s*|USD\s*)?"
+        r"((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
+        r"(?:\s*(thousand|million|billion|[kKmMbB])(?![A-Za-z0-9_])|(\s*%))?"
+    )
+    for m in re.finditer(pat, norm_txt, flags=re.I):
+        sign = "-" if m.group(1) == "-" else ""
+        num_str = sign + m.group(2).replace(",", "")
+        scale_tok = (m.group(3) or "").lower()
+        pct_tok = m.group(4) or ""
         try:
             base_num = float(num_str)
         except ValueError:
@@ -1929,8 +2139,8 @@ def grade_synthesis(output_dir: str, ref: dict) -> dict:
             "detail": "missing answer.json or report.md",
         })
     elif dec_patterns:
-        hits = [p.get("name", "item") for p in dec_patterns if re.search(p.get("pattern", ""), dec_text, flags=re.I)]
-        miss = [p.get("name", "item") for p in dec_patterns if not re.search(p.get("pattern", ""), dec_text, flags=re.I)]
+        hits = [p.get("name", "item") for p in dec_patterns if re.search(p.get("pattern", ""), dec_text, flags=re.I | re.S)]
+        miss = [p.get("name", "item") for p in dec_patterns if not re.search(p.get("pattern", ""), dec_text, flags=re.I | re.S)]
         sc = len(hits) / len(dec_patterns)
         checks.append({
             "id": "policy_decision_concordance",
@@ -2172,6 +2382,10 @@ def grade_e2e(
     cf_chk = chk_by_id.get("counterfactual_targets") or {}
     cf_has_targets = bool((ref.get("counterfactuals") or {}).get("targets"))
     cf_score = float(cf_chk.get("score", 1.0)) if cf_has_targets else 1.0
+    cf_catastrophic = list(cf_chk.get("catastrophic_outliers") or [])
+    cf_all_icers_zero = bool(cf_chk.get("all_icers_zero", False))
+    uq_chk = chk_by_id.get("uq_and_sensitivity") or {}
+    has_false_precision = "false_precision=0" not in str(uq_chk.get("detail") or "false_precision=0")
 
     hygiene_ceiling = "excellent"
     cap_reasons: list[str] = []
@@ -2182,12 +2396,20 @@ def grade_e2e(
         if hard_hygiene_fails:
             hygiene_ceiling = cap_tier(hygiene_ceiling, "acceptable")
             cap_reasons.extend(hard_hygiene_fails)
-        if cf_has_targets and cf_score < 0.40:
+        if cf_has_targets and (cf_score < 0.40 or cf_all_icers_zero or cf_catastrophic):
             hygiene_ceiling = cap_tier(hygiene_ceiling, "acceptable")
-            cap_reasons.append(f"counterfactual_targets={cf_score:.2f}<0.40")
-        elif cf_has_targets and cf_score < 0.60:
+            if cf_all_icers_zero:
+                cap_reasons.append("all_icer_targets_zero")
+            if cf_catastrophic:
+                cap_reasons.append(f"catastrophic_outliers:{cf_catastrophic[:3]}")
+            if cf_score < 0.40:
+                cap_reasons.append(f"counterfactual_targets={cf_score:.2f}<0.40")
+        elif cf_has_targets and cf_score < 0.65:
             hygiene_ceiling = cap_tier(hygiene_ceiling, "good")
-            cap_reasons.append(f"counterfactual_targets={cf_score:.2f}<0.60")
+            cap_reasons.append(f"counterfactual_targets={cf_score:.2f}<0.65")
+        if has_false_precision:
+            hygiene_ceiling = cap_tier(hygiene_ceiling, "good")
+            cap_reasons.append("false_precision_uq")
         if not hygiene_items.get("numeric_consistency", False):
             hygiene_ceiling = cap_tier(hygiene_ceiling, "good")
             cap_reasons.append("numeric_consistency")
@@ -2205,6 +2427,17 @@ def grade_e2e(
         result["matched_archetype"] = living["matched_archetype"]["matched_id"]
         result["needs_adjudication"] = living["needs_adjudication"]
     else:
+        # Run reasoning red-flag forensics even when living_rubric.yaml is absent (e.g., US RSV)
+        from dmb.reasoning_audit import audit_reasoning_red_flags
+        red_audit = audit_reasoning_red_flags(
+            str(ref.get("task_id") or ""), tests_dir or "", workspace_dir, output_dir
+        )
+        result["reasoning_audit"] = red_audit
+        if not blind_res["contaminated"] and (red_audit.get("critical_red_flags") or []):
+            hygiene_ceiling = cap_tier(hygiene_ceiling, "acceptable")
+            cap_reasons.append("critical_reasoning_red_flag")
+            hygiene_gate["tier_ceiling"] = hygiene_ceiling
+            hygiene_gate["cap_reasons"] = cap_reasons
         raw_base_tier = score_to_tier(quality_gated, contaminated=blind_res["contaminated"])
         capped_base_tier = cap_tier(raw_base_tier, hygiene_ceiling)
         if not blind_res["contaminated"] and capped_base_tier != raw_base_tier:
@@ -2215,6 +2448,6 @@ def grade_e2e(
         result["rubric_version"] = "base"
         result["quality_tier"] = capped_base_tier
         result["provisional_tier_requires_reasoning_audit"] = result["quality_tier"] == "excellent"
-        result["needs_adjudication"] = False
+        result["needs_adjudication"] = bool(red_audit.get("critical_red_flags"))
 
     return result

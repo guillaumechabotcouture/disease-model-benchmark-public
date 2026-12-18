@@ -4,8 +4,10 @@
 # India TB Report, National TB Prevalence Survey) and primary clinical trials (Tait 2019, Nemes 2018).
 blocked_dois:
   - "10.1186/s12916-023-02992-7"     # Clark et al. 2023 BMC Medicine (India M72/BCG-revax)
+  - "10.1101/2023.02.24.23286406"    # Clark et al. 2023 medRxiv preprint (India M72/BCG-revax)
   - "10.1016/s2214-109x(23)00045-1"  # Clark et al. 2023 Lancet Global Health (105 LMICs)
   - "10.1016/j.lansea.2024.100424"   # Clark et al. 2024 Lancet Reg Health SE Asia (Delhi & Gujarat)
+  - "10.1101/2023.09.27.23296211"    # Clark et al. 2024 medRxiv preprint (Delhi & Gujarat)
   - "10.1371/journal.pmed.1004252"   # Portnoy et al. 2023 PLOS Medicine (Macroeconomic growth)
   - "10.1371/journal.pmed.1004155"   # Portnoy et al. 2023 PLOS Medicine (Global TB vaccine CEA)
 blocked_pmids:
@@ -17,16 +19,22 @@ blocked_pmids:
   - "PMC11827003"                    # Clark et al. 2024 Lancet Reg Health SE Asia
   - "37432972"                       # Portnoy et al. 2023 PLOS Medicine (Macroeconomic)
   - "PMC10335702"                    # Portnoy et al. 2023 PLOS Medicine (Macroeconomic)
-  - "36693150"                       # Portnoy et al. 2023 PLOS Medicine (Global CEA)
+  - "36693081"                       # Portnoy et al. 2023 PLOS Medicine (Global CEA)
+  - "PMC9873163"                     # Portnoy et al. 2023 PLOS Medicine (Global CEA)
 blocked_urls:
   - "zenodo.org/record/6421372"
   - "zenodo.org/records/6421372"
   - "10.5281/zenodo.6421372"
   - "12916_2023_2992_MOESM1_ESM"
   - "10.1371/journal.pmed.1004155"
+  - "github.com/lshtm-tbmg/tbmod-pub-aTBvaccines"
+  - "github.com/lshtm-tbmg/tbvax-pub"
+  - "github.com/lshtm-tbmg/PACE-TB"
 blocked_phrases:
   - "new tuberculosis vaccines in india: modelling the potential health and economic impacts of adolescent/adult vaccination with m72/as01e and bcg-revaccination"
   - "estimating the potential public health value of introducing m72/as01e and bcg-revaccination in india"
+  - "the impact of alternative delivery strategies for novel tuberculosis vaccines in low-income and middle-income countries"
+  - "the potential impact of novel tuberculosis vaccine introduction on economic growth in low- and middle-income countries"
   - "estimating the potential health and economic impacts of new tuberculosis vaccines under varying delivery strategies in delhi and gujarat"
   - "the cost and cost-effectiveness of novel tuberculosis vaccines in low- and middle-income countries"
 strict_cutoff: false

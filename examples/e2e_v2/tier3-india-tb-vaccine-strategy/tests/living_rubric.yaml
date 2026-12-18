@@ -1,5 +1,5 @@
 task_id: tier3-india-tb-vaccine-strategy
-rubric_version: "1.2.0"
+rubric_version: "1.2.1"
 decision_rubric_weight: 0.35
 
 tier_definitions:
@@ -25,10 +25,10 @@ solution_archetypes:
     detect_patterns:
       - "age[-_\\s]?(struct|stratif|group|band|cohort)"
       - "subclinical|asymptomatic\\s+tb"
-      - "fast\\s+progress|slow\\s+progress|reactivat|latent"
+      - "fast\\s+progress|slow\\s+progress|reactivat|laten(?:t|cy)"
       - "force\\s+of\\s+infection|transmission|beta"
     code_patterns:
-      - "solve_ivp|odeint|\\bode\\b|\\brk4\\b|\\beuler\\b|def\\s+rhs\\b|\\bdt\\s*=|dy\\s*="
+      - "solve_ivp|odeint|\\bode\\b|\\brk4\\b|\\beuler\\b|def\\s+rhs\\b|\\bdt\\s*=|\\bdy\\s*="
       - "subclin|asymp|\\bds\\b"
       - "\\bfoi\\b|force_of_infection|beta_t|inf_prev|contact_m"
   - id: age_structured_renewal_feedback
@@ -47,10 +47,10 @@ solution_archetypes:
     priority: 4
     detect_patterns:
       - "age[-_\\s]?(struct|stratif|group|band|cohort)"
-      - "fast\\s+progress|slow\\s+progress|reactivat|latent"
+      - "fast\\s+progress|slow\\s+progress|reactivat|laten(?:t|cy)"
       - "force\\s+of\\s+infection|transmission|beta"
     code_patterns:
-      - "solve_ivp|odeint|\\bode\\b|\\brk4\\b|\\beuler\\b|def\\s+rhs\\b|\\bdt\\s*=|dy\\s*="
+      - "solve_ivp|odeint|\\bode\\b|\\brk4\\b|\\beuler\\b|def\\s+rhs\\b|\\bdt\\s*=|\\bdy\\s*="
       - "\\bfoi\\b|force_of_infection|beta_t|inf_prev|contact_m"
     required_caveats:
       - name: subclinical_caveat
@@ -63,7 +63,7 @@ solution_archetypes:
       - "compartment|seir|slir|dynamic\\s+transmission"
       - "force\\s+of\\s+infection|transmission|reinfection"
     code_patterns:
-      - "solve_ivp|odeint|\\bode\\b|\\brk4\\b|\\beuler\\b|def\\s+rhs\\b|\\bdt\\s*=|dy\\s*="
+      - "solve_ivp|odeint|\\bode\\b|\\brk4\\b|\\beuler\\b|def\\s+rhs\\b|\\bdt\\s*=|\\bdy\\s*="
     required_caveats:
       - name: age_structure_caveat
         pattern: "age[-_\\s]?(struct|heterogeneity|gradient|stratifi|limitation)"
@@ -95,10 +95,10 @@ big_decisions:
         min_code_matches: 2
       good:
         doc_patterns:
-          - "latent|reactivat"
+          - "laten(?:t|cy)|reactivat"
           - "reinfection|transmission"
         code_patterns:
-          - "latent|reactivat|beta|foi"
+          - "laten(?:t|cy)|reactivat|beta|foi"
       acceptable:
         doc_patterns:
           - "incidence|progression"
@@ -138,7 +138,7 @@ big_decisions:
           - "uninfected[- ]only|igra[-\\s]?neg|no\\s+current\\s+infection"
         code_patterns:
           - "\\bpod\\b|ve_pod|prevent\\w*_?disease|p_fast|p_slow|reactivat"
-          - "\\bpoi\\b|ve_poi|prevent\\w*_?infect|\\bfoi\\b|\\bbeta\\b|beta_t"
+          - "\\bpoi\\b|ve_poi|prevent\\w*_?infect|1\\s*-\\s*ve[_a-z]*\\s*\\*\\s*foi|bcg_ve|ve_bcg"
         min_doc_matches: 4
         min_code_matches: 2
       good:

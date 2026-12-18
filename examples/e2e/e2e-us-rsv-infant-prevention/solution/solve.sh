@@ -53,7 +53,7 @@ wb_cbr_path = fetch_to_file(wb_cbr_url, "us_crude_birth_rate_worldbank.json")
 wb_pop_path = fetch_to_file(wb_pop_url, "us_population_worldbank.json")
 
 # 3. Verify primary clinical trial & burden/cost papers live via NCBI PubMed E-utilities
-pmids = ["35235726", "38157500", "37018474", "33443260", "35974751"]
+pmids = ["35235726", "38157500", "37018474", "33346360", "35968875"]
 pm_url = f"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&id={','.join(pmids)}&retmode=json"
 pm_path = fetch_to_file(pm_url, "pubmed_primary_literature.json")
 
@@ -594,8 +594,8 @@ def main() -> None:
                 "first_author": "McLaughlin",
                 "year": 2022,
                 "doi": "10.1093/infdis/jiaa752",
-                "pmid": "33443260",
-                "url": "https://pubmed.ncbi.nlm.nih.gov/33443260/",
+                "pmid": "33346360",
+                "url": "https://pubmed.ncbi.nlm.nih.gov/33346360/",
                 "role": "US infant RSV hospitalization rates and surveillance under-ascertainment context",
             },
             {
@@ -604,8 +604,8 @@ def main() -> None:
                 "first_author": "Bowser",
                 "year": 2022,
                 "doi": "10.1093/infdis/jiac172",
-                "pmid": "35974751",
-                "url": "https://pubmed.ncbi.nlm.nih.gov/35974751/",
+                "pmid": "35968875",
+                "url": "https://pubmed.ncbi.nlm.nih.gov/35968875/",
                 "role": "US infant RSV direct medical hospitalization and outpatient unit costs",
             },
         ],

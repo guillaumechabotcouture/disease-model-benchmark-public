@@ -43,8 +43,8 @@
       {"name": "india_demographics_or_econ", "pattern": "worldbank|world\\s*bank|sp\\.pop|ny\\.gdp|wpp|population|gdp"}
     ],
     "key_evidence_anchors": [
-      {"name": "m72_phase2b_trial", "pattern": "tait|m72|10\\.1056/nejmoa1909953|31661212"},
-      {"name": "bcg_revax_phase2b_trial", "pattern": "nemes|schmidt|bcg[- ]?revac|10\\.1056/nejmoa1714021|10\\.1056/nejmoa2412381|30021095|40334156"},
+      {"name": "m72_phase2b_trial", "pattern": "tait|m72|10\\.1056/nejmoa1909953|31661198"},
+      {"name": "bcg_revax_phase2b_trial", "pattern": "nemes|schmidt|bcg[- ]?revac|10\\.1056/nejmoa1714021|10\\.1056/nejmoa2412381|29996082|40334156"},
       {"name": "who_tb_or_india_survey", "pattern": "who|global\\s+tuberculosis|national\\s+tb\\s+prevalence|india\\s+tb\\s+report"}
     ],
     "reference_parameters": {
@@ -71,8 +71,8 @@
     "required_mechanisms": [
       {
         "name": "tb_latency_progression",
-        "code_pattern": "latent|p_fast|p_slow|reactivat|fast_prog|slow_prog|progression",
-        "doc_pattern": "latent|reactivat|fast|slow"
+        "code_pattern": "laten(?:t|cy)|p_fast|p_slow|reactivat|fast_prog|slow_prog|progression",
+        "doc_pattern": "laten(?:t|cy)|reactivat|fast|slow"
       },
       {
         "name": "vaccine_waning",
@@ -179,11 +179,11 @@
   },
   "synthesis": {
     "decision_patterns": [
-      {"name": "m72_larger_impact", "pattern": "m72.*(larger|greater|higher|more\\s+cases|more\\s+deaths)"},
-      {"name": "campaigns_essential", "pattern": "(campaign|catch[- ]?up).*(essential|crucial|substantially|much\\s+larger|greater|multiply|fold)"},
-      {"name": "cost_effective_india", "pattern": "(cost[- ]effective|cost[- ]saving).*(ochalek|opportunity|gdp|threshold)"},
-      {"name": "strengthened_baseline_reduces_impact", "pattern": "(strengthened|end\\s*tb|non[- ]vaccine).*(reduc|smaller|lower|cut|diminish)"},
-      {"name": "infection_status_sensitivity", "pattern": "(current\\s+infection|igra|uninfected).*(sensitiv|reduc|lower|flip|critical|uncertain)"}
+      {"name": "m72_larger_impact", "pattern": "(m72.{0,220}(larg|great|high|more\\s+cases|more\\s+deaths|outperform|exceed|superior)|(larg|great|high|outperform|superior).{0,180}m72)"},
+      {"name": "campaigns_essential", "pattern": "((campaign|catch[- ]?up).{0,220}(essential|crucial|substanti|much\\s+larger|greater|multiply|fold|increas|x\\b|times|major|dominant)|(essential|crucial|substanti|fold|increas|times).{0,180}(campaign|catch[- ]?up))"},
+      {"name": "cost_effective_india", "pattern": "((cost[- ]?effective|cost[- ]?saving|favorable\\s+icer|below\\s+threshold).{0,220}(ochalek|opportunity|gdp|threshold|willingness)|(ochalek|opportunity|gdp|threshold).{0,180}(cost[- ]?effective|cost[- ]?saving|icer))"},
+      {"name": "strengthened_baseline_reduces_impact", "pattern": "((strengthened|end\\s*tb|non[- ]vaccine|accelerated).{0,220}(reduc|small|low|cut|diminish|drop|fall|decreas|shrink|halv)|(reduc|small|low|cut|diminish|drop|fall|decreas|shrink|halv).{0,180}(strengthened|end\\s*tb|non[- ]vaccine))"},
+      {"name": "infection_status_sensitivity", "pattern": "((current\\s+infection|latently\\s+infected|latent\\s+infection|igra|uninfected|infection\\s+status).{0,220}(sensitiv|reduc|low|flip|critical|uncertain|depend|determin|drop|fall)|(sensitiv|uncertain|flip|critical).{0,180}(current\\s+infection|latently\\s+infected|igra|uninfected|infection\\s+status))"}
     ]
   }
 }

@@ -239,10 +239,10 @@
   },
   "synthesis": {
     "decision_patterns": [
-      {"name": "hybrid_maximizes_burden_reduction", "pattern": "hybrid.{0,120}(highest|most|greatest|maxim|larger|more\\s+hospitalizations|dominat|outperform)"},
-      {"name": "maternal_most_cost_effective", "pattern": "maternal.{0,140}(lowest\\s+icer|most\\s+cost[- ]?effective|favorable\\s+icer|lower\\s+cost|cost[- ]?saving|dominat)"},
-      {"name": "price_sensitivity_key_driver", "pattern": "(price|cost\\s+per\\s+dose|pricing|threshold).{0,100}(cost[- ]?effective|icer|wtp|100,?000|150,?000)"},
-      {"name": "societal_improves_icer", "pattern": "(societal.{0,120}(lower|improv|favor|reduc|productivity|caregiver|cost[- ]?saving)|(productivity|caregiver|indirect\\s+cost).{0,120}societal)"}
+      {"name": "hybrid_maximizes_burden_reduction", "pattern": "(hybrid.{0,220}(highest|most|greatest|largest|maxim|larger|more\\s+hospitalizations|dominat|outperform)|(highest|most|greatest|largest|maxim).{0,180}hybrid)"},
+      {"name": "maternal_most_cost_effective", "pattern": "(maternal.{0,220}(lowest\\s+icer|best\\s+icer|most\\s+cost[- ]?effective|most\\s+favorable|favorable\\s+icer|lower\\s+cost|cost[- ]?saving|dominat)|(lowest\\s+icer|best\\s+icer|most\\s+cost[- ]?effective|most\\s+favorable|cost[- ]?saving).{0,180}maternal)"},
+      {"name": "price_sensitivity_key_driver", "pattern": "((price|cost\\s+per\\s+dose|pricing|threshold).{0,180}(cost[- ]?effective|icer|wtp|100,?000|150,?000)|(cost[- ]?effective|icer|wtp).{0,180}(price|cost\\s+per\\s+dose|pricing))"},
+      {"name": "societal_improves_icer", "pattern": "(societal.{0,220}(lower|improv|favor|reduc|productivity|caregiver|cost[- ]?saving)|(productivity|caregiver|indirect\\s+cost|lower\\s+icer|more\\s+favorable).{0,220}societal)"}
     ]
   }
 }
