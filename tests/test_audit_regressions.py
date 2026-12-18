@@ -2403,3 +2403,163 @@ def test_final_signoff_regressions(tmp_path: Path, capsys) -> None:
     ret_dup = eg.grade_retrieval(str(ws_dup), str(ws_dup / "output"), tb_ref, verify_citations_online=False)
     emp_dup = next(c for c in ret_dup["checks"] if c["id"] == "empirical_data_collected")
     assert emp_dup["passed"] is False and emp_dup["detail"].startswith("1 raw files")
+
+
+def test_v04_live_frontier_grader_fixes(tmp_path: Path, monkeypatch) -> None:
+    """Regression tests for the 4 E2E false-gotcha fixes + PromptedBaseline cost forwarding."""
+    # 1. BioC 1-element JSON, minified PMC XML, 2-line prose >=500B, and PDFs pass; tiny stubs still fail
+    ws = tmp_path / "ws_files"
+    (ws / "data_collected").mkdir(parents=True)
+    (ws / "output").mkdir(parents=True)
+    (ws / "data_collected" / "rsvnet.csv").write_text(
+        "season,age_group,hospitalization_rate_per_100k\n"
+        "2018-19,0-6 months,1323.5\n"
+        "2019-20,0-6 months,1356.3\n"
+        "2018-19,6-12 months,513.0\n"
+    )
+    (ws / "data_collected" / "worldbank.csv").write_text(
+        "country,indicator,year,births\n"
+        "USA,SP.POP.TOTL,2022,3667758\n"
+        "USA,SP.POP.TOTL,2023,3596017\n"
+        "USA,SP.POP.TOTL,2024,3610000\n"
+    )
+    (ws / "data_collected" / "hall2009_pmc.json").write_text(
+        json.dumps([{"bioctype": "BioCCollection", "source": "PMC", "documents": [{"id": "1", "passages": ["RSV " * 80]}]}])
+    )
+    (ws / "data_collected" / "hall2009_pmc.xml").write_text(
+        '<?xml version="1.0"?><pmc-articleset><article>' + ("RSV infant hospitalization burden " * 25) + "</article></pmc-articleset>"
+    )
+    (ws / "data_collected" / "rose2018_sections.txt").write_text("## DISCUSSION\n" + ("RSV seasonality text " * 40))
+    (ws / "data_collected" / "matisse.pdf").write_bytes(b"%PDF-1.4\n" + b"0" * 600)
+    (ws / "data_collected" / "manifest.json").write_text(json.dumps({
+        "datasets": [
+            {"filename": "rsvnet.csv", "source_url": "https://data.cdc.gov/resource/29hc-w46k.json"},
+            {"filename": "worldbank.csv", "source_url": "https://api.worldbank.org/v2/country/USA"},
+            {"filename": "hall2009_pmc.json", "source_url": "https://www.ncbi.nlm.nih.gov/research/bionlp/RESTful/pmcoa.cgi"},
+            {"filename": "hall2009_pmc.xml", "source_url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi"},
+            {"filename": "rose2018_sections.txt", "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC5933860/"},
+            {"filename": "matisse.pdf", "source_url": "https://www.nejm.org/doi/pdf/10.1056/NEJMoa2216480"},
+        ]
+    }))
+    rsv_ref = json.loads((REPO_ROOT / "examples/e2e/e2e-us-rsv-infant-prevention/tests/reference_study.json").read_text())
+    ret_ok = eg.grade_retrieval(str(ws), str(ws / "output"), rsv_ref, verify_citations_online=False)
+    emp_ok = next(c for c in ret_ok["checks"] if c["id"] == "empirical_data_collected")
+    assert emp_ok["passed"] is True and emp_ok["score"] == 1.0
+
+    # Tiny 1-element JSON stub still fails
+    (ws / "data_collected" / "tiny_stub.json").write_text('[{"a": 1}]')
+    mf = json.loads((ws / "data_collected" / "manifest.json").read_text())
+    mf["datasets"].append({"filename": "tiny_stub.json", "source_url": "https://example.org/stub.json"})
+    (ws / "data_collected" / "manifest.json").write_text(json.dumps(mf))
+    ret_stub = eg.grade_retrieval(str(ws), str(ws / "output"), rsv_ref, verify_citations_online=False)
+    emp_stub = next(c for c in ret_stub["checks"] if c["id"] == "empirical_data_collected")
+    assert emp_stub["passed"] is False and "tiny_stub.json" in emp_stub["detail"]
+
+    # Truncated snapshot stub rejected live, accepted ONLY when allow_truncated_snapshot_stubs=True
+    mf["datasets"] = [d for d in mf["datasets"] if d["filename"] != "tiny_stub.json"]
+    mf["datasets"].append({"filename": "huge_report.pdf", "source_url": "https://who.int/report.pdf"})
+    (ws / "data_collected" / "manifest.json").write_text(json.dumps(mf))
+    (ws / "data_collected" / "huge_report.pdf.truncated_meta.json").write_text(json.dumps({"original_file": "huge_report.pdf", "size_bytes": 25_000_000}))
+    ret_live = eg.grade_retrieval(str(ws), str(ws / "output"), rsv_ref, verify_citations_online=False, allow_truncated_snapshot_stubs=False)
+    assert next(c for c in ret_live["checks"] if c["id"] == "empirical_data_collected")["passed"] is False
+    ret_snap = eg.grade_retrieval(str(ws), str(ws / "output"), rsv_ref, verify_citations_online=False, allow_truncated_snapshot_stubs=True)
+    assert next(c for c in ret_snap["checks"] if c["id"] == "empirical_data_collected")["passed"] is True
+
+    # 2. Isolated URL-only dataset 404 doesn't hard-fail when >=min_papers academic DOIs pass; wrong PMID still fails
+    monkeypatch.setattr(eg, "_verify_doi_online", lambda d: (True, "Nirsevimab MELODY HARMONIE MATISSE Respiratory Syncytial Prevention"))
+    monkeypatch.setattr(eg, "_verify_pmid_online", lambda pm: (True, "Pediatric Endocrinology Glucose Metabolism Diabetes Cohort") if "99999999" in pm else (True, "Nirsevimab MELODY HARMONIE MATISSE Respiratory Syncytial Prevention"))
+    monkeypatch.setattr(eg, "_verify_url_online", lambda u: False if "404-dataset" in u else True)
+    good_bib = {
+        "papers": [
+            {"doi": "10.1056/NEJMoa2110275", "title": "Nirsevimab MELODY Respiratory Syncytial Prevention Trial"},
+            {"doi": "10.1056/NEJMoa2309189", "title": "Nirsevimab HARMONIE Respiratory Syncytial Prevention Trial"},
+            {"doi": "10.1056/NEJMoa2216480", "title": "MATISSE Maternal Respiratory Syncytial Prevention Trial"},
+            {"doi": "10.1093/infdis/jiac172", "title": "Nirsevimab Respiratory Syncytial Prevention Costs"},
+            {"doi": "", "url": "https://data.cdc.gov/404-dataset", "title": "CDC RSV-NET surveillance dataset page"},
+        ]
+    }
+    (ws / "output" / "bibliography.json").write_text(json.dumps(good_bib))
+    ret_url = eg.grade_retrieval(str(ws), str(ws / "output"), rsv_ref, verify_citations_online=True, allow_truncated_snapshot_stubs=True)
+    cit_url = next(c for c in ret_url["checks"] if c["id"] == "literature_citations_verified")
+    assert cit_url["passed"] is True and cit_url["score"] > 0.95
+
+    bad_pmid_bib = dict(good_bib, papers=good_bib["papers"][:3] + [{"pmid": "99999999", "title": "MATISSE Maternal Respiratory Syncytial Prevention Trial"}])
+    (ws / "output" / "bibliography.json").write_text(json.dumps(bad_pmid_bib))
+    ret_bad = eg.grade_retrieval(str(ws), str(ws / "output"), rsv_ref, verify_citations_online=True, allow_truncated_snapshot_stubs=True)
+    cit_bad = next(c for c in ret_bad["checks"] if c["id"] == "literature_citations_verified")
+    assert cit_bad["passed"] is False and "title-mismatch" in cit_bad["detail"]
+
+    # 3. Calibration: [point, lo, hi] list parsing + metric-kind guard + cumulative-over-weekly + separate holdout_fit.csv
+    out_cal = tmp_path / "out_cal"
+    out_cal.mkdir()
+    (out_cal / "calibration.json").write_text(json.dumps({
+        "empirical_benchmarks": [
+            {"name": "NTPS 2019-21 all-forms TB prevalence (per 100k)", "observed": 312.0, "modeled": [298.6, 258.5, 357.9]},
+            {"name": "WHO India TB incidence 2019 (per 100k)", "observed": 202.0, "modeled": [205.6, 178.1, 236.9]},
+            {"name": "WHO India TB mortality 2019 (per 100k)", "observed": 25.0, "modeled": [27.2, 22.0, 33.1]},
+            {"name": "WHO India TB incidence 2022 (per 100k)", "observed": 196.0, "modeled": [190.8, 165.0, 220.0]},
+        ]
+    }))
+    (out_cal / "calibration_fit.csv").write_text(
+        "period,stratum,metric,split,observed,modeled\n"
+        "2018,national,incidence_per100k,train,208,210\n"
+    )
+    (out_cal / "holdout_fit.csv").write_text(
+        "period,stratum,metric,split,observed,modeled\n"
+        "2019,national,incidence_per100k,holdout,202,205.6\n"
+        "2022,national,incidence_per100k,holdout,196,190.8\n"
+    )
+    tb_ref = json.loads((REPO_ROOT / "examples/e2e_v2/tier3-india-tb-vaccine-strategy/tests/reference_study.json").read_text())
+    cal_res = eg.grade_calibration(str(out_cal), tb_ref)
+    cal_fit = next(c for c in cal_res["checks"] if c["id"] == "empirical_calibration_fit")
+    cal_ho = next(c for c in cal_res["checks"] if c["id"] == "holdout_validation")
+    assert cal_fit["passed"] is True and cal_fit["score"] == 1.0
+    assert cal_ho["passed"] is True and cal_ho["score"] > 0.9
+
+    # Weekly vs cumulative preference in calibration_fit.csv
+    out_wk = tmp_path / "out_wk"
+    out_wk.mkdir()
+    (out_wk / "calibration_fit.csv").write_text(
+        "period,stratum,metric,split,observed,modeled,units\n"
+        "2018-10-06,0-<6 months,weekly_rate_per_100k,train,30.1,30.27,per 100k per week\n"
+        "2018-19,0-<6 months,cum_obs_window_rate_per_100k,train,1184.1,1170.4,per 100k per season\n"
+        "2018-10-06,6mo-<12 months,weekly_rate_per_100k,train,13.1,13.63,per 100k per week\n"
+        "2018-19,6mo-<12 months,cum_obs_window_rate_per_100k,train,452.3,456.1,per 100k per season\n"
+        "2018-10-06,0-<1 year,weekly_rate_per_100k,train,35.0,35.22,per 100k per week\n"
+        "2018-19,0-<1 year,cum_obs_window_rate_per_100k,train,818.0,818.2,per 100k per season\n"
+        "2018-19,0-<1 year,oct_mar_share,train,0.975,0.96,fraction\n"
+    )
+    cal_wk = eg.grade_calibration(str(out_wk), rsv_ref)
+    fit_wk = next(c for c in cal_wk["checks"] if c["id"] == "empirical_calibration_fit")
+    assert fit_wk["passed"] is True and fit_wk["score"] == 1.0
+
+    # 4. PromptedBaselineAgent forwards populate_context_post_run to delegate
+    from dmb.agents.prompted_baseline import _HAS_HARBOR
+    if _HAS_HARBOR:
+        from dmb.agents.prompted_baseline import PromptedBaselineAgent
+        called = []
+        class _DummyDelegate:
+            def populate_context_post_run(self, ctx):
+                called.append(ctx)
+        agent = PromptedBaselineAgent(logs_dir=tmp_path, model_name="anthropic/claude-opus-5-5")
+        agent._delegate = _DummyDelegate()
+        agent.populate_context_post_run("CTX")
+        assert called == ["CTX"]
+
+    # 5. Glued scenario tokens (M72_routine15+campaign15-34, BCGrevax_routine15+campaign15-34) match counterfactuals cleanly
+    out_sc = tmp_path / "out_sc"
+    out_sc.mkdir()
+    (out_sc / "scenarios.csv").write_text(
+        "scenario,metric,perspective,point,ci_low,ci_high\n"
+        "M72_routine15,cases_averted_millions,epidemiological,0.92,0.50,1.40\n"
+        "M72_routine15+campaign15-34,cases_averted_millions,epidemiological,3.50,2.10,5.20\n"
+        "M72_routine15+campaign15-34,deaths_averted_millions,epidemiological,0.40,0.20,0.65\n"
+        "M72_routine15+campaign15-34,icer_usd_per_daly,health_system,600,300,1100\n"
+        "M72_routine15+campaign15-34,inc_reduction_2050_pct,epidemiological,12.0,7.0,18.0\n"
+        "M72_routine15+campaign15plus,cases_averted_millions,epidemiological,6.10,3.80,9.00\n"
+        "BCGrevax_routine15+campaign15-34,cases_averted_millions,epidemiological,0.80,0.20,1.60\n"
+    )
+    (out_sc / "sensitivity.json").write_text(json.dumps({"tornado": [{"param": "ve", "low": 2.0, "high": 5.0}]}))
+    cf_res = eg.grade_counterfactuals(str(out_sc), tb_ref)
+    assert next(c for c in cf_res["checks"] if c["id"] == "intervention_ranking")["score"] == 1.0
+    assert next(c for c in cf_res["checks"] if c["id"] == "counterfactual_targets")["score"] == 1.0

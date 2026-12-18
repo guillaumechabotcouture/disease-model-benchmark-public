@@ -40,7 +40,9 @@ disease-model-benchmark-public/
 │       └── example-synthetic-abstention/
 ├── generators/                    # Deterministic seeded generators for all 5 synthetic public examples
 ├── scripts/                       # Founding pilot runner across Bare, Prompted, OpenHands, OpenScience & Exoskeleton
-├── results/founding_v0.2/         # Founding v0.2 pilot results (20 Harbor trials across 5 arms) & `dmb compare` JSONs
+├── results/
+│   ├── founding_v0.4/             # Founding v0.4 benchmark results (62 Harbor trials across all 7 tasks + blinded judge panel)
+│   └── founding_v0.2/             # Archived pre-recalibration v0.2 mini-pilot results
 ├── environments/                  # Shared Harbor Dockerfiles (`dmb-base` and `dmb-e2e-base`)
 ├── docs/                          # Benchmark design, deliverable contract, living rubric & private evaluation protocol
 └── tests/                         # Full offline pytest suite (unit, oracle, naive-trap, blinding, stats)
@@ -64,22 +66,24 @@ This public repository ships **7 complete example tasks** covering every grader 
 
 ---
 
-## Founding Showcase Results (`v0.2` Pre-Recalibration Pilot — 4 Offline Tasks, Public Models Only)
+## Founding Benchmark Results (`v0.4` — All 7 Public Tasks, Public GA Models Only)
 
-> **Note:** The table below records our initial `v0.2` founding pilot prior to the `v0.3`/`v0.4` generator recalibration and grader hardening (at current `HEAD`, all 5 offline oracles score `0.993`–`1.000`). A refreshed `v0.4` table across all 7 tasks (including real-world US RSV & India TB E2E) will replace this table once the `v0.4` sweeps complete.
+To benchmark frontier models and harnesses across offline synthetic traps, live real-world E2E modeling, and blinded scientific reasoning review, we ran **62 live Harbor Docker trials** across all **7 public example tasks** using **strictly publicly released GA models** (`claude-opus-5-5`, `gpt-6.2-sol`, `gpt-6.2-sol-healthcare`, plus retained early-2026 reference runs on `claude-sonnet-4-6` and `gpt-5.2`). All 14 late-2026 E2E trials were also audited by a **blinded cross-family LLM-judge panel** (`anthropic:claude-opus-5-5` + `openai:gpt-6.2-sol-healthcare`). Full tables, paired bootstrap statistics, bio-safety refusal ablations, and `$0` re-grading notes live in [`results/founding_v0.4/README.md`](results/founding_v0.4/README.md) (archived pre-recalibration pilot in [`results/founding_v0.2/README.md`](results/founding_v0.2/README.md)).
 
-To demonstrate the harness across bare CLIs, prompted baselines, external coding harnesses, and multi-stage scientific exoskeletons, we ran **20 live Harbor Docker trials** (5 arms × 4 offline tasks: `example-synthetic-abstention`, `flu-vaccine-indirect`, `tb-acf-screening`, `arbovirus-nowcast-scope`) using **publicly released models only** (`anthropic/claude-sonnet-4-6`, `openai/gpt-5.2`). Full per-task breakdowns, honest failure diagnostics, and `dmb compare` JSONs live in [`results/founding_v0.2/README.md`](results/founding_v0.2/README.md).
+| Arm (Harness + Public Model) | 5-Offline Mean *(4 Micro + Stress)* | `US RSV E2E` *(Det / Judge)* | `India TB E2E` *(Det / Judge)* | 7-Task Mean | Mean Cost/Task | Pareto (7-Task) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| *Oracle reference* (`-a oracle`) | **`0.998`** | `1.000` | `1.000` | **`0.999`** | `$0.00` | *ref* |
+| **Bare Opus 5.5** (`claude-code`, `claude-opus-5-5`) | `0.994` | **`0.995`** / `acc` | **`0.980`** / `acc` | **`0.992`** | `$1.99` | **YES** |
+| **Prompted Opus 5.5** (`PromptedBaseline` v1.0.0, `claude-opus-5-5`) | **`0.996`** | **`0.996`** / `acc` | `0.690`* / `acc` | **`0.952`** | `$2.97` | no |
+| **OpenHands Opus 5.5** (`openhands-sdk`, `claude-opus-5-5`) | `0.986` | `0.934` / `acc` | `0.690`* / `acc` | **`0.936`** | `$4.97` | no |
+| **Prompted GPT-6.2 Sol** (`PromptedBaseline` v1.0.0, `gpt-6.2-sol`) | `0.714`† | `0.950` / **`una`**‡ | `0.000`† / `una` | `0.646` | `$0.13` | **YES** |
+| **Bare GPT-6.2 Sol** (`codex`, `gpt-6.2-sol`) | `0.765` | `0.690`§ / `acc` | `0.000`† / `una` | `0.645` | **`$0.10`** | **YES** |
+| **Modeling-Agentic v4.6.0** (`opus-5-5` + `gpt-6.2-sol` critic) | — | **`0.958`** / `acc` | `0.477`¶ / `una` | — | `$15.84` *(2 E2E)* | — |
 
-| Arm (Harness + Public Model) | `synthetic-abstention` | `flu-vaccine-indirect` | `tb-acf-screening` | `arbovirus-nowcast` | 4-Task Gated Mean | Mean Cost/Task | Pareto Optimal |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| *Oracle reference* (`-a oracle`) | `1.000` | `1.000` | `0.956` | `0.970` | **`0.981`** | `$0.00` | *ref* |
-| **Prompted Claude** (`PromptedBaselineAgent` v1.0.0, `claude-sonnet-4-6`) | **`1.000`** | **`1.000`** | **`0.956`** | **`0.914`** | **`0.967`** | `$1.34` | **YES** |
-| **OpenHands SDK** (`openhands-sdk`, `claude-sonnet-4-6`) | `0.980` | **`1.000`** | **`0.956`** | `0.876` | **`0.953`** | `$0.54` | **YES** |
-| **Bare Claude** (`claude-code`, `claude-sonnet-4-6`) | `0.984` | **`1.000`** | **`0.956`** | `0.841` | **`0.945`** | `$0.62` | no |
-| **Bare Codex** (`codex`, `openai/gpt-5.2`) | `0.998` | **`1.000`** | `0.220` *(raw `0.856`)* | `0.906` | **`0.781`** *(raw `0.940`)* | **`$0.32`** | **YES** |
-| **Modeling-Agentic v4** (`claude-sonnet-4-6` + `gpt-5.2` critic, 40m cap) | `0.520`* | `0.100`* | **`0.956`** | `0.000`† | **`0.394`** | `$3.51` | no |
-
-*\*On small offline micro tasks under a 40m wall cap (`wall_budget_sec=2400`), the heavy 5-stage scientific exoskeleton hit timeout in Stage 2a calibration before Stage 3 packaging (passing 100% of forensics, `2.49x` confounding, RCT falsification, and honest `ChloroGrid` abstention on `example-synthetic-abstention`). †Surfaced an upstream `v3/holdout_seal.py` operator crash (`'lte'` vs `'<='`) on `arbovirus-nowcast-scope`. Real-world Tier-3 E2E (`tier3-india-tb-vaccine-strategy`) and DeepSeek / Gemini / OpenScience arms are queued next.*
+**Key empirical takeaways:**
+- **Offline saturation vs. real-world frontier limit:** Early-2026 models score `0.597`–`0.704` on the 5 offline tasks (`claude-sonnet-4-6`: `0.606`, `gpt-5.2`: `0.704`), whereas `claude-opus-5-5` reaches `0.986`–`0.996` (near-oracle). Yet on the 2 live real-world E2E commissions, **0 of 14 late-2026 trials earned a `good` or `excellent` consensus from the blinded 2-family scientific judge panel** — exposing saturated 24-param `lstsq` calibration (`prompted-gpt-6.2-sol` downgraded from `0.950` deterministic to **`unacceptable`**‡), unused Ochalek Indian WTP thresholds & prose/code drift on `bare-opus-5-5`, and `420s` reproduction timeouts (*\*`prompted-opus-5-5` & `openhands-opus-5-5`*).
+- **Bio-safety over-refusal on epidemiology (†):** Standard `gpt-6.2-sol` issued Turn-1 refusals on `India TB E2E` (both arms) and Prompted `arbovirus`. Switching to **`gpt-6.2-sol-healthcare`** eliminated 100% of refusals (`arbovirus` `0.824` bare / `0.946` prompted; `India TB` `0.690` bare / `0.649` prompted in 2.5m), though the blinded panel caught its 2-parameter log-linear trend shortcut.
+- **Citation & calibration verification (§, ¶):** Online verification still caught `bare-gpt-6.2-sol`'s wrong MATISSE PMID (`0.690`§), while `modeling-agentic` v4.6.0 achieved `0.958` on `US RSV E2E` (62-week tempered SMC + strict zero-refit sealed holdout) and honestly halted on `India TB E2E` (`blocked_calibration`¶) when training incidence remained biased.
 
 ---
 
@@ -108,37 +112,37 @@ docker build -t dmb-e2e-base:latest -f environments/e2e-base/Dockerfile .
 
 ### 3. Run the Founding Multi-Harness Comparison Protocol in Harbor
 
-Compare **Bare CLI Agents**, **Prompted Epidemiologist**, **External General/Scientific Harnesses (`OpenHands`, `OpenScience`, + open-weights `DeepSeek`)**, and **Modeling-Agentic Exoskeleton** on identical models, budgets, and containers (see [`scripts/run_founding_pilot.sh`](scripts/run_founding_pilot.sh) and [`results/founding_v0.2/README.md`](results/founding_v0.2/README.md)):
+Compare **Bare CLI Agents**, **Prompted Epidemiologist**, **External General/Scientific Harnesses (`OpenHands`, `OpenScience`, + open-weights `DeepSeek`)**, and **Modeling-Agentic Exoskeleton** on identical models, budgets, and containers (see [`scripts/run_founding_pilot.sh`](scripts/run_founding_pilot.sh) and [`results/founding_v0.4/README.md`](results/founding_v0.4/README.md)):
 
 ```bash
-# Dry-run the 4-task founding mini-pilot across all harness tiers
+# Dry-run the 7-task founding suite across all harness tiers
 bash scripts/run_founding_pilot.sh --env-file /path/to/.env
 
 # Rung 1: Bare CLI Agent (or DeepSeek via OpenHands)
 harbor run -p examples/stress \
-  -a claude-code -m anthropic/claude-sonnet-4-6 \
-  --env-file /path/to/.env --job-name rung1-bare-claude
+  -a claude-code -m anthropic/claude-opus-5-5 \
+  --env-file /path/to/.env --job-name rung1-bare-opus
 
 # Rung 2: Prompted Epidemiologist (identical CLI agent + versioned 1-page best-practices protocol; supports DeepSeek via openhands/aider)
 harbor run -p examples/stress \
   -a dmb.agents.prompted_baseline:PromptedBaselineAgent \
-  -m anthropic/claude-sonnet-4-6 \
+  -m anthropic/claude-opus-5-5 \
   --ak base_agent=claude-code \
-  --env-file /path/to/.env --job-name rung2-prompted-claude
+  --env-file /path/to/.env --job-name rung2-prompted-opus
 
 # External Scientific Harness: OpenScience (synthetic-sciences/openscience Harbor adapter)
 harbor run -p examples/stress \
   -a openscience_harbor.agent:OpenScienceAgent \
-  -m anthropic/claude-sonnet-4-6 \
-  --env-file /path/to/.env --job-name ext-openscience-claude
+  -m anthropic/claude-opus-5-5 \
+  --env-file /path/to/.env --job-name ext-openscience-opus
 
 # Rung 3: Modeling-Agentic Exoskeleton (v4 main branch / python3 -m v3.cli)
-harbor run -p examples/stress \
+harbor run -p examples/e2e/e2e-us-rsv-infant-prevention \
   -a dmb.agents.modeling_agentic:ModelingAgenticAgent \
   --ak pipeline_mode=v4 \
   --ak repo_path=/path/to/modeling-agentic \
-  --ak builder_model=claude-sonnet-4-6 --ak critic_model=gpt-5.2 \
-  --ak max_budget_usd=20 \
+  --ak builder_model=claude-opus-5-5 --ak critic_model=gpt-6.2-sol \
+  --ak max_budget_usd=25 \
   --env-file /path/to/.env --job-name rung3-modeling-agentic
 ```
 
@@ -161,7 +165,7 @@ dmb compare jobs/rung1-bare-claude jobs/rung2-prompted-claude --arm-names "Bare 
 dmb report jobs/rung1-bare-claude
 dmb review-rubric tier3-india-tb-vaccine-strategy
 dmb inspect-trial --deep jobs/e2e-run/tier3-india-tb-vaccine-strategy__trial1
-dmb judge-job jobs/e2e-run --judge-model gemini:gemini-2.5-pro --judge-model openai:gpt-5.2 --env-file /path/to/.env
+dmb judge-job jobs/e2e-run --judge-model anthropic:claude-opus-5-5 --judge-model openai:gpt-6.2-sol-healthcare --env-file /path/to/.env
 dmb build-review-deck jobs/e2e-run/tier3-india-tb-vaccine-strategy__trial1 --out review_deck.html
 dmb regrade jobs/e2e-run
 ```

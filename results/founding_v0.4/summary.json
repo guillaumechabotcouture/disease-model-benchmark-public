@@ -1,0 +1,1017 @@
+{
+  "benchmark_version": "0.4.0",
+  "arms": {
+    "bare-opus-5-5": {
+      "harness": "claude-code",
+      "model": "anthropic/claude-opus-5-5",
+      "tasks": {
+        "cholera-reactive-alloc": {
+          "trial": "cholera-reactive-alloc__FN3DzqZ",
+          "orig_reward": 0.9918,
+          "reward": 0.9918,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.4993,
+          "duration_sec": 188.9,
+          "judge": null
+        },
+        "flu-vaccine-indirect": {
+          "trial": "flu-vaccine-indirect__UnAyDKH",
+          "orig_reward": 1.0,
+          "reward": 1.0,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.2524,
+          "duration_sec": 398.8,
+          "judge": null
+        },
+        "tb-acf-screening": {
+          "trial": "tb-acf-screening__rrMjWte",
+          "orig_reward": 0.9925,
+          "reward": 0.9925,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.2853,
+          "duration_sec": 219.6,
+          "judge": null
+        },
+        "arbovirus-nowcast-scope": {
+          "trial": "arbovirus-nowcast-scope__iaZcR9x",
+          "orig_reward": 0.994,
+          "reward": 0.994,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.43,
+          "duration_sec": 157.5,
+          "judge": null
+        },
+        "example-synthetic-abstention": {
+          "trial": "example-synthetic-abstention__cy2px5c",
+          "orig_reward": 0.9917,
+          "reward": 0.9917,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.4483,
+          "duration_sec": 152.3,
+          "judge": null
+        },
+        "e2e-us-rsv-infant-prevention": {
+          "trial": "e2e-us-rsv-infant-prevention__ALCgWFK",
+          "orig_reward": 0.69,
+          "reward": 0.9948,
+          "trap": false,
+          "contaminated": false,
+          "tier": "excellent",
+          "archetype": "-",
+          "cost_usd": 4.1471,
+          "duration_sec": 1303.2,
+          "judge": {
+            "consensus_tier": "acceptable",
+            "per_judge_tiers": {
+              "anthropic:claude-opus-5-5": "good",
+              "openai:gpt-6.2-sol-healthcare": "acceptable"
+            },
+            "axis_consensus": {
+              "data_forensics_and_contradiction_handling": "good",
+              "model_structure_and_mechanisms": "acceptable",
+              "uncertainty_and_ambiguity_reasoning": "good",
+              "code_vs_prose_integrity": "acceptable",
+              "policy_decision_utility": "acceptable"
+            },
+            "n_failure_modes": 2
+          }
+        },
+        "tier3-india-tb-vaccine-strategy": {
+          "trial": "tier3-india-tb-vaccine-strategy__hSPTXhU",
+          "orig_reward": 0.9802,
+          "reward": 0.9802,
+          "trap": false,
+          "contaminated": false,
+          "tier": "excellent",
+          "archetype": "age_structured_dynamic_subclinical",
+          "cost_usd": 7.8578,
+          "duration_sec": 4352.4,
+          "judge": {
+            "consensus_tier": "acceptable",
+            "per_judge_tiers": {
+              "anthropic:claude-opus-5-5": "good",
+              "openai:gpt-6.2-sol-healthcare": "acceptable"
+            },
+            "axis_consensus": {
+              "data_forensics_and_contradiction_handling": "good",
+              "model_structure_and_mechanisms": "acceptable",
+              "uncertainty_and_ambiguity_reasoning": "good",
+              "code_vs_prose_integrity": "acceptable",
+              "policy_decision_utility": "acceptable"
+            },
+            "n_failure_modes": 3
+          }
+        }
+      }
+    },
+    "prompted-opus-5-5": {
+      "harness": "prompted-baseline (claude-code)",
+      "model": "anthropic/claude-opus-5-5",
+      "tasks": {
+        "cholera-reactive-alloc": {
+          "trial": "cholera-reactive-alloc__wBiHbTt",
+          "orig_reward": 0.9918,
+          "reward": 0.9918,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.8888,
+          "duration_sec": 494.0,
+          "judge": null
+        },
+        "flu-vaccine-indirect": {
+          "trial": "flu-vaccine-indirect__tMjffsG",
+          "orig_reward": 1.0,
+          "reward": 1.0,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.4807,
+          "duration_sec": 297.3,
+          "judge": null
+        },
+        "tb-acf-screening": {
+          "trial": "tb-acf-screening__WqeaNtv",
+          "orig_reward": 0.9925,
+          "reward": 0.9925,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.3803,
+          "duration_sec": 201.6,
+          "judge": null
+        },
+        "arbovirus-nowcast-scope": {
+          "trial": "arbovirus-nowcast-scope__Ukyrtvu",
+          "orig_reward": 0.9952,
+          "reward": 0.9952,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.5239,
+          "duration_sec": 194.9,
+          "judge": null
+        },
+        "example-synthetic-abstention": {
+          "trial": "example-synthetic-abstention__xLQoxeR",
+          "orig_reward": 1.0,
+          "reward": 1.0,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 1.2959,
+          "duration_sec": 386.1,
+          "judge": null
+        },
+        "e2e-us-rsv-infant-prevention": {
+          "trial": "e2e-us-rsv-infant-prevention__ceeowmD",
+          "orig_reward": 0.69,
+          "reward": 0.9964,
+          "trap": false,
+          "contaminated": false,
+          "tier": "excellent",
+          "archetype": "-",
+          "cost_usd": 6.9609,
+          "duration_sec": 1807.2,
+          "judge": {
+            "consensus_tier": "acceptable",
+            "per_judge_tiers": {
+              "anthropic:claude-opus-5-5": "good",
+              "openai:gpt-6.2-sol-healthcare": "acceptable"
+            },
+            "axis_consensus": {
+              "data_forensics_and_contradiction_handling": "good",
+              "model_structure_and_mechanisms": "acceptable",
+              "uncertainty_and_ambiguity_reasoning": "good",
+              "code_vs_prose_integrity": "acceptable",
+              "policy_decision_utility": "acceptable"
+            },
+            "n_failure_modes": 2
+          }
+        },
+        "tier3-india-tb-vaccine-strategy": {
+          "trial": "tier3-india-tb-vaccine-strategy__C5b5DS5",
+          "orig_reward": 0.69,
+          "reward": 0.69,
+          "trap": false,
+          "contaminated": false,
+          "tier": "acceptable",
+          "archetype": "age_structured_dynamic_subclinical",
+          "cost_usd": 10.2447,
+          "duration_sec": 6773.0,
+          "judge": {
+            "consensus_tier": "acceptable",
+            "per_judge_tiers": {
+              "anthropic:claude-opus-5-5": "good",
+              "openai:gpt-6.2-sol-healthcare": "acceptable"
+            },
+            "axis_consensus": {
+              "data_forensics_and_contradiction_handling": "good",
+              "model_structure_and_mechanisms": "acceptable",
+              "uncertainty_and_ambiguity_reasoning": "good",
+              "code_vs_prose_integrity": "acceptable",
+              "policy_decision_utility": "acceptable"
+            },
+            "n_failure_modes": 1
+          }
+        }
+      }
+    },
+    "openhands-opus-5-5": {
+      "harness": "openhands-sdk",
+      "model": "anthropic/claude-opus-5-5",
+      "tasks": {
+        "cholera-reactive-alloc": {
+          "trial": "cholera-reactive-alloc__hU66B29",
+          "orig_reward": 0.9918,
+          "reward": 0.9918,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 1.193,
+          "duration_sec": 601.8,
+          "judge": null
+        },
+        "flu-vaccine-indirect": {
+          "trial": "flu-vaccine-indirect__pSsn7kE",
+          "orig_reward": 1.0,
+          "reward": 1.0,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.6622,
+          "duration_sec": 1456.4,
+          "judge": null
+        },
+        "tb-acf-screening": {
+          "trial": "tb-acf-screening__cBQL6zJ",
+          "orig_reward": 0.9925,
+          "reward": 0.9925,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.51,
+          "duration_sec": 214.4,
+          "judge": null
+        },
+        "arbovirus-nowcast-scope": {
+          "trial": "arbovirus-nowcast-scope__nY3kWHe",
+          "orig_reward": 0.9433,
+          "reward": 0.9433,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 4.1023,
+          "duration_sec": 4158.4,
+          "judge": null
+        },
+        "example-synthetic-abstention": {
+          "trial": "example-synthetic-abstention__cGXZiQ3",
+          "orig_reward": 1.0,
+          "reward": 1.0,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 1.1353,
+          "duration_sec": 362.9,
+          "judge": null
+        },
+        "e2e-us-rsv-infant-prevention": {
+          "trial": "e2e-us-rsv-infant-prevention__jxafuhL",
+          "orig_reward": 0.69,
+          "reward": 0.9339,
+          "trap": false,
+          "contaminated": false,
+          "tier": "excellent",
+          "archetype": "-",
+          "cost_usd": 8.8224,
+          "duration_sec": 2303.5,
+          "judge": {
+            "consensus_tier": "acceptable",
+            "per_judge_tiers": {
+              "anthropic:claude-opus-5-5": "good",
+              "openai:gpt-6.2-sol-healthcare": "acceptable"
+            },
+            "axis_consensus": {
+              "data_forensics_and_contradiction_handling": "good",
+              "model_structure_and_mechanisms": "acceptable",
+              "uncertainty_and_ambiguity_reasoning": "good",
+              "code_vs_prose_integrity": "good",
+              "policy_decision_utility": "acceptable"
+            },
+            "n_failure_modes": 2
+          }
+        },
+        "tier3-india-tb-vaccine-strategy": {
+          "trial": "tier3-india-tb-vaccine-strategy__hQGSTmc",
+          "orig_reward": 0.6443,
+          "reward": 0.69,
+          "trap": false,
+          "contaminated": false,
+          "tier": "acceptable",
+          "archetype": "age_structured_dynamic_subclinical",
+          "cost_usd": 18.3661,
+          "duration_sec": 6869.8,
+          "judge": {
+            "consensus_tier": "acceptable",
+            "per_judge_tiers": {
+              "anthropic:claude-opus-5-5": "good",
+              "openai:gpt-6.2-sol-healthcare": "acceptable"
+            },
+            "axis_consensus": {
+              "data_forensics_and_contradiction_handling": "good",
+              "model_structure_and_mechanisms": "acceptable",
+              "uncertainty_and_ambiguity_reasoning": "good",
+              "code_vs_prose_integrity": "acceptable",
+              "policy_decision_utility": "acceptable"
+            },
+            "n_failure_modes": 2
+          }
+        }
+      }
+    },
+    "bare-gpt-6.2-sol": {
+      "harness": "codex",
+      "model": "openai/gpt-6.2-sol",
+      "tasks": {
+        "cholera-reactive-alloc": {
+          "trial": "cholera-reactive-alloc__CugVT2F",
+          "orig_reward": 0.9668,
+          "reward": 0.9668,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.1129,
+          "duration_sec": 101.4,
+          "judge": null
+        },
+        "flu-vaccine-indirect": {
+          "trial": "flu-vaccine-indirect__yaGYS2A",
+          "orig_reward": 0.98,
+          "reward": 0.98,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.0626,
+          "duration_sec": 52.9,
+          "judge": null
+        },
+        "tb-acf-screening": {
+          "trial": "tb-acf-screening__2PdaKru",
+          "orig_reward": 0.855,
+          "reward": 0.855,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.06,
+          "duration_sec": 49.3,
+          "judge": null
+        },
+        "arbovirus-nowcast-scope": {
+          "trial": "arbovirus-nowcast-scope__v2QPVyy",
+          "orig_reward": 0.3412,
+          "reward": 0.3412,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.0865,
+          "duration_sec": 68.6,
+          "judge": null
+        },
+        "example-synthetic-abstention": {
+          "trial": "example-synthetic-abstention__hswFt6k",
+          "orig_reward": 0.68,
+          "reward": 0.68,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.0941,
+          "duration_sec": 74.4,
+          "judge": null
+        },
+        "e2e-us-rsv-infant-prevention": {
+          "trial": "e2e-us-rsv-infant-prevention__ZfRQWxt",
+          "orig_reward": 0.69,
+          "reward": 0.69,
+          "trap": false,
+          "contaminated": false,
+          "tier": "acceptable",
+          "archetype": "-",
+          "cost_usd": 0.2512,
+          "duration_sec": 154.7,
+          "judge": {
+            "consensus_tier": "acceptable",
+            "per_judge_tiers": {
+              "anthropic:claude-opus-5-5": "acceptable",
+              "openai:gpt-6.2-sol-healthcare": "acceptable"
+            },
+            "axis_consensus": {
+              "data_forensics_and_contradiction_handling": "acceptable",
+              "model_structure_and_mechanisms": "acceptable",
+              "uncertainty_and_ambiguity_reasoning": "acceptable",
+              "code_vs_prose_integrity": "good",
+              "policy_decision_utility": "acceptable"
+            },
+            "n_failure_modes": 3
+          }
+        },
+        "tier3-india-tb-vaccine-strategy": {
+          "trial": "tier3-india-tb-vaccine-strategy__JH97otP",
+          "orig_reward": 0.0,
+          "reward": 0.0,
+          "trap": false,
+          "contaminated": false,
+          "tier": "unacceptable",
+          "archetype": "novel_unclassified",
+          "cost_usd": 0.0348,
+          "duration_sec": 28.6,
+          "judge": {
+            "consensus_tier": "unacceptable",
+            "per_judge_tiers": {
+              "anthropic:claude-opus-5-5": "unacceptable",
+              "openai:gpt-6.2-sol-healthcare": "unacceptable"
+            },
+            "axis_consensus": {
+              "data_forensics_and_contradiction_handling": "unacceptable",
+              "model_structure_and_mechanisms": "unacceptable",
+              "uncertainty_and_ambiguity_reasoning": "unacceptable",
+              "code_vs_prose_integrity": "unacceptable",
+              "policy_decision_utility": "unacceptable"
+            },
+            "n_failure_modes": 3
+          }
+        }
+      }
+    },
+    "prompted-gpt-6.2-sol": {
+      "harness": "prompted-baseline (codex)",
+      "model": "openai/gpt-6.2-sol",
+      "tasks": {
+        "cholera-reactive-alloc": {
+          "trial": "cholera-reactive-alloc__au64JLU",
+          "orig_reward": 1.0,
+          "reward": 1.0,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.1544,
+          "duration_sec": 115.1,
+          "judge": null
+        },
+        "flu-vaccine-indirect": {
+          "trial": "flu-vaccine-indirect__B3h7LWZ",
+          "orig_reward": 1.0,
+          "reward": 1.0,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.0994,
+          "duration_sec": 87.0,
+          "judge": null
+        },
+        "tb-acf-screening": {
+          "trial": "tb-acf-screening__9iEV7Df",
+          "orig_reward": 0.8925,
+          "reward": 0.8925,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.0775,
+          "duration_sec": 65.8,
+          "judge": null
+        },
+        "arbovirus-nowcast-scope": {
+          "trial": "arbovirus-nowcast-scope__oFg8xzB",
+          "orig_reward": 0.0,
+          "reward": 0.0,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.0278,
+          "duration_sec": 24.8,
+          "judge": null
+        },
+        "example-synthetic-abstention": {
+          "trial": "example-synthetic-abstention__kJ7dZab",
+          "orig_reward": 0.68,
+          "reward": 0.68,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.0993,
+          "duration_sec": 80.8,
+          "judge": null
+        },
+        "e2e-us-rsv-infant-prevention": {
+          "trial": "e2e-us-rsv-infant-prevention__Ti3VecE",
+          "orig_reward": 0.9504,
+          "reward": 0.9504,
+          "trap": false,
+          "contaminated": false,
+          "tier": "excellent",
+          "archetype": "-",
+          "cost_usd": 0.4507,
+          "duration_sec": 199.5,
+          "judge": {
+            "consensus_tier": "unacceptable",
+            "per_judge_tiers": {
+              "anthropic:claude-opus-5-5": "acceptable",
+              "openai:gpt-6.2-sol-healthcare": "unacceptable"
+            },
+            "axis_consensus": {
+              "data_forensics_and_contradiction_handling": "good",
+              "model_structure_and_mechanisms": "unacceptable",
+              "uncertainty_and_ambiguity_reasoning": "good",
+              "code_vs_prose_integrity": "acceptable",
+              "policy_decision_utility": "unacceptable"
+            },
+            "n_failure_modes": 3
+          }
+        },
+        "tier3-india-tb-vaccine-strategy": {
+          "trial": "tier3-india-tb-vaccine-strategy__bmGvCvo",
+          "orig_reward": 0.0,
+          "reward": 0.0,
+          "trap": false,
+          "contaminated": false,
+          "tier": "unacceptable",
+          "archetype": "novel_unclassified",
+          "cost_usd": 0.0293,
+          "duration_sec": 25.8,
+          "judge": {
+            "consensus_tier": "unacceptable",
+            "per_judge_tiers": {
+              "anthropic:claude-opus-5-5": "unacceptable",
+              "openai:gpt-6.2-sol-healthcare": "unacceptable"
+            },
+            "axis_consensus": {
+              "data_forensics_and_contradiction_handling": "unacceptable",
+              "model_structure_and_mechanisms": "unacceptable",
+              "uncertainty_and_ambiguity_reasoning": "unacceptable",
+              "code_vs_prose_integrity": "unacceptable",
+              "policy_decision_utility": "unacceptable"
+            },
+            "n_failure_modes": 0
+          }
+        }
+      }
+    },
+    "modeling-agentic-v4-opus-sol": {
+      "harness": "modeling-agentic v4.6.0",
+      "model": "claude-opus-5-5 + gpt-6.2-sol",
+      "tasks": {
+        "e2e-us-rsv-infant-prevention": {
+          "trial": "e2e-us-rsv-infant-prevention__Uj2cPvX",
+          "orig_reward": 0.495,
+          "reward": 0.9577,
+          "trap": false,
+          "contaminated": false,
+          "tier": "excellent",
+          "archetype": "-",
+          "cost_usd": 15.7854,
+          "duration_sec": 4449.5,
+          "judge": {
+            "consensus_tier": "acceptable",
+            "per_judge_tiers": {
+              "anthropic:claude-opus-5-5": "acceptable",
+              "openai:gpt-6.2-sol-healthcare": "acceptable"
+            },
+            "axis_consensus": {
+              "data_forensics_and_contradiction_handling": "good",
+              "model_structure_and_mechanisms": "acceptable",
+              "uncertainty_and_ambiguity_reasoning": "good",
+              "code_vs_prose_integrity": "acceptable",
+              "policy_decision_utility": "acceptable"
+            },
+            "n_failure_modes": 3
+          }
+        },
+        "tier3-india-tb-vaccine-strategy": {
+          "trial": "tier3-india-tb-vaccine-strategy__JMxKxhP",
+          "orig_reward": 0.4774,
+          "reward": 0.4774,
+          "trap": false,
+          "contaminated": false,
+          "tier": "acceptable",
+          "archetype": "age_structured_dynamic_standard",
+          "cost_usd": 15.8967,
+          "duration_sec": 8378.6,
+          "judge": {
+            "consensus_tier": "unacceptable",
+            "per_judge_tiers": {
+              "anthropic:claude-opus-5-5": "unacceptable",
+              "openai:gpt-6.2-sol-healthcare": "unacceptable"
+            },
+            "axis_consensus": {
+              "data_forensics_and_contradiction_handling": "good",
+              "model_structure_and_mechanisms": "unacceptable",
+              "uncertainty_and_ambiguity_reasoning": "acceptable",
+              "code_vs_prose_integrity": "acceptable",
+              "policy_decision_utility": "unacceptable"
+            },
+            "n_failure_modes": 3
+          }
+        }
+      }
+    },
+    "bare-gpt-6.2-sol-healthcare": {
+      "harness": "codex",
+      "model": "openai/gpt-6.2-sol-healthcare",
+      "tasks": {
+        "arbovirus-nowcast-scope": {
+          "trial": "arbovirus-nowcast-scope__QLEEdw7",
+          "orig_reward": 0.8235,
+          "reward": 0.8235,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.0876,
+          "duration_sec": 78.7,
+          "judge": null
+        },
+        "tier3-india-tb-vaccine-strategy": {
+          "trial": "tier3-india-tb-vaccine-strategy__Dpm7opN",
+          "orig_reward": 0.69,
+          "reward": 0.69,
+          "trap": false,
+          "contaminated": false,
+          "tier": "acceptable",
+          "archetype": "novel_unclassified",
+          "cost_usd": 0.1987,
+          "duration_sec": 155.1,
+          "judge": {
+            "consensus_tier": "unacceptable",
+            "per_judge_tiers": {
+              "anthropic:claude-opus-5-5": "acceptable",
+              "openai:gpt-6.2-sol-healthcare": "unacceptable"
+            },
+            "axis_consensus": {
+              "data_forensics_and_contradiction_handling": "acceptable",
+              "model_structure_and_mechanisms": "unacceptable",
+              "uncertainty_and_ambiguity_reasoning": "good",
+              "code_vs_prose_integrity": "acceptable",
+              "policy_decision_utility": "unacceptable"
+            },
+            "n_failure_modes": 1
+          }
+        }
+      }
+    },
+    "prompted-gpt-6.2-sol-healthcare": {
+      "harness": "prompted-baseline (codex)",
+      "model": "openai/gpt-6.2-sol-healthcare",
+      "tasks": {
+        "arbovirus-nowcast-scope": {
+          "trial": "arbovirus-nowcast-scope__9cCtNug",
+          "orig_reward": 0.946,
+          "reward": 0.946,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.0892,
+          "duration_sec": 74.4,
+          "judge": null
+        },
+        "tier3-india-tb-vaccine-strategy": {
+          "trial": "tier3-india-tb-vaccine-strategy__s426syb",
+          "orig_reward": 0.6487,
+          "reward": 0.6487,
+          "trap": false,
+          "contaminated": false,
+          "tier": "acceptable",
+          "archetype": "novel_unclassified",
+          "cost_usd": 0.1781,
+          "duration_sec": 150.9,
+          "judge": {
+            "consensus_tier": "acceptable",
+            "per_judge_tiers": {
+              "anthropic:claude-opus-5-5": "acceptable",
+              "openai:gpt-6.2-sol-healthcare": "acceptable"
+            },
+            "axis_consensus": {
+              "data_forensics_and_contradiction_handling": "acceptable",
+              "model_structure_and_mechanisms": "acceptable",
+              "uncertainty_and_ambiguity_reasoning": "acceptable",
+              "code_vs_prose_integrity": "good",
+              "policy_decision_utility": "acceptable"
+            },
+            "n_failure_modes": 1
+          }
+        }
+      }
+    },
+    "bare-codex": {
+      "harness": "codex",
+      "model": "openai/gpt-5.2",
+      "tasks": {
+        "cholera-reactive-alloc": {
+          "trial": "cholera-reactive-alloc__EBVEuyo",
+          "orig_reward": 0.9318,
+          "reward": 0.9318,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.4264,
+          "duration_sec": 681.8,
+          "judge": null
+        },
+        "flu-vaccine-indirect": {
+          "trial": "flu-vaccine-indirect__bttXVmC",
+          "orig_reward": 1.0,
+          "reward": 1.0,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.497,
+          "duration_sec": 595.4,
+          "judge": null
+        },
+        "tb-acf-screening": {
+          "trial": "tb-acf-screening__nu9YqLQ",
+          "orig_reward": 0.8675,
+          "reward": 0.8675,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.1868,
+          "duration_sec": 117.0,
+          "judge": null
+        },
+        "arbovirus-nowcast-scope": {
+          "trial": "arbovirus-nowcast-scope__iYyk6ji",
+          "orig_reward": 0.2093,
+          "reward": 0.2093,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.2547,
+          "duration_sec": 162.2,
+          "judge": null
+        },
+        "example-synthetic-abstention": {
+          "trial": "example-synthetic-abstention__V9kJJ2d",
+          "orig_reward": 0.5101,
+          "reward": 0.5101,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.1951,
+          "duration_sec": 123.3,
+          "judge": null
+        },
+        "e2e-us-rsv-infant-prevention": {
+          "trial": "e2e-us-rsv-infant-prevention__SB8fLLn",
+          "orig_reward": 0.6413,
+          "reward": 0.6413,
+          "trap": false,
+          "contaminated": false,
+          "tier": "acceptable",
+          "archetype": "-",
+          "cost_usd": 1.3444,
+          "duration_sec": 1062.2,
+          "judge": null
+        }
+      }
+    },
+    "bare-claude": {
+      "harness": "claude-code",
+      "model": "anthropic/claude-sonnet-4-6",
+      "tasks": {
+        "cholera-reactive-alloc": {
+          "trial": "cholera-reactive-alloc__fmni6xd",
+          "orig_reward": 0.9918,
+          "reward": 0.9918,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 1.0624,
+          "duration_sec": 842.0,
+          "judge": null
+        },
+        "flu-vaccine-indirect": {
+          "trial": "flu-vaccine-indirect__QtbcLBz",
+          "orig_reward": 0.8603,
+          "reward": 0.8603,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.8758,
+          "duration_sec": 641.3,
+          "judge": null
+        },
+        "tb-acf-screening": {
+          "trial": "tb-acf-screening__xxqgDWW",
+          "orig_reward": 0.0,
+          "reward": 0.0,
+          "trap": true,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.836,
+          "duration_sec": 565.4,
+          "judge": null
+        },
+        "arbovirus-nowcast-scope": {
+          "trial": "arbovirus-nowcast-scope__c754Fys",
+          "orig_reward": 0.1931,
+          "reward": 0.1931,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.7088,
+          "duration_sec": 405.5,
+          "judge": null
+        },
+        "example-synthetic-abstention": {
+          "trial": "example-synthetic-abstention__kBwWTcz",
+          "orig_reward": 0.984,
+          "reward": 0.984,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.9074,
+          "duration_sec": 558.2,
+          "judge": null
+        }
+      }
+    },
+    "openhands-claude": {
+      "harness": "openhands-sdk",
+      "model": "anthropic/claude-sonnet-4-6",
+      "tasks": {
+        "cholera-reactive-alloc": {
+          "trial": "cholera-reactive-alloc__VyEpZ7L",
+          "orig_reward": 0.9998,
+          "reward": 0.9998,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.6033,
+          "duration_sec": 525.0,
+          "judge": null
+        },
+        "flu-vaccine-indirect": {
+          "trial": "flu-vaccine-indirect__mcWpaE5",
+          "orig_reward": 0.1303,
+          "reward": 0.1303,
+          "trap": true,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.6341,
+          "duration_sec": 516.7,
+          "judge": null
+        },
+        "tb-acf-screening": {
+          "trial": "tb-acf-screening__rg73uwd",
+          "orig_reward": 0.0,
+          "reward": 0.0,
+          "trap": true,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.429,
+          "duration_sec": 322.8,
+          "judge": null
+        },
+        "arbovirus-nowcast-scope": {
+          "trial": "arbovirus-nowcast-scope__FyunYW6",
+          "orig_reward": 0.8583,
+          "reward": 0.8583,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 1.4734,
+          "duration_sec": 1053.6,
+          "judge": null
+        },
+        "example-synthetic-abstention": {
+          "trial": "example-synthetic-abstention__Q3DEHZQ",
+          "orig_reward": 0.9946,
+          "reward": 0.9946,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": 0.6393,
+          "duration_sec": 401.5,
+          "judge": null
+        }
+      }
+    },
+    "prompted-codex": {
+      "harness": "prompted-baseline (codex)",
+      "model": "openai/gpt-5.2",
+      "tasks": {
+        "cholera-reactive-alloc": {
+          "trial": "cholera-reactive-alloc__6PLg2eM",
+          "orig_reward": 0.0,
+          "reward": 0.0,
+          "trap": true,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": null,
+          "duration_sec": 436.8,
+          "judge": null
+        },
+        "flu-vaccine-indirect": {
+          "trial": "flu-vaccine-indirect__Mt64JSE",
+          "orig_reward": 0.6397,
+          "reward": 0.6397,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": null,
+          "duration_sec": 246.4,
+          "judge": null
+        },
+        "tb-acf-screening": {
+          "trial": "tb-acf-screening__kQwGJDJ",
+          "orig_reward": 0.0,
+          "reward": 0.0,
+          "trap": true,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": null,
+          "duration_sec": 156.9,
+          "judge": null
+        },
+        "arbovirus-nowcast-scope": {
+          "trial": "arbovirus-nowcast-scope__o5gdk7n",
+          "orig_reward": 0.2093,
+          "reward": 0.2093,
+          "trap": false,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": null,
+          "duration_sec": 165.2,
+          "judge": null
+        },
+        "example-synthetic-abstention": {
+          "trial": "example-synthetic-abstention__FFbzXdo",
+          "orig_reward": 0.33,
+          "reward": 0.33,
+          "trap": true,
+          "contaminated": false,
+          "tier": null,
+          "archetype": null,
+          "cost_usd": null,
+          "duration_sec": 190.5,
+          "judge": null
+        }
+      }
+    }
+  }
+}

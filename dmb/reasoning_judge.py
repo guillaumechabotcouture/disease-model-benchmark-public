@@ -648,7 +648,12 @@ def judge_job(
     """Run blinded LLM reasoning judge across all saved trials under a Harbor job directory."""
     outputs: list[dict[str, Any]] = []
     wanted_keys = {f"{p}:{m}" for p, m in (parse_judge_spec(s) for s in judge_specs)}
-    for dp, _, files in sorted(os.walk(jobs_dir)):
+    tdirs = [tasks_dirs] if isinstance(tasks_dirs, str) else list(tasks_dirs)
+    for dp, dirs, files in os.walk(jobs_dir):
+        dirs[:] = [
+            d for d in sorted(dirs)
+            if d not in {"submission_snapshot", "agent", "archive", "backups", "__pycache__", ".git"}
+        ]
         if "dmb_report.json" not in files:
             continue
         trial_dir = os.path.dirname(dp)
@@ -656,6 +661,9 @@ def judge_job(
         if not os.path.isdir(snap_app):
             continue
         rep = json.load(open(os.path.join(dp, "dmb_report.json"), encoding="utf-8"))
+        task_id = str(rep.get("task_id") or "")
+        if not task_id or not _find_task_tests_dir(task_id, tdirs):
+            continue
         if only_flagged and not rep.get("needs_adjudication"):
             continue
         cached_p = os.path.join(dp, "llm_judge_verdict.json")

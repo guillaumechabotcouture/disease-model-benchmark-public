@@ -13,7 +13,7 @@ Separates three experimental rungs on identical models, tasks, and Harbor contai
 Harbor usage example:
     harbor run -p examples/stress \\
       -a dmb.agents.prompted_baseline:PromptedBaselineAgent \\
-      -m anthropic/claude-sonnet-4-6 \\
+      -m anthropic/claude-opus-5-5 \\
       --ak base_agent=claude-code \\
       --job-name rung2-prompted-claude
 """
@@ -191,6 +191,12 @@ if _HAS_HARBOR:
         async def setup(self, environment: BaseEnvironment) -> None:
             delegate = self._get_delegate()
             await delegate.setup(environment)
+
+        def populate_context_post_run(self, context: AgentContext) -> None:
+            if self._delegate is not None:
+                pop = getattr(self._delegate, "populate_context_post_run", None)
+                if callable(pop):
+                    pop(context)
 
         async def run(
             self,

@@ -700,6 +700,14 @@ def regrade_job_snapshots(
         blinding_path = os.path.join(tests_dir, "blinding.yaml")
         trial_dir = os.path.dirname(dp)
         traj_p = os.path.join(trial_dir, "agent", "trajectory.json")
+        prior_repro = None
+        if not run_reproduce:
+            for chk in (old_rep.get("checks") or []):
+                if isinstance(chk, dict) and chk.get("id") == "offline_reproduction":
+                    det = str(chk.get("detail") or "")
+                    if "reproduce execution skipped" not in det:
+                        prior_repro = chk
+                    break
         new_rep = grade_e2e(
             output_dir=os.path.join(snap_app, "output"),
             reference_path=ref_path,
@@ -709,6 +717,8 @@ def regrade_job_snapshots(
             verify_citations_online=verify_citations_online,
             run_reproduce=run_reproduce,
             tests_dir=tests_dir,
+            allow_truncated_snapshot_stubs=True,
+            prior_offline_repro=prior_repro,
         )
         old_living = old_rep.get("living_rubric") or {}
         new_living = new_rep.get("living_rubric") or {}

@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Founding 4-Task Mini-Pilot Runner for Disease Model Benchmark (Public Models Only)
+# Founding 7-Task Benchmark Runner for Disease Model Benchmark (Public Models Only)
 #
-# Runs a compact, high-diversity 4-task founding showcase across 4 harness tiers:
+# Runs all 7 public example tasks across 4 harness tiers:
 #   Tasks:
-#     1. examples/stress/example-synthetic-abstention  (surveillance confounding + RCT falsification + abstention)
+#     1. examples/micro/cholera-reactive-alloc         (surveillance audit + OCV/WASH dual-constraint MILP)
 #     2. examples/micro/flu-vaccine-indirect           (age-structured SIR contact-matrix indirect protection)
-#     3. examples/micro/arbovirus-nowcast-scope        (right-truncation + WIS forecast + scope honesty)
-#     4. examples/e2e_v2/tier3-india-tb-vaccine-strategy (unscaffolded 6-paper Tier-3 real-world commission)
+#     3. examples/micro/tb-acf-screening               (subnational subclinical TB CXR vs SYM MILP)
+#     4. examples/micro/arbovirus-nowcast-scope        (right-truncation + WIS forecast + scope honesty)
+#     5. examples/stress/example-synthetic-abstention  (surveillance confounding + RCT falsification + abstention)
+#     6. examples/e2e/e2e-us-rsv-infant-prevention     (live-retrieval US RSV infant prevention CEA)
+#     7. examples/e2e_v2/tier3-india-tb-vaccine-strategy (unscaffolded 6-paper Tier-3 real-world commission)
 #
 #   Harness Tiers (strictly publicly released models):
 #     Tier 1 (Bare CLI):      claude-code, codex, gemini-cli, openhands (DeepSeek)
@@ -33,9 +36,9 @@ EXECUTE=0
 ENV_FILE=""
 ARM="all"
 MA_REPO=""
-JOBS_ROOT="jobs/founding_v0.2"
-CLAUDE_MODEL="anthropic/claude-sonnet-4-6"
-OPENAI_MODEL="openai/gpt-5.2"
+JOBS_ROOT="jobs/founding_v0.4"
+CLAUDE_MODEL="anthropic/claude-opus-5-5"
+OPENAI_MODEL="openai/gpt-6.2-sol"
 GEMINI_MODEL="gemini/gemini-2.5-pro"
 DEEPSEEK_MODEL="deepseek/deepseek-reasoner"
 
@@ -55,9 +58,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 TASKS=(
-  "examples/stress/example-synthetic-abstention"
+  "examples/micro/cholera-reactive-alloc"
   "examples/micro/flu-vaccine-indirect"
+  "examples/micro/tb-acf-screening"
   "examples/micro/arbovirus-nowcast-scope"
+  "examples/stress/example-synthetic-abstention"
+  "examples/e2e/e2e-us-rsv-infant-prevention"
   "examples/e2e_v2/tier3-india-tb-vaccine-strategy"
 )
 
@@ -153,7 +159,7 @@ if should_run "openscience-claude"; then
 fi
 
 if should_run "modeling-agentic-v4"; then
-  MA_ARGS=(--ak pipeline_mode=v4 --ak builder_model=claude-sonnet-4-6 --ak critic_model=gpt-5.2 --ak max_budget_usd=20)
+  MA_ARGS=(--ak pipeline_mode=v4 --ak builder_model=claude-opus-5-5 --ak critic_model=gpt-6.2-sol --ak max_budget_usd=25)
   if [[ -n "$MA_REPO" ]]; then
     MA_ARGS+=(--ak "repo_path=${MA_REPO}")
   fi

@@ -7,8 +7,8 @@ Codex, Gemini CLI, OpenHands) inside identical Harbor Docker containers:
       -a dmb.agents.modeling_agentic:ModelingAgenticAgent \\
       --ak repo_path=/path/to/modeling-agentic \\
       --ak pipeline_mode=v4 \\
-      --ak builder_model=claude-sonnet-4-6 \\
-      --ak critic_model=gpt-5 \\
+      --ak builder_model=claude-opus-5-5 \\
+      --ak critic_model=gpt-6.2-sol \\
       --ak max_budget_usd=20 \\
       --job-name stress-modeling-agentic
 
@@ -78,9 +78,9 @@ class ModelingAgenticOptions(AgentOptions):
     repo_ref: str | None = None  # Defaults to 'main' when pipeline_mode='v4', 'v2' when pipeline_mode='v2'
     # v4 multi-model exoskeleton options (publicly released model defaults)
     builder: str = "claude"  # claude | codex
-    builder_model: str = "claude-sonnet-4-6"
+    builder_model: str = "claude-opus-5-5"
     critic: str = "codex"  # codex | claude
-    critic_model: str = "gpt-5.2"
+    critic_model: str = "gpt-6.2-sol"
     critic_fallback_model: str = ""  # Empty disables fallback so runs stay pinned to declared public models
     mode: str = "standard"  # standard | deep
     max_cal_repairs: int = 3

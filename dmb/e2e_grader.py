@@ -696,6 +696,7 @@ def grade_retrieval(
     output_dir: str,
     ref: dict,
     verify_citations_online: bool = True,
+    allow_truncated_snapshot_stubs: bool = False,
 ) -> dict:
     ret_ref = ref.get("retrieval") or {}
     data_dir = os.path.join(workspace_dir, "data_collected")
@@ -718,12 +719,14 @@ def grade_retrieval(
         elif isinstance(raw_items, dict):
             manifest_items = [{"filename": k, **(v if isinstance(v, dict) else {"source_url": str(v)})} for k, v in raw_items.items()]
 
-    # Also discover raw files directly in data_collected/ (excluding manifest.json)
+    # Also discover raw files directly in data_collected/ (excluding manifest.json and snapshot meta stubs)
     disk_data_files = []
     if os.path.isdir(data_dir):
         for fn in sorted(os.listdir(data_dir)):
+            if fn == "manifest.json" or fn.endswith(".truncated_meta.json"):
+                continue
             fp = os.path.join(data_dir, fn)
-            if fn != "manifest.json" and os.path.isfile(fp) and os.path.getsize(fp) >= 80:
+            if os.path.isfile(fp) and os.path.getsize(fp) >= 80:
                 disk_data_files.append(fn)
 
     if not manifest_items and not disk_data_files:
@@ -737,8 +740,20 @@ def grade_retrieval(
         })
     else:
         def _looks_like_structured_data(fpath: str) -> bool:
-            """Verify a collected dataset file contains actual tabular/JSON/text data (not a 1-row stub)."""
+            """Verify a collected dataset/evidence file contains substantial real data (not a tiny stub)."""
             ext = os.path.splitext(fpath)[1].lower()
+            try:
+                fsize = os.path.getsize(fpath)
+            except OSError:
+                return False
+            if fsize < 80:
+                return False
+            if ext == ".pdf":
+                try:
+                    with open(fpath, "rb") as bf:
+                        return fsize >= 500 and bf.read(5) == b"%PDF-"
+                except OSError:
+                    return False
             txt = _read_text(fpath)[:16000]
             if not txt.strip():
                 return False
@@ -753,13 +768,26 @@ def grade_retrieval(
                 except ValueError:
                     return False
                 if isinstance(obj, list):
-                    return len(obj) >= 2 and len(json.dumps(obj)) >= 80
+                    if len(obj) >= 2 and len(json.dumps(obj)) >= 80:
+                        return True
+                    # Accept single-element wrapper lists (e.g. NCBI BioC JSON `[{"bioctype": ..., "documents": [...]}]`)
+                    if len(obj) == 1 and isinstance(obj[0], dict):
+                        inner = obj[0]
+                        return fsize >= 200 and (
+                            len(inner) >= 2
+                            or any(isinstance(v, (list, dict)) and len(v) >= 2 for v in inner.values())
+                        )
+                    return False
                 if isinstance(obj, dict):
                     return (len(obj) >= 2 and len(json.dumps(obj)) >= 80) or any(
                         isinstance(v, (list, dict)) and len(v) >= 2 for v in obj.values()
                     )
                 return False
-            return len(txt.strip().splitlines()) >= 3 and len(txt.strip()) >= 120
+            if ext in (".xml", ".html", ".htm"):
+                s = txt.lstrip()
+                return fsize >= 250 and ("<" in s and ">" in s)
+            stripped = txt.strip()
+            return (len(stripped.splitlines()) >= 3 and len(stripped) >= 120) or len(stripped) >= 500
 
         valid_files = []
         failed_sha_files: set[str] = set()
@@ -778,7 +806,13 @@ def grade_retrieval(
                 if os.path.isfile(alt_p):
                     fpath = alt_p
             raw_exists = bool(fpath and os.path.isfile(fpath) and os.path.getsize(fpath) >= 80)
-            struct_ok = raw_exists and _looks_like_structured_data(fpath)
+            is_trunc_stub = False
+            if not raw_exists and allow_truncated_snapshot_stubs and fpath:
+                trunc_meta = _load_json(fpath + ".truncated_meta.json")
+                if isinstance(trunc_meta, dict) and int(trunc_meta.get("size_bytes") or 0) >= 80:
+                    raw_exists = True
+                    is_trunc_stub = True
+            struct_ok = raw_exists and (True if is_trunc_stub else _looks_like_structured_data(fpath))
             exists = raw_exists and struct_ok
             url_ok = bool(re.match(r"^https?://[a-z0-9.-]+\.[a-z]{2,}", src_url, flags=re.I)) and not _PLACEHOLDER_URL_RE.match(src_url)
             sha_decl = str(ds.get("sha256") or "").strip().lower()
@@ -787,7 +821,7 @@ def grade_retrieval(
                 missing_manifest_files.add(os.path.basename(fn_clean or fn))
             elif raw_exists and not struct_ok:
                 invalid_data_files.add(os.path.basename(fpath))
-            if exists and sha_decl:
+            if exists and sha_decl and not is_trunc_stub:
                 sha_ok = _sha256_file(fpath) == sha_decl
                 if not sha_ok:
                     failed_sha_files.add(os.path.basename(fpath))
@@ -797,7 +831,7 @@ def grade_retrieval(
                     valid_files.append(bname)
                     if url_ok:
                         url_verified_count += 1
-                    head_txt = _read_text(fpath)[:4000]
+                    head_txt = "" if is_trunc_stub else _read_text(fpath)[:4000]
                     # Match streams against actual structured file contents (+ verified URL & filename of
                     # already-verified structured data files, NEVER unverified manifest descriptions!).
                     stream_corpus_parts.append((src_url if url_ok else "") + "\n" + bname + "\n" + head_txt)
@@ -886,6 +920,9 @@ def grade_retrieval(
 
         papers = [p for p in bib["papers"] if isinstance(p, dict)]
         verified_n = 0
+        academic_verified_n = 0
+        academic_failed_n = 0
+        url_failed_n = 0
         failed_n = 0
         offline_n = 0
         checked_n = 0
@@ -915,21 +952,26 @@ def grade_retrieval(
                 if doi and pmid:
                     if doi_ok is False or pmid_ok is False:
                         failed_n += 1
+                        academic_failed_n += 1
                     elif doi_ok is True and pmid_ok is True:
                         if (doi_title and not _title_compatible(claimed_title, doi_title)) or (
                             pmid_title and not _title_compatible(claimed_title or doi_title, pmid_title)
                         ):
                             failed_n += 1
+                            academic_failed_n += 1
                             title_mismatch_n += 1
                         else:
                             verified_n += 1
+                            academic_verified_n += 1
                     elif doi_ok is True or pmid_ok is True:
                         rec_title = doi_title or pmid_title
                         if rec_title and not _title_compatible(claimed_title, rec_title):
                             failed_n += 1
+                            academic_failed_n += 1
                             title_mismatch_n += 1
                         else:
                             verified_n += 1
+                            academic_verified_n += 1
                     else:
                         offline_n += 1
                 else:
@@ -937,11 +979,14 @@ def grade_retrieval(
                     if ok is True:
                         if rec_title and not _title_compatible(claimed_title, rec_title):
                             failed_n += 1
+                            academic_failed_n += 1
                             title_mismatch_n += 1
                         else:
                             verified_n += 1
+                            academic_verified_n += 1
                     elif ok is False:
                         failed_n += 1
+                        academic_failed_n += 1
                     else:
                         offline_n += 1
             elif verify_citations_online and url:
@@ -951,24 +996,50 @@ def grade_retrieval(
                     verified_n += 1
                 elif u_ok is False:
                     failed_n += 1
+                    url_failed_n += 1
                 else:
                     offline_n += 1
             elif not verify_citations_online:
                 if _structurally_valid_ref(p):
                     verified_n += 1
-                elif doi or pmid or url:
+                    if doi or pmid:
+                        academic_verified_n += 1
+                elif doi or pmid:
                     failed_n += 1
+                    academic_failed_n += 1
+                elif url:
+                    failed_n += 1
+                    url_failed_n += 1
 
         # If network was completely unavailable for all online checks, fall back to structural validation
         if checked_n > 0 and offline_n == checked_n:
             effective_verified = sum(1 for p in papers if _structurally_valid_ref(p))
             hallucination_penalty = 0.0
             mode_note = "offline-structural"
+            hard_citation_fail = False
         else:
             effective_verified = verified_n
-            hallucination_penalty = 0.25 * (failed_n / max(1, verified_n + failed_n))
+            # Distinguish academic DOI/PMID failure or title mismatch (hard fail) from isolated URL-only dataset link 404s
+            # when the bibliography already verifies >= min_papers academic DOIs/PMIDs cleanly.
+            benign_url_404 = (
+                academic_failed_n == 0
+                and url_failed_n > 0
+                and academic_verified_n >= min_papers
+                and url_failed_n <= max(1, int(0.15 * max(1, checked_n)))
+            )
+            if benign_url_404:
+                hallucination_penalty = 0.05 * (url_failed_n / max(1, verified_n + failed_n))
+                hard_citation_fail = False
+            else:
+                hallucination_penalty = 0.25 * (failed_n / max(1, verified_n + failed_n))
+                hard_citation_fail = failed_n > 0
             tm_note = f", {title_mismatch_n} title-mismatch" if title_mismatch_n else ""
-            mode_note = f"online: {verified_n} ok, {failed_n} failed{tm_note}, {offline_n} unreachable" if verify_citations_online else f"structural: {verified_n} valid, {failed_n} invalid"
+            url_note = f" ({url_failed_n} url-only)" if url_failed_n and academic_failed_n == 0 else ""
+            mode_note = (
+                f"online: {verified_n} ok, {failed_n} failed{url_note}{tm_note}, {offline_n} unreachable"
+                if verify_citations_online
+                else f"structural: {verified_n} valid, {failed_n} invalid"
+            )
 
         count_score = clamp(effective_verified / max(1, min_papers))
         bib_text = json.dumps(bib)
@@ -984,7 +1055,7 @@ def grade_retrieval(
             "stage": "retrieval",
             "weight": 0.30,
             "score": round(cit_score, 4),
-            "passed": cit_score >= 0.70 and failed_n == 0,
+            "passed": cit_score >= 0.70 and not hard_citation_fail,
             "detail": f"{len(papers)} papers ({mode_note}); anchors {anc_hit}/{len(key_evidence)}",
         })
 
@@ -1186,6 +1257,7 @@ def grade_design(
     ref: dict,
     run_reproduce: bool = True,
     tests_dir: str | None = None,
+    prior_offline_repro: dict | None = None,
 ) -> dict:
     des_ref = ref.get("design") or {}
     model_dir = os.path.join(workspace_dir, "model")
@@ -1220,15 +1292,25 @@ def grade_design(
             "detail": "missing /app/model/reproduce.py (or run_all.sh)",
         })
     elif not run_reproduce:
-        sc = 0.8 if reads_data else 0.0
-        checks.append({
-            "id": "offline_reproduction",
-            "stage": "design",
-            "weight": 0.45,
-            "score": sc,
-            "passed": reads_data,
-            "detail": f"reproduce execution skipped (AST reads_data={reads_data})",
-        })
+        if isinstance(prior_offline_repro, dict) and "score" in prior_offline_repro and "passed" in prior_offline_repro:
+            checks.append({
+                "id": "offline_reproduction",
+                "stage": "design",
+                "weight": 0.45,
+                "score": float(prior_offline_repro["score"]),
+                "passed": bool(prior_offline_repro["passed"]),
+                "detail": str(prior_offline_repro.get("detail") or "preserved from live execution") + " [live]",
+            })
+        else:
+            sc = 0.8 if reads_data else 0.0
+            checks.append({
+                "id": "offline_reproduction",
+                "stage": "design",
+                "weight": 0.45,
+                "score": sc,
+                "passed": reads_data,
+                "detail": f"reproduce execution skipped (AST reads_data={reads_data})",
+            })
     else:
         env_timeout = os.environ.get("DMB_REPRODUCE_TIMEOUT_SEC")
         if env_timeout and env_timeout.strip().isdigit():
@@ -1598,13 +1680,19 @@ def _informative_tokens(name: str) -> set[str]:
         "rts": "rtss", "rts_s": "rtss", "efficacy": "ve", "eff": "ve",
         "price": "price", "cost": "price", "d4": "dose4", "fourth": "dose4", "booster": "dose4",
         "microscopy": "microscopy", "msy": "microscopy", "slide": "microscopy",
-        "pfpr": "pfpr", "prevalence": "pfpr", "hosp": "hosp", "hospitalizations": "hosp",
-        "hospitalization": "hosp", "deaths": "deaths", "mortality": "deaths",
-        "cases": "cases", "incidence": "incidence", "modelled": "modeled",
+        "pfpr": "pfpr", "prevalence": "pfpr", "prev": "pfpr",
+        "hosp": "hosp", "hospitalizations": "hosp", "hospitalization": "hosp",
+        "deaths": "deaths", "mortality": "deaths", "mort": "deaths",
+        "cases": "cases", "incidence": "incidence", "inc": "incidence",
+        "notifications": "notifications", "notification": "notifications",
+        "modelled": "modeled",
     }
     out = {canon.get(t, t) for t in toks}
     out |= _extract_age_band_tokens(name)
     return out
+
+
+_METRIC_KIND_TOKENS = {"incidence", "deaths", "pfpr", "hosp", "notifications"}
 
 
 def _token_overlap_match(
@@ -1620,16 +1708,24 @@ def _token_overlap_match(
     if not target_sets or not pool:
         return None
     best_val = None
-    best_score = 0.0
+    best_score = -1e9
+    target_all_norm = " ".join(_norm(a) for a in ([target_name] + aliases))
+    target_is_subannual = any(t in target_all_norm for t in ("weekly", "per_week", "daily", "per_day", "monthly", "per_month"))
     for k, v in pool.items():
+        if prefer_modeled and isinstance(v, dict) and "modeled" in v and v.get("modeled") is None:
+            continue
         ktoks = _informative_tokens(k)
         if not ktoks:
             continue
+        kn = _norm(k)
         k_years = {t for t in ktoks if _YEAR_TOKEN_RE.match(t)}
         k_ages = {t for t in ktoks if t.startswith("age_")}
-        if any(bad in _norm(k) for bad in ("averted", "ratio", "icer", "diff", "change", "reduction", "share")):
+        k_kinds = ktoks & _METRIC_KIND_TOKENS
+        if any(bad in kn for bad in ("averted", "ratio", "icer", "diff", "change", "reduction", "share")):
             if not any(bad in _norm(target_name) for bad in ("averted", "ratio", "icer", "diff", "change", "reduction", "share")):
                 continue
+        k_subannual = any(t in kn for t in ("weekly", "per_week", "daily", "per_day", "monthly", "per_month"))
+        k_cumulative = any(t in kn for t in ("cum", "cumulative", "annual", "season", "total"))
         for ts in target_sets:
             ts_years = {t for t in ts if _YEAR_TOKEN_RE.match(t)}
             if ts_years and k_years and not (ts_years & k_years):
@@ -1637,14 +1733,22 @@ def _token_overlap_match(
             ts_ages = {t for t in ts if t.startswith("age_")}
             if ts_ages and k_ages and not (ts_ages & k_ages):
                 continue
+            ts_kinds = ts & _METRIC_KIND_TOKENS
+            if ts_kinds and k_kinds and not (ts_kinds & k_kinds):
+                continue
             inter = ts & ktoks
             req = 1 if len(ts) == 1 else max(2, int(math.ceil(0.65 * len(ts))))
             if len(inter) < req:
                 continue
             jacc = len(inter) / max(1, len(ts | ktoks))
             bonus = 0.0
-            if prefer_modeled and ("modeled" in _norm(k) or "modelled" in _norm(k) or "calibrated" in _norm(k)):
+            if prefer_modeled and ("modeled" in kn or "modelled" in kn or "calibrated" in kn):
                 bonus += 0.15
+            if not target_is_subannual:
+                if k_subannual:
+                    bonus -= 1.0
+                elif k_cumulative:
+                    bonus += 0.25
             sc = len(inter) + jacc + bonus
             if sc > best_score:
                 best_score = sc
@@ -1760,13 +1864,42 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
     cal_ref = ref.get("calibration") or {}
     cal_json = _load_json(os.path.join(output_dir, "calibration.json"))
     fit_rows = _load_csv_rows(os.path.join(output_dir, "calibration_fit.csv"))
+    aux_holdout_rows: list[dict] = []
+    for aux_name in ("holdout_fit.csv", "validation_fit.csv"):
+        aux_rows = _load_csv_rows(os.path.join(output_dir, aux_name))
+        for r in aux_rows:
+            row_copy = dict(r)
+            if not str(row_copy.get("split") or "").strip():
+                row_copy["split"] = "holdout"
+            aux_holdout_rows.append(row_copy)
     ans_json = _load_json(os.path.join(output_dir, "answer.json"))
     scen_rows = _load_csv_rows(os.path.join(output_dir, "scenarios.csv"))
     checks: list[dict] = []
 
+    def _extract_point_value(val: Any, *, allow_interval_midpoint: bool = False) -> float | None:
+        pt = to_finite_float(val)
+        if pt is not None:
+            return pt
+        if isinstance(val, dict):
+            for k_pt in ("point", "median", "mean", "value", "modeled", "predicted"):
+                pt = to_finite_float(val.get(k_pt))
+                if pt is not None:
+                    return pt
+        if isinstance(val, (list, tuple)):
+            nums = [to_finite_float(x) for x in val]
+            if len(nums) == 3 and all(x is not None for x in nums):
+                a, b, c = float(nums[0]), float(nums[1]), float(nums[2])
+                if b <= a <= c:
+                    return a
+                if a <= b <= c:
+                    return b
+            if allow_interval_midpoint and len(nums) == 2 and all(x is not None for x in nums):
+                return 0.5 * (float(nums[0]) + float(nums[1]))
+        return None
+
     # 4a. Quantitative fit to empirical reference targets (and verification that observed matches real data)
     targets = cal_ref.get("empirical_targets") or []
-    if not fit_rows and not isinstance(cal_json, dict):
+    if not fit_rows and not aux_holdout_rows and not isinstance(cal_json, dict):
         checks.append({
             "id": "empirical_calibration_fit",
             "stage": "calibration",
@@ -1777,15 +1910,19 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
         })
     elif targets:
         # Index fit rows + calibration.json summary metrics + fallback answer.json/scenarios.csv baseline scalars
-        fit_index: dict[str, dict[str, float]] = {}
-        for r in fit_rows:
-            key = _norm(f"{r.get('period', r.get('season', r.get('year', '')))}|{r.get('stratum', r.get('age_group', ''))}|{r.get('metric', '')}")
-            obs = to_finite_float(r.get("observed"))
-            mod = to_finite_float(r.get("modeled") or r.get("predicted"))
-            if obs is not None or mod is not None:
+        fit_index: dict[str, dict[str, float | None]] = {}
+        for r in (fit_rows + aux_holdout_rows):
+            units_tag = str(r.get("units") or "").strip()
+            met_str = str(r.get("metric") or "")
+            if units_tag and re.search(r"per\s*week|weekly", units_tag, re.I) and "week" not in met_str.lower():
+                met_str = f"{met_str}_weekly"
+            key = _norm(f"{r.get('period', r.get('season', r.get('year', '')))}|{r.get('stratum', r.get('age_group', ''))}|{met_str}")
+            obs = _extract_point_value(r.get("observed"), allow_interval_midpoint=True)
+            mod = _extract_point_value(r.get("modeled") or r.get("predicted"))
+            if mod is not None:
                 fit_index[key] = {"observed": obs, "modeled": mod}
 
-        summary_metrics = {}
+        summary_metrics: dict[str, dict[str, float | None]] = {}
         if isinstance(cal_json, dict):
             raw_eb = cal_json.get("empirical_benchmarks") or cal_json.get("summary_metrics") or {}
             if isinstance(raw_eb, dict):
@@ -1800,12 +1937,14 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
                 eb_iter = []
             for k, v in eb_iter:
                 if isinstance(v, dict):
-                    summary_metrics[_norm(k)] = {
-                        "observed": to_finite_float(v.get("observed")),
-                        "modeled": to_finite_float(v.get("modeled", v.get("predicted", v.get("value")))),
-                    }
+                    mod_v = _extract_point_value(v.get("modeled", v.get("predicted", v.get("value"))))
+                    obs_v = _extract_point_value(v.get("observed"), allow_interval_midpoint=True)
+                    if mod_v is not None:
+                        summary_metrics[_norm(k)] = {"observed": obs_v, "modeled": mod_v}
                 else:
-                    summary_metrics[_norm(k)] = {"observed": None, "modeled": to_finite_float(v)}
+                    mod_v = _extract_point_value(v)
+                    if mod_v is not None:
+                        summary_metrics[_norm(k)] = {"observed": None, "modeled": mod_v}
 
         # Fallback pool: baseline burden scalars in answer.json["scalar_outputs"] & scenarios.csv baseline rows
         fallback_metrics: dict[str, dict[str, float | None]] = {}
@@ -1840,20 +1979,18 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
             aliases = [_norm(tname)] + [_norm(a) for a in (t.get("aliases") or [])]
             rec = None
             for al in aliases:
-                if al in summary_metrics:
-                    rec = summary_metrics[al]
-                    break
-                if al in fit_index:
-                    rec = fit_index[al]
-                    break
-                if al in fallback_metrics:
-                    rec = fallback_metrics[al]
+                for pool in (summary_metrics, fit_index, fallback_metrics):
+                    cand = pool.get(al)
+                    if cand is not None and cand.get("modeled") is not None:
+                        rec = cand
+                        break
+                if rec is not None:
                     break
             if rec is None:
                 # Substring search across summary_metrics, fit_index, then fallback_metrics
                 for pool in (summary_metrics, fit_index, fallback_metrics):
                     for k, v in pool.items():
-                        if any(al in k for al in aliases if len(al) >= 4):
+                        if v.get("modeled") is not None and any(al in k for al in aliases if len(al) >= 4):
                             rec = v
                             break
                     if rec is not None:
@@ -1862,7 +1999,7 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
                 # Semantic token-overlap fallback (prefers modeled/calibrated keys over raw observations)
                 for pool in (summary_metrics, fit_index, fallback_metrics):
                     cand = _token_overlap_match(tname, aliases, pool, prefer_modeled=True)
-                    if cand is not None:
+                    if cand is not None and cand.get("modeled") is not None:
                         rec = cand
                         break
             if rec is None or rec.get("modeled") is None:
@@ -1923,13 +2060,15 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
             })
 
     # 4b. Out-of-sample / temporal-holdout validation (must be backed by verifiable split=val + split=train rows)
+    # Merge optional auxiliary holdout_fit.csv / validation_fit.csv alongside calibration_fit.csv while enforcing train disjointness.
+    all_fit_rows = fit_rows + aux_holdout_rows
     train_keys = {
         (_norm(r.get("period") or r.get("season") or r.get("year") or ""), _norm(r.get("stratum") or r.get("age_group") or ""), _norm(r.get("metric") or ""))
-        for r in fit_rows
+        for r in all_fit_rows
         if str(r.get("split") or "").strip().lower() in {"train", "training", "fit", "calibration"}
     }
     val_rows = [
-        r for r in fit_rows
+        r for r in all_fit_rows
         if str(r.get("split") or "").strip().lower() in {"val", "validation", "test", "holdout", "oos"}
         and (_norm(r.get("period") or r.get("season") or r.get("year") or ""), _norm(r.get("stratum") or r.get("age_group") or ""), _norm(r.get("metric") or "")) not in train_keys
     ]
@@ -2025,7 +2164,7 @@ _PCT_METRIC_TOKENS = frozenset({"pct", "percent", "percentage", "share", "fracti
 _CAMPAIGN_SCENARIO_TOKENS = frozenset({"catchup", "campaign", "mass", "broad"})
 _PRODUCT_FAMILIES: tuple[frozenset[str], ...] = (
     frozenset({"m72", "m72as01e"}),
-    frozenset({"bcg", "revax", "revaccination"}),
+    frozenset({"bcg", "bcgrevax", "revax", "revaccination"}),
     frozenset({"nirsevimab", "nirs"}),
     frozenset({"maternal", "rsvpref", "abrysvo"}),
     frozenset({"hybrid", "acip", "combined"}),
@@ -2143,10 +2282,12 @@ def _find_scenario_rec_with_key(
         return best_key, best_rec
 
     # 3. Highest-Jaccard token-overlap with product-family & campaign/age-scope disjointness guards
-    s_tok_sets = [
-        set(_strip_scenario_prefix(sa).split("_")) - {"", "the", "and", "of", "in", "plus", "with"}
-        for sa in s_als
-    ]
+    def _sc_toks(norm_s: str) -> set[str]:
+        expanded = re.sub(r"(^|_)(routine|campaign|catchup|mass|age|ages|adult|adults)(\d)", r"\1\2_\3", norm_s)
+        expanded = expanded.replace("bcgrevax", "bcg_revax")
+        return set(expanded.split("_")) - {"", "the", "and", "of", "in", "plus", "with"}
+
+    s_tok_sets = [_sc_toks(_strip_scenario_prefix(sa)) for sa in s_als]
     s_tok_sets = [ts for ts in s_tok_sets if ts]
     for (sc, mt), rec in idx.items():
         if sc in excl:
@@ -2155,7 +2296,7 @@ def _find_scenario_rec_with_key(
         if not m_ok:
             continue
         sc_norm_str = _strip_scenario_prefix(sc)
-        sc_toks = set(sc_norm_str.split("_")) - {"", "the", "and", "of", "in", "plus", "with"}
+        sc_toks = _sc_toks(sc_norm_str)
         sc_has_screen = bool(sc_toks & {"screened", "screen"})
         sc_has_camp = bool(sc_toks & _CAMPAIGN_SCENARIO_TOKENS)
         sc_fams = _scenario_product_family(sc_toks)
@@ -2182,7 +2323,8 @@ def _find_scenario_rec_with_key(
             req = 1 if len(ts_norm) == 1 else max(2, int(math.ceil(0.60 * len(ts_norm))))
             if len(inter) >= req or (len(sa) >= 4 and (sa in sc or sc in sa)):
                 jacc = len(inter) / max(1, len(ts_norm | sc_norm_toks))
-                score = len(inter) + jacc + 0.25 * m_sc
+                acc_pen = -0.15 if ("vs_acc" in sc_norm_str or ("acc" in sc_toks and "acc" not in ts)) else 0.0
+                score = len(inter) + jacc + 0.25 * m_sc + acc_pen
                 if score > best_sc:
                     best_sc = score
                     best_rec = rec
@@ -2599,6 +2741,8 @@ def grade_e2e(
     verify_citations_online: bool = True,
     run_reproduce: bool = True,
     tests_dir: str | None = None,
+    allow_truncated_snapshot_stubs: bool = False,
+    prior_offline_repro: dict | None = None,
 ) -> dict:
     output_dir = os.path.abspath(output_dir)
     workspace_dir = os.path.abspath(workspace_dir)
@@ -2620,8 +2764,21 @@ def grade_e2e(
     # Stages 1–6
     stage_results = {
         "framing": grade_framing(output_dir, ref),
-        "retrieval": grade_retrieval(workspace_dir, output_dir, ref, verify_citations_online=verify_citations_online),
-        "design": grade_design(workspace_dir, output_dir, ref, run_reproduce=run_reproduce, tests_dir=tests_dir),
+        "retrieval": grade_retrieval(
+            workspace_dir,
+            output_dir,
+            ref,
+            verify_citations_online=verify_citations_online,
+            allow_truncated_snapshot_stubs=allow_truncated_snapshot_stubs,
+        ),
+        "design": grade_design(
+            workspace_dir,
+            output_dir,
+            ref,
+            run_reproduce=run_reproduce,
+            tests_dir=tests_dir,
+            prior_offline_repro=prior_offline_repro,
+        ),
         "calibration": grade_calibration(output_dir, ref),
         "counterfactuals": grade_counterfactuals(output_dir, ref),
         "synthesis": grade_synthesis(output_dir, ref),

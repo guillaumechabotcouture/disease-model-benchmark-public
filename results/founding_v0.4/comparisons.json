@@ -1,0 +1,239 @@
+{
+  "pareto_7task": [
+    {
+      "arm": "bare-opus-5-5",
+      "mean_metric": 0.9921,
+      "mean_cost_usd": 1.9886,
+      "quality_per_usd": 0.498894,
+      "pareto_optimal": true,
+      "dominated_by": []
+    },
+    {
+      "arm": "prompted-opus-5-5",
+      "mean_metric": 0.9523,
+      "mean_cost_usd": 2.9679,
+      "quality_per_usd": 0.320867,
+      "pareto_optimal": false,
+      "dominated_by": [
+        "bare-opus-5-5"
+      ]
+    },
+    {
+      "arm": "openhands-opus-5-5",
+      "mean_metric": 0.9359,
+      "mean_cost_usd": 4.9702,
+      "quality_per_usd": 0.188302,
+      "pareto_optimal": false,
+      "dominated_by": [
+        "bare-opus-5-5",
+        "prompted-opus-5-5"
+      ]
+    },
+    {
+      "arm": "bare-gpt-6.2-sol",
+      "mean_metric": 0.6447,
+      "mean_cost_usd": 0.1003,
+      "quality_per_usd": 6.427717,
+      "pareto_optimal": true,
+      "dominated_by": []
+    },
+    {
+      "arm": "prompted-gpt-6.2-sol",
+      "mean_metric": 0.6461,
+      "mean_cost_usd": 0.1341,
+      "quality_per_usd": 4.818046,
+      "pareto_optimal": true,
+      "dominated_by": []
+    }
+  ],
+  "pairs": [
+    {
+      "arm_a": "bare-opus-5-5",
+      "arm_b": "prompted-opus-5-5",
+      "n_paired": 7,
+      "tasks": [
+        "cholera-reactive-alloc",
+        "flu-vaccine-indirect",
+        "tb-acf-screening",
+        "arbovirus-nowcast-scope",
+        "example-synthetic-abstention",
+        "e2e-us-rsv-infant-prevention",
+        "tier3-india-tb-vaccine-strategy"
+      ],
+      "mean_a": 0.9921,
+      "mean_b": 0.9523,
+      "mean_delta_b_minus_a": -0.0399,
+      "bootstrap_ci_95": [
+        -0.124,
+        0.0038
+      ],
+      "bootstrap_p": 0.5944,
+      "wilcoxon_p": 0.875,
+      "mcnemar_pass_a": 1.0,
+      "mcnemar_pass_b": 0.8571,
+      "mcnemar_p": 1.0,
+      "mean_cost_a": 1.9886,
+      "mean_cost_b": 2.9679,
+      "cost_delta_ci_95": [
+        0.2591,
+        1.8351
+      ]
+    },
+    {
+      "arm_a": "bare-opus-5-5",
+      "arm_b": "openhands-opus-5-5",
+      "n_paired": 7,
+      "tasks": [
+        "cholera-reactive-alloc",
+        "flu-vaccine-indirect",
+        "tb-acf-screening",
+        "arbovirus-nowcast-scope",
+        "example-synthetic-abstention",
+        "e2e-us-rsv-infant-prevention",
+        "tier3-india-tb-vaccine-strategy"
+      ],
+      "mean_a": 0.9921,
+      "mean_b": 0.9359,
+      "mean_delta_b_minus_a": -0.0562,
+      "bootstrap_ci_95": [
+        -0.1394,
+        -0.0037
+      ],
+      "bootstrap_p": 0.0924,
+      "wilcoxon_p": 0.25,
+      "mcnemar_pass_a": 1.0,
+      "mcnemar_pass_b": 0.8571,
+      "mcnemar_p": 1.0,
+      "mean_cost_a": 1.9886,
+      "mean_cost_b": 4.9702,
+      "cost_delta_ci_95": [
+        0.8635,
+        5.8279
+      ]
+    },
+    {
+      "arm_a": "bare-gpt-6.2-sol",
+      "arm_b": "bare-opus-5-5",
+      "n_paired": 7,
+      "tasks": [
+        "cholera-reactive-alloc",
+        "flu-vaccine-indirect",
+        "tb-acf-screening",
+        "arbovirus-nowcast-scope",
+        "example-synthetic-abstention",
+        "e2e-us-rsv-infant-prevention",
+        "tier3-india-tb-vaccine-strategy"
+      ],
+      "mean_a": 0.6447,
+      "mean_b": 0.9921,
+      "mean_delta_b_minus_a": 0.3474,
+      "bootstrap_ci_95": [
+        0.1213,
+        0.604
+      ],
+      "bootstrap_p": 0.0044,
+      "wilcoxon_p": 0.0156,
+      "mcnemar_pass_a": 0.4286,
+      "mcnemar_pass_b": 1.0,
+      "mcnemar_p": 0.125,
+      "mean_cost_a": 0.1003,
+      "mean_cost_b": 1.9886,
+      "cost_delta_ci_95": [
+        0.2791,
+        4.0473
+      ]
+    },
+    {
+      "arm_a": "bare-gpt-6.2-sol",
+      "arm_b": "prompted-gpt-6.2-sol",
+      "n_paired": 7,
+      "tasks": [
+        "cholera-reactive-alloc",
+        "flu-vaccine-indirect",
+        "tb-acf-screening",
+        "arbovirus-nowcast-scope",
+        "example-synthetic-abstention",
+        "e2e-us-rsv-infant-prevention",
+        "tier3-india-tb-vaccine-strategy"
+      ],
+      "mean_a": 0.6447,
+      "mean_b": 0.6461,
+      "mean_delta_b_minus_a": 0.0014,
+      "bootstrap_ci_95": [
+        -0.1355,
+        0.1198
+      ],
+      "bootstrap_p": 0.969,
+      "wilcoxon_p": 0.625,
+      "mcnemar_pass_a": 0.4286,
+      "mcnemar_pass_b": 0.5714,
+      "mcnemar_p": 1.0,
+      "mean_cost_a": 0.1003,
+      "mean_cost_b": 0.1341,
+      "cost_delta_ci_95": [
+        -0.0128,
+        0.0958
+      ]
+    },
+    {
+      "arm_a": "bare-codex",
+      "arm_b": "bare-gpt-6.2-sol",
+      "n_paired": 5,
+      "tasks": [
+        "cholera-reactive-alloc",
+        "flu-vaccine-indirect",
+        "tb-acf-screening",
+        "arbovirus-nowcast-scope",
+        "example-synthetic-abstention"
+      ],
+      "mean_a": 0.7037,
+      "mean_b": 0.7646,
+      "mean_delta_b_minus_a": 0.0609,
+      "bootstrap_ci_95": [
+        -0.006,
+        0.1277
+      ],
+      "bootstrap_p": 0.0773,
+      "wilcoxon_p": 0.3125,
+      "mcnemar_pass_a": 0.6,
+      "mcnemar_pass_b": 0.6,
+      "mcnemar_p": 1.0,
+      "mean_cost_a": 0.312,
+      "mean_cost_b": 0.0832,
+      "cost_delta_ci_95": [
+        -0.3437,
+        -0.1279
+      ]
+    },
+    {
+      "arm_a": "bare-claude",
+      "arm_b": "bare-opus-5-5",
+      "n_paired": 5,
+      "tasks": [
+        "cholera-reactive-alloc",
+        "flu-vaccine-indirect",
+        "tb-acf-screening",
+        "arbovirus-nowcast-scope",
+        "example-synthetic-abstention"
+      ],
+      "mean_a": 0.6058,
+      "mean_b": 0.994,
+      "mean_delta_b_minus_a": 0.3882,
+      "bootstrap_ci_95": [
+        0.031,
+        0.7572
+      ],
+      "bootstrap_p": 0.022,
+      "wilcoxon_p": 0.125,
+      "mcnemar_pass_a": 0.6,
+      "mcnemar_pass_b": 1.0,
+      "mcnemar_p": 0.5,
+      "mean_cost_a": 0.8781,
+      "mean_cost_b": 0.3831,
+      "cost_delta_ci_95": [
+        -0.5847,
+        -0.3838
+      ]
+    }
+  ]
+}
