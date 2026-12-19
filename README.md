@@ -1,5 +1,8 @@
 # Disease Model Benchmark (DMB)
 
+[![CI](https://github.com/guillaumechabotcouture/disease-model-benchmark-public/actions/workflows/ci.yml/badge.svg)](https://github.com/guillaumechabotcouture/disease-model-benchmark-public/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 **An open, scaffold-agnostic evaluation harness, grading suite, fair-baseline toolkit, and 7 representative example tasks for benchmarking frontier AI agents, external scientific harnesses, and multi-agent systems on end-to-end infectious disease modeling.**
 
 Built on [**Harbor**](https://harborframework.com) containers, DMB evaluates whether standalone CLI agents (`claude-code`, `codex`, `gemini-cli`), prompted domain baselines, and specialized modeling systems (`modeling-agentic`) can execute the full scientific epidemiological workflow: **surveillance data forensics → live literature & data retrieval → mechanistic model implementation → empirical calibration & holdout validation → counterfactual policy analysis & uncertainty quantification → honest abstention under non-identifiability or falsification**.
