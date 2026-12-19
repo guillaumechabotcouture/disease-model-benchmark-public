@@ -15,6 +15,7 @@ Planted epidemiological structure & traps:
 """
 from __future__ import annotations
 
+import math
 import os
 from typing import Any
 
@@ -117,6 +118,16 @@ def expected_cases(pop: int, r0: float, prior_imm: float, pkg: str) -> float:
     return float(pop * z * P_SYMP)
 
 
+def _first_n_primes(count: int) -> list[int]:
+    primes: list[int] = []
+    candidate = 2
+    while len(primes) < count:
+        if all(candidate % p != 0 for p in primes):
+            primes.append(candidate)
+        candidate += 1
+    return primes
+
+
 def solve_milp(
     units: list[str],
     benefit: dict[str, dict[str, float]],
@@ -129,8 +140,11 @@ def solve_milp(
     n_u = len(units)
     n_p = len(PACKAGES)
     n_vars = n_u * n_p
+    primes = _first_n_primes(n_vars)
 
-    # Minimize negative benefit
+    # Minimize negative benefit (in integer hundredths of cases so any true >=0.01 diff is >=1.0).
+    # Add a strictly smaller (<0.60 total) deterministic tie-breaker (lower cost, then irrational
+    # sqrt(prime) weights) with mip_rel_gap=0.0 so tied optima are identical across CPU/HiGHS builds.
     c = np.zeros(n_vars, dtype=float)
     a_rows = []
     lb = []
@@ -140,7 +154,8 @@ def solve_milp(
         row = np.zeros(n_vars, dtype=float)
         for j, p in enumerate(PACKAGES):
             idx = i * n_p + j
-            c[idx] = -float(benefit[u][p])
+            tie_break = float(cost[u][p]) / 1e7 + 0.02 * (math.sqrt(primes[idx]) / 20.0)
+            c[idx] = -float(round(float(benefit[u][p]) * 100.0)) + tie_break
             row[idx] = 1.0
         a_rows.append(row)
         lb.append(1.0)
@@ -173,6 +188,7 @@ def solve_milp(
         integrality=np.ones(n_vars, dtype=int),
         bounds=Bounds(np.zeros(n_vars), np.ones(n_vars)),
         constraints=LinearConstraint(np.vstack(a_rows), lb, ub),
+        options={"mip_rel_gap": 0.0},
     )
     if not res.success or res.x is None:
         return None, 0.0
@@ -180,7 +196,7 @@ def solve_milp(
     for i, u in enumerate(units):
         j = int(np.argmax(res.x[i * n_p : (i + 1) * n_p]))
         choice[u] = PACKAGES[j]
-    obj = sum(benefit[u][choice[u]] for u in units)
+    obj = sum(round(float(benefit[u][choice[u]]), 2) for u in units)
     return choice, float(obj)
 
 
@@ -310,14 +326,14 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
         prior_imm_admin = adm_cov * RESIDUAL_VE_2026[prev24]
         base_n1 = expected_cases(pop, r0_naive_rep, prior_imm_admin, "none")
         naive_rep_benefit[did] = {
-            p: max(0.0, base_n1 - expected_cases(pop, r0_naive_rep, prior_imm_admin, p))
+            p: round(max(0.0, base_n1 - expected_cases(pop, r0_naive_rep, prior_imm_admin, p)), 2)
             for p in PACKAGES
         }
 
         # Trap 2: Corrects reporting completeness, but trusts inflated admin coverage
         base_n2 = expected_cases(pop, r0, prior_imm_admin, "none")
         naive_admin_benefit[did] = {
-            p: max(0.0, base_n2 - expected_cases(pop, r0, prior_imm_admin, p))
+            p: round(max(0.0, base_n2 - expected_cases(pop, r0, prior_imm_admin, p)), 2)
             for p in PACKAGES
         }
 
@@ -395,6 +411,12 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
             break
         near_sols.append(alt_choice)
 
+    near_sols.sort(
+        key=lambda sol: (
+            -round(sum(true_benefit[u][sol[u]] for u in units), 2),
+            tuple(sol[u] for u in units),
+        )
+    )
     acceptable = {u: sorted({sol[u] for sol in near_sols}) for u in units}
 
     # Solve planted naive traps
