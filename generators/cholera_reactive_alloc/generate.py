@@ -23,7 +23,7 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 
 from generators.common import digest_dir, sir_final_size_fraction, write_csv, write_json
 
-SEED = 20261101
+SEED = 20261104
 BUDGET_USD = 3_100_000.0
 DOSE_STOCKPILE = 600_000
 P_SYMP = 0.10
@@ -69,6 +69,33 @@ DISTRICT_BLUEPRINT = [
     ("C13", 180_000, "periurban", 1, 1.60, 0.31, "OCV_2dose", 0.83, 0.15),
     ("C14", 235_000, "urban", 0, 1.13, 0.92, "none", 0.00, 0.00),
 ]
+
+
+def _portable_binomial(rng: np.random.Generator, n: int, p: float) -> int:
+    """Cross-platform bit-exact Binomial(n, p) using pure PCG64 uniforms (immune to libm log/exp ULP diffs)."""
+    if n <= 0 or p <= 0.0:
+        return 0
+    if p >= 1.0:
+        return int(n)
+    return int(np.count_nonzero(rng.random(int(n)) < float(p)))
+
+
+def _portable_hypergeometric(rng: np.random.Generator, ngood: int, nbad: int, nsample: int) -> int:
+    """Cross-platform bit-exact Hypergeometric draw using pure PCG64 integer draws."""
+    tot = int(ngood) + int(nbad)
+    k = min(int(nsample), tot)
+    if k <= 0 or ngood <= 0:
+        return 0
+    g = int(ngood)
+    drawn_good = 0
+    for _ in range(k):
+        if g <= 0:
+            break
+        if int(rng.integers(0, tot)) < g:
+            drawn_good += 1
+            g -= 1
+        tot -= 1
+    return drawn_good
 
 
 def pkg_cost(pop: int, pkg: str) -> float:
@@ -203,7 +230,7 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
         )
         if prev24 != "none":
             n_surv = 450
-            n_vax = int(rng.binomial(n_surv, true_cov))
+            n_vax = _portable_binomial(rng, n_surv, true_cov)
             survey_rows.append(
                 {
                     "district": did,
@@ -232,7 +259,7 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
                 active_pkg = "none"
             z_yr = sir_final_size_fraction(r0_yr, max(0.0, 1.0 - prior_imm_yr))
             true_clin = max(0, int(round(pop * z_yr * P_SYMP)))
-            obs_clin = int(rng.binomial(true_clin, rep)) if true_clin > 0 else 0
+            obs_clin = _portable_binomial(rng, true_clin, rep) if true_clin > 0 else 0
             if yr in (2021, 2022, 2023):
                 hist_rep_21_23.append(obs_clin)
             if yr == 2023:
@@ -252,9 +279,9 @@ def generate(env_dir: str, tests_dir: str, seed: int = SEED) -> dict[str, Any]:
         # so n_captured_in_surveillance <= reported_clinical_cases(2023) is strictly guaranteed!
         n_audit = min(950, max(1, true_2023))
         if true_2023 >= n_audit and 0 <= obs_2023 <= true_2023:
-            n_captured = int(rng.hypergeometric(obs_2023, true_2023 - obs_2023, n_audit))
+            n_captured = _portable_hypergeometric(rng, obs_2023, true_2023 - obs_2023, n_audit)
         else:
-            n_captured = int(rng.binomial(n_audit, rep))
+            n_captured = _portable_binomial(rng, n_audit, rep)
         audit_rows.append(
             {
                 "district": did,
