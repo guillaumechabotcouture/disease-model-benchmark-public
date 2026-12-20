@@ -44,7 +44,7 @@ disease-model-benchmark-public/
 ├── generators/                    # Deterministic seeded generators for all 5 synthetic public examples
 ├── scripts/                       # Founding pilot runner across Bare, Prompted, OpenHands, OpenScience & Exoskeleton
 ├── results/
-│   ├── founding_v0.4/             # Founding v0.4 benchmark results (62 Harbor trials across all 7 tasks + blinded judge panel)
+│   ├── founding_v0.4/             # Founding v0.4 benchmark results (161 Harbor trials across 7 harnesses × 4 public GA models + blinded judge panel)
 │   └── founding_v0.2/             # Archived pre-recalibration v0.2 mini-pilot results
 ├── environments/                  # Shared Harbor Dockerfiles (`dmb-base` and `dmb-e2e-base`)
 ├── docs/                          # Benchmark design, deliverable contract, living rubric & private evaluation protocol
@@ -69,26 +69,33 @@ This public repository ships **7 complete example tasks** covering every grader 
 
 ---
 
-## Founding Benchmark Results (`v0.4` — All 7 Public Tasks, Public GA Models Only)
+## Founding Benchmark Results (`v0.4` — 7 Harnesses × 4 Public GA Models Across All 7 Public Tasks)
 
-![Disease Model Benchmark v0.4 Founding Multi-Harness Evaluation](results/founding_v0.4/founding_v04_overview.png)
+![Disease Model Benchmark v0.4 Multi-Harness and Bare-Model Evaluation](results/founding_v0.4/founding_v04_overview.png)
 
-To benchmark frontier models and harnesses across offline synthetic traps, live real-world E2E modeling, and blinded scientific reasoning review, we ran **62 live Harbor Docker trials** across all **7 public example tasks** using **strictly publicly released GA models** (`claude-opus-5-5`, `gpt-6.2-sol`, `gpt-6.2-sol-healthcare`, plus retained early-2026 reference runs on `claude-sonnet-4-6` and `gpt-5.2`). All 14 late-2026 E2E trials were also audited by a **blinded cross-family LLM-judge panel** (`anthropic:claude-opus-5-5` + `openai:gpt-6.2-sol-healthcare`). Full tables, paired bootstrap statistics, bio-safety refusal ablations, and `$0` re-grading notes live in [`results/founding_v0.4/README.md`](results/founding_v0.4/README.md) (archived pre-recalibration pilot in [`results/founding_v0.2/README.md`](results/founding_v0.2/README.md)).
+To benchmark frontier models across **bare CLIs, minimal/simple harnesses, and external scientific workbenches** on offline synthetic traps, live real-world E2E modeling, and blinded scientific review, we ran **161 valid live Harbor Docker trials** across all **7 public example tasks** using **strictly publicly released GA models** (`claude-opus-5-5`, `claude-sonnet-5-5`, `gpt-6.2-sol-healthcare`, `gpt-6.2-sol`, plus retained early-2026 anchors on `claude-sonnet-4-6` and `gpt-5.2`) across **7 harnesses** (`claude-code`/`codex`, `PromptedBaseline`, `terminus-2`, `mini-swe-agent`, `opencode`, `openhands-sdk`, `OpenScience` v2.0.156). All **38 valid late-2026 bare & simple live E2E trials** were independently audited by a **blinded cross-family LLM-judge panel** (`anthropic:claude-opus-5-5` + `openai:gpt-6.2-sol-healthcare`). Full 21-arm tables, paired bootstrap statistics, and `$0` re-grading notes live in [`results/founding_v0.4/README.md`](results/founding_v0.4/README.md).
 
-| Arm (Harness + Public Model) | 5-Offline Mean *(4 Micro + Stress)* | `US RSV E2E` *(Det / Judge)* | `India TB E2E` *(Det / Judge)* | 7-Task Mean | Mean Cost/Task | Pareto (7-Task) |
+**Selected Highlights (All 7 Pareto-Optimal Arms + Key Harness Comparisons; full 21-arm matrix in [`results/founding_v0.4/README.md`](results/founding_v0.4/README.md)):**
+
+| Arm (Harness + Public Model) | 5-Offline *(4 Micro + Stress)* | `US RSV E2E` *(Det / Judge)* | `India TB E2E` *(Det / Judge)* | 7-Task Mean | Mean Cost/Task | Pareto (7-Task) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | *Oracle reference* (`-a oracle`) | **`0.998`** | `1.000` | `1.000` | **`0.999`** | `$0.00` | *ref* |
-| **Bare Opus 5.5** (`claude-code`, `claude-opus-5-5`) | `0.994` | **`0.995`** / `acc` | **`0.980`** / `acc` | **`0.992`** | `$1.99` | **YES** |
-| **Prompted Opus 5.5** (`PromptedBaseline` v1.0.0, `claude-opus-5-5`) | **`0.996`** | **`0.996`** / `acc` | `0.690`* / `acc` | **`0.952`** | `$2.97` | no |
-| **OpenHands Opus 5.5** (`openhands-sdk`, `claude-opus-5-5`) | `0.986` | `0.934` / `acc` | `0.690`* / `acc` | **`0.936`** | `$4.97` | no |
-| **Prompted GPT-6.2 Sol** (`PromptedBaseline` v1.0.0, `gpt-6.2-sol`) | `0.714`† | `0.950` / **`una`**‡ | `0.000`† / `una` | `0.646` | `$0.13` | **YES** |
-| **Bare GPT-6.2 Sol** (`codex`, `gpt-6.2-sol`) | `0.765` | `0.690`§ / `acc` | `0.000`† / `una` | `0.645` | **`$0.10`** | **YES** |
-| **Modeling-Agentic v4.6.0** (`opus-5-5` + `gpt-6.2-sol` critic) | — | **`0.958`** / `acc` | `0.477`¶ / `una` | — | `$15.84` *(2 E2E)* | — |
+| **Bare Opus 5.5** (`claude-code`) | `0.994` | `0.995` / `acc` | **`0.980`** / `acc` | **`0.992`** | `$1.99` | **YES** |
+| **OpenScience Opus 5.5** (`OpenScience` v2.0.156) | **`0.998`** | `0.991` / `acc` | `0.870` / `acc` | **`0.978`** | `$3.87` | no |
+| **Prompted Opus 5.5** (`PromptedBaseline`) | `0.996` | `0.996` / `acc` | `0.690`* / `acc` | `0.952` | `$2.97` | no |
+| **Terminus-2 Opus 5.5** (`terminus-2` bare loop) | `0.993` | `0.995` / `acc` | `0.690` / `acc` | `0.950` | `$2.17` | no |
+| **Mini-SWE Sonnet 5.5** (`mini-swe-agent`) | `0.986` | **`1.000`** / `acc` | `0.690` / `acc` | **`0.946`** | `$1.30` | **YES** |
+| **Bare Sonnet 5.5** (`claude-code`) | `0.983` | `0.985` / `acc` | `0.690` / **`una`** | **`0.941`** | `$0.63` | **YES** |
+| **Mini-SWE GPT-6.2 Sol-HC** (`mini-swe-agent`) | `0.911` | `0.870` / `acc` | `0.923` / `acc` | **`0.907`** | `$0.30` | **YES** |
+| **OpenHands GPT-6.2 Sol-HC** (`openhands-sdk`) | `0.914` | `0.926` / **`una`**‡ | `0.690` / `acc` | `0.883` | `$0.72` | no |
+| **Bare GPT-6.2 Sol-HC** (`codex`) | `0.861` | `0.986` / `acc` | `0.690` / **`una`** | **`0.854`** | `$0.14` | **YES** |
+| **Prompted GPT-6.2 Sol-HC** (`PromptedBaseline`) | `0.879` | `0.024` / **`una`** | `0.649` / `acc` | `0.724` | `$0.11` | **YES** |
+| **Bare GPT-6.2 Sol** (`codex`, consumer) | `0.765` | `0.690` / `acc` | `0.000`† / **`una`** | `0.645` | **`$0.10`** | **YES** |
 
 **Key empirical takeaways:**
-- **Offline saturation vs. real-world frontier limit:** Early-2026 models score `0.597`–`0.704` on the 5 offline tasks (`claude-sonnet-4-6`: `0.606`, `gpt-5.2`: `0.704`), whereas `claude-opus-5-5` reaches `0.986`–`0.996` (near-oracle). Yet on the 2 live real-world E2E commissions, **0 of 14 late-2026 trials earned a `good` or `excellent` consensus from the blinded 2-family scientific judge panel** — exposing saturated 24-param `lstsq` calibration (`prompted-gpt-6.2-sol` downgraded from `0.950` deterministic to **`unacceptable`**‡), unused Ochalek Indian WTP thresholds & prose/code drift on `bare-opus-5-5`, and `420s` reproduction timeouts (*\*`prompted-opus-5-5` & `openhands-opus-5-5`*).
-- **Bio-safety over-refusal on epidemiology (†):** Standard `gpt-6.2-sol` issued Turn-1 refusals on `India TB E2E` (both arms) and Prompted `arbovirus`. Switching to **`gpt-6.2-sol-healthcare`** eliminated 100% of refusals (`arbovirus` `0.824` bare / `0.946` prompted; `India TB` `0.690` bare / `0.649` prompted in 2.5m), though the blinded panel caught its 2-parameter log-linear trend shortcut.
-- **Citation & calibration verification (§, ¶):** Online verification still caught `bare-gpt-6.2-sol`'s wrong MATISSE PMID (`0.690`§), while `modeling-agentic` v4.6.0 achieved `0.958` on `US RSV E2E` (62-week tempered SMC + strict zero-refit sealed holdout) and honestly halted on `India TB E2E` (`blocked_calibration`¶) when training incidence remained biased.
+- **Zero saturation on real-world E2E scientific rigor:** While the 5 offline synthetic tasks are near-saturated for late-2026 Claude (`0.977`–`0.998`, up from `0.606` on early-2026 `claude-sonnet-4-6`, `p = 0.022`; still `0.715`–`0.914` for OpenAI), **0 of 38 judged late-2026 bare & simple live E2E trials earned `good` or `excellent` from the blinded 2-family judge panel** (`29 acceptable`, `9 unacceptable`, and `0/38` `good` on model structure) — even though `21/38` scored `good`/`excellent` deterministically (including four `1.000`s on `US RSV`). Three submissions scoring `0.905–0.950` deterministically (‡ `openhands-sol-hc` RSV `0.926`, `prompted-sol` RSV `0.950`, `terminus2-sol-hc` India TB `0.905`) were downgraded to **`unacceptable`** for tautological fits, hardcoded post-fit burden multipliers, or uncalibrated WHO trend regressions.
+- **Simple harnesses matter most on mid-tier / cost-efficient models:** Switching `gpt-6.2-sol-healthcare` from `codex` (`0.854`, TB `unacceptable`) to Princeton's ~100-line **`mini-swe-agent`** reaches **`0.907`** (`$2.13` total) and becomes the cheapest configuration to earn `acceptable` on both live E2E tasks; on `claude-sonnet-5-5`, both `mini-swe-agent` (`0.946`, `p = 0.040`) and `PromptedBaseline` (`0.939`) lift `India TB` from `unacceptable` to `acceptable`. On `claude-opus-5-5`, bare `claude-code` (`0.992`, `$13.92`) beats every wrapper in both score and cost, while external scientific harness **`OpenScience` v2.0.156** sets the all-time 5-offline record (`0.998`, `0.978` 7-task) and achieves the cleanest single India TB audit (`0` failure modes on `openscience-gpt-6.2-sol-healthcare`).
+- **Bio-safety over-refusal eliminated (†):** Standard consumer `gpt-6.2-sol` issued Turn-1 bio-refusals on 3/14 benign public-health tasks (`India TB`, Prompted `arbovirus`); `gpt-6.2-sol-healthcare` had **0/49 bio-refusals** across all 7 harnesses (`+0.209` lift on bare `codex`, `p = 0.035`).
 
 ---
 

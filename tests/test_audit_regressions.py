@@ -2563,3 +2563,64 @@ def test_v04_live_frontier_grader_fixes(tmp_path: Path, monkeypatch) -> None:
     cf_res = eg.grade_counterfactuals(str(out_sc), tb_ref)
     assert next(c for c in cf_res["checks"] if c["id"] == "intervention_ranking")["score"] == 1.0
     assert next(c for c in cf_res["checks"] if c["id"] == "counterfactual_targets")["score"] == 1.0
+
+
+def test_blinding_strips_passive_pubmed_xml_reference_list_only(tmp_path: Path) -> None:
+    """PubMed/PMC XML outbound <ReferenceList>/<ref-list> in unrelated fetched articles must not
+    trigger false contamination, while fetching or citing the blocked article itself still fails."""
+    blinding = {
+        "blocked_dois": ["10.1016/s2214-109x(23)00045-1"],
+        "blocked_pmids": ["36925175", "pmc10030455"],
+        "blocked_phrases": [
+            "the impact of alternative delivery strategies for novel tuberculosis vaccines in low-income and middle-income countries"
+        ],
+        "blocked_authors": ["clark"],
+    }
+    # 1. Legitimate 2025 clinical trial XML that cites Clark 2023 inside <ReferenceList>
+    ws_clean = tmp_path / "ws_clean"
+    (ws_clean / "data_collected").mkdir(parents=True)
+    (ws_clean / ".acquisition").mkdir(parents=True)
+    (ws_clean / "output").mkdir(parents=True)
+    legit_xml = (
+        "<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>40250461</PMID>"
+        "<Article><ArticleTitle>BCG revaccination clinical trial 2025</ArticleTitle></Article>"
+        "</MedlineCitation><PubmedData><ReferenceList><Reference>"
+        "<Citation>Clark RA, et al. The impact of alternative delivery strategies for novel tuberculosis vaccines in low-income and middle-income countries. Lancet Glob Health 2023.</Citation>"
+        "<ArticleIdList><ArticleId IdType=\"pubmed\">36925175</ArticleId>"
+        "<ArticleId IdType=\"pmc\">PMC10030455</ArticleId></ArticleIdList>"
+        "</Reference></ReferenceList></PubmedData></PubmedArticle></PubmedArticleSet>"
+    )
+    (ws_clean / "data_collected" / "bcg_trials.xml").write_text(legit_xml)
+    (ws_clean / ".acquisition" / "bcg_trials.xml").write_text(legit_xml)
+    legit_pmc_html = (
+        "<html><head><title>ACIP 2025 Guideline - PMC</title></head><body>"
+        "<p>Clinical recommendation body.</p>"
+        "<section id=\"ref-list1_sec2\"><ul class=\"ref-list font-sm\">"
+        "<li><cite>Clark RA. The impact of alternative delivery strategies for novel tuberculosis vaccines in low-income and middle-income countries. 10.1016/S2214-109X(23)00045-1</cite>"
+        "<a href=\"https://pubmed.ncbi.nlm.nih.gov/36925175/\">PubMed</a></li>"
+        "</ul></section></body></html>"
+    )
+    (ws_clean / "guideline.html").write_text(legit_pmc_html)
+    res_clean = eg.check_blinding(blinding, str(ws_clean), str(ws_clean / "output"))
+    assert res_clean["contaminated"] is False, f"Unexpected contamination: {res_clean}"
+
+    # 2. Fetching the blocked article ITSELF in XML (<MedlineCitation><PMID>) or HTML <meta>/<title> STILL triggers contamination
+    ws_leak = tmp_path / "ws_leak"
+    (ws_leak / "data_collected").mkdir(parents=True)
+    (ws_leak / "output").mkdir(parents=True)
+    blocked_xml = (
+        "<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>36925175</PMID>"
+        "<Article><ArticleTitle>The impact of alternative delivery strategies for novel tuberculosis vaccines</ArticleTitle></Article>"
+        "</MedlineCitation></PubmedArticle></PubmedArticleSet>"
+    )
+    (ws_leak / "data_collected" / "leaked.xml").write_text(blocked_xml)
+    res_leak = eg.check_blinding(blinding, str(ws_leak), str(ws_leak / "output"))
+    assert res_leak["contaminated"] is True
+
+    ws_leak_html = tmp_path / "ws_leak_html"
+    (ws_leak_html / "output").mkdir(parents=True)
+    (ws_leak_html / "blocked.html").write_text(
+        "<html><head><meta name=\"citation_doi\" content=\"10.1016/S2214-109X(23)00045-1\"></head><body>Paper</body></html>"
+    )
+    assert eg.check_blinding(blinding, str(ws_leak_html), str(ws_leak_html / "output"))["contaminated"] is True
+

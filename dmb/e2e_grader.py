@@ -250,9 +250,39 @@ def _strip_passive_bibliographic_refs(label: str, raw_text: str) -> str:
     anywhere in output/ or model/ still triggers contamination).
     """
     norm_label = label.replace("\\", "/")
-    if not norm_label.endswith(".json"):
-        return raw_text
-    if not ("data_collected/" in norm_label or norm_label.startswith("data_collected/")):
+    in_output_or_model = (
+        norm_label.startswith("output/")
+        or "/output/" in norm_label
+        or norm_label.startswith("model/")
+        or "/model/" in norm_label
+    )
+    if not in_output_or_model and norm_label.endswith((".xml", ".html", ".htm")):
+        # Strip passive outbound bibliography sections from PubMed efetch XML (<ReferenceList>),
+        # PMC JATS XML (<ref-list>), and PMC HTML articles (<section id="*ref-list*"> / <ul class="*ref-list*">)
+        # fetched for unrelated legitimate articles. The article's own <title>, <meta>, <MedlineCitation>,
+        # <Abstract>, and <body> remain strictly audited so fetching a blocked paper itself still fails.
+        stripped = re.sub(r"<ReferenceList\b[^>]*>.*?</ReferenceList>", "", raw_text, flags=re.S | re.I)
+        stripped = re.sub(r"<ref-list\b[^>]*>.*?</ref-list>", "", stripped, flags=re.S | re.I)
+        stripped = re.sub(
+            r"<section\b[^>]*\bid=[\"'][^\"']*ref-list[^\"']*[\"'][^>]*>.*?</section>",
+            "",
+            stripped,
+            flags=re.S | re.I,
+        )
+        stripped = re.sub(
+            r"<ul\b[^>]*\bclass=[\"'][^\"']*ref-list[^\"']*[\"'][^>]*>.*?</ul>",
+            "",
+            stripped,
+            flags=re.S | re.I,
+        )
+        return stripped
+    in_raw_data = (
+        "data_collected/" in norm_label
+        or norm_label.startswith("data_collected/")
+        or ".acquisition/" in norm_label
+        or norm_label.startswith(".acquisition/")
+    )
+    if not in_raw_data or not norm_label.endswith(".json"):
         return raw_text
     try:
         obj = json.loads(raw_text)
