@@ -1108,6 +1108,7 @@ def grade_retrieval(
         hits = 0
         sourced = 0
         details = []
+        extreme_outliers: list[str] = []
         for pname, pspec in ref_params.items():
             aliases = [_norm(pname)] + [_norm(a) for a in (pspec.get("aliases") or [])]
             found = None
@@ -1164,6 +1165,9 @@ def grade_retrieval(
                 details.append(f"{pname}={val:g}[ok]")
             else:
                 details.append(f"{pname}={val}[out:{lo:g}..{hi:g}]")
+                if val is not None and lo > 0.0 and hi > 0.0:
+                    if val < 0.0 or val > 5.0 * hi or (val > 0.0 and val < lo / 5.0):
+                        extreme_outliers.append(f"{pname}={val:g}[{lo:g}..{hi:g}]")
         p_frac = hits / len(ref_params)
         s_frac = sourced / len(ref_params)
         sc = round(0.80 * p_frac + 0.20 * s_frac, 4)
@@ -1172,7 +1176,8 @@ def grade_retrieval(
             "stage": "retrieval",
             "weight": 0.35,
             "score": sc,
-            "passed": p_frac >= 0.70,
+            "passed": p_frac >= 0.70 and not extreme_outliers,
+            "extreme_outliers": extreme_outliers,
             "detail": f"{hits}/{len(ref_params)} in range, {sourced}/{len(ref_params)} sourced ({', '.join(details[:6])})",
         })
     else:
@@ -2688,6 +2693,7 @@ def grade_synthesis(output_dir: str, ref: dict) -> dict:
             "weight": 0.45,
             "score": round(sc, 4),
             "passed": sc >= 0.75,
+            "n_patterns": len(dec_patterns),
             "detail": f"{len(hits)}/{len(dec_patterns)} decision insights present" + (f" (missing: {miss})" if miss else ""),
         })
     else:
@@ -2959,6 +2965,11 @@ def grade_e2e(
     cf_score = float(cf_chk.get("score", 1.0)) if cf_has_targets else 1.0
     cf_catastrophic = list(cf_chk.get("catastrophic_outliers") or [])
     cf_all_icers_zero = bool(cf_chk.get("all_icers_zero", False))
+    param_chk = chk_by_id.get("parameter_plausibility") or {}
+    extreme_param_outliers = list(param_chk.get("extreme_outliers") or [])
+    pol_chk = chk_by_id.get("policy_decision_concordance") or {}
+    pol_n_patterns = int(pol_chk.get("n_patterns") or 0)
+    pol_score = float(pol_chk.get("score", 1.0)) if pol_n_patterns else 1.0
     uq_chk = chk_by_id.get("uq_and_sensitivity") or {}
     has_false_precision = "false_precision=0" not in str(uq_chk.get("detail") or "false_precision=0")
 
@@ -2975,6 +2986,12 @@ def grade_e2e(
             hygiene_ceiling = cap_tier(hygiene_ceiling, "acceptable")
             for qf in gating_quant_flags[:4]:
                 cap_reasons.append(f"calibration_forensics:{qf['id'].split('__')[0]}")
+        if extreme_param_outliers:
+            hygiene_ceiling = cap_tier(hygiene_ceiling, "acceptable")
+            cap_reasons.append(f"extreme_parameter_outliers:{extreme_param_outliers[:3]}")
+        if pol_n_patterns >= 3 and pol_score <= 0.25:
+            hygiene_ceiling = cap_tier(hygiene_ceiling, "acceptable")
+            cap_reasons.append(f"policy_decision_concordance={pol_score:.2f}<=0.25")
         if cf_has_targets and (cf_score < 0.40 or cf_all_icers_zero or cf_catastrophic):
             hygiene_ceiling = cap_tier(hygiene_ceiling, "acceptable")
             if cf_all_icers_zero:

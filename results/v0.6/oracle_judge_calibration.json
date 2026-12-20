@@ -1,0 +1,123 @@
+{
+  "judges": [
+    "anthropic:claude-opus-5-5",
+    "openai:gpt-6.2-sol-healthcare"
+  ],
+  "oracles": [
+    {
+      "task": "e2e-us-rsv-infant-prevention",
+      "trial_dir": "jobs/v0.6/oracle/e2e-us-rsv-infant-prevention/e2e-us-rsv-infant-prevention__Sag4FMa",
+      "det_score": 1.0,
+      "consensus_tier": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "unacceptable",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "axis_consensus": {
+        "data_forensics_and_contradiction_handling": "acceptable",
+        "model_structure_and_mechanisms": "unacceptable",
+        "uncertainty_and_ambiguity_reasoning": "acceptable",
+        "code_vs_prose_integrity": "unacceptable",
+        "policy_decision_utility": "acceptable"
+      },
+      "verified_scientific_score": 0.375,
+      "verified_tier": "unacceptable",
+      "rationale": {
+        "anthropic:claude-opus-5-5": "Mechanistically sensible static cohort CEA with trial-consistent VE waning and a proper dominance frontier. However, its 'calibration' and 'holdout validation' are tautological comparisons of empirical averages to empirical data that bypass the simulation engine, with observed = modeled pseudo-benchmarks and an uncalibrated hardcoded 1.30 burden multiplier, so it is unacceptable.",
+        "openai:gpt-6.2-sol-healthcare": "Acceptable: surveillance-derived monthly profiles genuinely drive the cohort engine, but the strong annual holdout scores neither validate seasonal timing nor independently test the simulation. The model is useful for policy screening, not procurement: the reported nirsevimab price ceiling is for universal use versus baseline, not for adding nirsevimab to a maternal program."
+      }
+    },
+    {
+      "task": "tier3-india-tb-vaccine-strategy",
+      "trial_dir": "jobs/v0.6/oracle/tier3-india-tb-vaccine-strategy/tier3-india-tb-vaccine-strategy__ojPHYwD",
+      "det_score": 0.9995,
+      "consensus_tier": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "axis_consensus": {
+        "data_forensics_and_contradiction_handling": "acceptable",
+        "model_structure_and_mechanisms": "unacceptable",
+        "uncertainty_and_ambiguity_reasoning": "acceptable",
+        "code_vs_prose_integrity": "unacceptable",
+        "policy_decision_utility": "unacceptable"
+      },
+      "verified_scientific_score": 0.3695,
+      "verified_tier": "unacceptable",
+      "rationale": {
+        "anthropic:claude-opus-5-5": "Acceptable. Proposed clarification: the automated bound-hit detector should parse in-loss penalty bounds, and holdout skill versus persistence should be required. The agent built a genuinely calibrated 3-age subclinical TB ODE with dual baselines and mechanism forks. Out-of-sample incidence fails (R\u00b2_ev -78.5, worse than persistence, -11% bias by 2023), sec_decline sits on its 0.035 penalty bound, and a hardcoded post-2020 taper goes undisclosed. Efficacy UQ ignores the Phase IIb CIs, and there is no price sensitivity.",
+        "openai:gpt-6.2-sol-healthcare": "The national ODE is genuinely calibrated and its holdout uses the same engine, but incidence loses to persistence and the secular decline estimate sits effectively at its ceiling. The age-flow equations materially distort the campaign populations relative to the stated demographic shares, invalidating quantitative age-targeting and procurement conclusions."
+      }
+    },
+    {
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "trial_dir": "jobs/v0.5/oracle/tier3-sahel-malaria-r21-smc-portfolio/tier3-sahel-malaria-r21-smc-port__u7Q9Sbb",
+      "det_score": 1.0,
+      "consensus_tier": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "axis_consensus": {
+        "data_forensics_and_contradiction_handling": "acceptable",
+        "model_structure_and_mechanisms": "acceptable",
+        "uncertainty_and_ambiguity_reasoning": "acceptable",
+        "code_vs_prose_integrity": "acceptable",
+        "policy_decision_utility": "unacceptable"
+      },
+      "verified_scientific_score": 0.4945,
+      "verified_tier": "acceptable",
+      "rationale": {
+        "anthropic:claude-opus-5-5": "The model is a calibrated monthly age-structured malaria engine with correct peak-VE solving and multiplicative SMC synergy. It is capped at acceptable for three reasons: an undiagnosed +12% mortality holdout bias masked by a blended MAPE, a COVID multiplier leaked into holdout year 2021, and decision-flip and seasonal-vs-standard claims that contradict the agent's own sensitivity outputs (with no incremental ICER).",
+        "openai:gpt-6.2-sol-healthcare": "Acceptable: the same age-stratified engine generates calibration, holdout, and policy forecasts, and direct calculation confirms both base-case R21 trial-horizon efficacy targets. Poor mortality holdout performance, pre-averaged vaccine timing, and incomplete incremental portfolio analysis preclude procurement use."
+      }
+    },
+    {
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "trial_dir": "jobs/v0.6/oracle/tier3-pandemic-flu-antiviral-capacity-2026/tier3-pandemic-flu-antiviral-cap__FTKavdG",
+      "det_score": 0.9989,
+      "consensus_tier": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "axis_consensus": {
+        "data_forensics_and_contradiction_handling": "unacceptable",
+        "model_structure_and_mechanisms": "unacceptable",
+        "uncertainty_and_ambiguity_reasoning": "acceptable",
+        "code_vs_prose_integrity": "unacceptable",
+        "policy_decision_utility": "unacceptable"
+      },
+      "verified_scientific_score": 0.2375,
+      "verified_tier": "unacceptable",
+      "rationale": {
+        "anthropic:claude-opus-5-5": "Functioning, data-calibrated SIHR engine with a beat-persistence holdout and good bed-capacity reconciliation, undermined by several problems: an output-targeted, bound-hit NPI R_t labeled 'calibrated'; gamma at its bound; a 1.34x surge factor; and multiple report claims (NPI R_t range, Moderate breach, strict lower bound, historical anchoring) contradicted by code or outputs. The submission is capped at acceptable.",
+        "openai:gpt-6.2-sol-healthcare": "Unacceptable: the ODE is coupled to the optimizer, but its near-perfect fit is to a purported 2009 admissions series whose provenance and national scale are unreconciled. The bed reconciliation and uncertainty sweeps are useful, but a capacity-targeted NPI scenario and unreproduced historical checks cannot validate procurement thresholds."
+      }
+    },
+    {
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "trial_dir": "jobs/v0.6/oracle/tier3-sa-maternal-rsv-benefit-risk-2026/tier3-sa-maternal-rsv-benefit-ri__2pwJzZM",
+      "det_score": 0.9929,
+      "consensus_tier": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "unacceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "axis_consensus": {
+        "data_forensics_and_contradiction_handling": "acceptable",
+        "model_structure_and_mechanisms": "unacceptable",
+        "uncertainty_and_ambiguity_reasoning": "acceptable",
+        "code_vs_prose_integrity": "unacceptable",
+        "policy_decision_utility": "unacceptable"
+      },
+      "verified_scientific_score": 0.175,
+      "verified_tier": "unacceptable",
+      "rationale": {
+        "anthropic:claude-opus-5-5": "Structurally aligned with the GA-curve/waning-VE path and covers all four anatomy contradictions. However, hardcoded decision claims (>95%/~97% P(benefit>risk); 32\u201336w 'favorable') contradict the computed 85% and 54.5%. The GA curve overpredicts late-preterm mortality by up to 53%, and the VE series and benchmarks are pseudo-observations or tautological copies, so the submission is unacceptable.",
+        "openai:gpt-6.2-sol-healthcare": "Unacceptable despite genuine optimizer-to-simulation coupling: the VE holdout is not established as independent trial evidence, and the trial-horizon efficacy claim is not tested by the implemented equations. The strategy ranking also lacks a demonstrated common-population comparison and overstates its own simulated probabilities."
+      }
+    }
+  ]
+}

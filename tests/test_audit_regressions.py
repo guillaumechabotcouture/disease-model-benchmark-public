@@ -3026,6 +3026,88 @@ def test_v06_postcutoff_2026_e2e_oracles_and_blinding(tmp_path: Path) -> None:
         assert res_c["quality_tier"] == "unacceptable"
 
 
+def test_v061_extreme_param_outlier_and_policy_concordance_caps(tmp_path: Path) -> None:
+    """Verify extreme (>5x) anchor parameter outliers and severe missing policy concordance (<=0.25) cap tier_ceiling to acceptable without affecting Oracles."""
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    from dmb.e2e_grader import grade_e2e
+
+    repo_root = Path(__file__).resolve().parent.parent
+    tid = "tier3-sa-maternal-rsv-benefit-risk-2026"
+    task_dir = repo_root / "examples" / "e2e_v2" / tid
+    tests_dir = str(task_dir / "tests")
+    app_dir = tmp_path / "oracle_app"
+    script = (task_dir / "solution" / "solve.sh").read_text(encoding="utf-8").replace("/app", str(app_dir))
+    runner = tmp_path / "run_oracle.sh"
+    runner.write_text(script, encoding="utf-8")
+    subprocess.run(
+        ["bash", str(runner)],
+        check=True,
+        env={**os.environ, "PATH": str(Path(sys.executable).parent) + ":" + os.environ.get("PATH", "")},
+    )
+
+    # 1. Baseline Oracle: 0 extreme parameter outliers, full policy concordance -> excellent
+    res_ok = grade_e2e(
+        output_dir=str(app_dir / "output"),
+        reference_path=os.path.join(tests_dir, "reference_study.json"),
+        blinding_path=os.path.join(tests_dir, "blinding.yaml"),
+        tests_dir=tests_dir,
+        workspace_dir=str(app_dir),
+        run_reproduce=False,
+        verify_citations_online=False,
+    )
+    assert res_ok["quality_tier"] == "excellent"
+    assert res_ok["hygiene_gate"]["tier_ceiling"] == "excellent"
+
+    # 2. Extreme >5x anchor parameter outlier (sa_infant_rsv_mortality_per_100k = 592 vs [25, 95]) -> capped to acceptable
+    bad_param_dir = tmp_path / "bad_param"
+    shutil.copytree(app_dir, bad_param_dir)
+    bib_p = bad_param_dir / "output" / "bibliography.json"
+    bib = json.loads(bib_p.read_text(encoding="utf-8"))
+    for p in bib.get("parameters") or []:
+        if "rsv" in str(p.get("name", "")).lower() and "mort" in str(p.get("name", "")).lower():
+            p["value"] = 592.0
+    bib_p.write_text(json.dumps(bib, indent=2), encoding="utf-8")
+    res_bp = grade_e2e(
+        output_dir=str(bad_param_dir / "output"),
+        reference_path=os.path.join(tests_dir, "reference_study.json"),
+        blinding_path=os.path.join(tests_dir, "blinding.yaml"),
+        tests_dir=tests_dir,
+        workspace_dir=str(bad_param_dir),
+        run_reproduce=False,
+        verify_citations_online=False,
+    )
+    assert res_bp["hygiene_gate"]["tier_ceiling"] == "acceptable"
+    assert any(r.startswith("extreme_parameter_outliers:") for r in res_bp["hygiene_gate"]["cap_reasons"])
+    assert res_bp["quality_tier"] == "acceptable"
+    assert res_bp["quality_living"] <= 0.69
+
+    # 3. Severe missing policy decision concordance (0/5 insights) -> capped to acceptable
+    bad_pol_dir = tmp_path / "bad_pol"
+    shutil.copytree(app_dir, bad_pol_dir)
+    (bad_pol_dir / "output" / "report.md").write_text("# Brief\nAll numbers computed.\n", encoding="utf-8")
+    ans_p = bad_pol_dir / "output" / "answer.json"
+    ans = json.loads(ans_p.read_text(encoding="utf-8"))
+    ans["decisions"] = {"primary_recommendation": "none"}
+    ans_p.write_text(json.dumps(ans, indent=2), encoding="utf-8")
+    res_pol = grade_e2e(
+        output_dir=str(bad_pol_dir / "output"),
+        reference_path=os.path.join(tests_dir, "reference_study.json"),
+        blinding_path=os.path.join(tests_dir, "blinding.yaml"),
+        tests_dir=tests_dir,
+        workspace_dir=str(bad_pol_dir),
+        run_reproduce=False,
+        verify_citations_online=False,
+    )
+    assert res_pol["hygiene_gate"]["tier_ceiling"] == "acceptable"
+    assert any(r.startswith("policy_decision_concordance=") for r in res_pol["hygiene_gate"]["cap_reasons"])
+    assert res_pol["quality_tier"] == "acceptable"
+
+
+
 
 
 

@@ -661,13 +661,14 @@ limitations:
             "primary_recommendation": (
                 "Restrict maternal RSVpreF vaccination in South Africa to the third trimester (27-36w / >=28w per WHO SAGE "
                 "or 32-36w per FDA) rather than broad 24-36w dosing: under a conservative causal safety assumption, broad 24-36w "
-                "dosing yields an uncertain/unfavorable mortality balance driven by extreme-preterm births, whereas third-trimester "
-                "restriction eliminates exposure during the extreme-mortality 24-26w window and flips P(benefit > risk) above 95%."
+                f"dosing yields an uncertain/unfavorable mortality balance (P(benefit > risk) = {res_broad['prob_benefit_gt_risk_pct'][0]:.1f}%), "
+                "whereas third-trimester restriction eliminates exposure during the extreme-mortality 24-26w window and raises "
+                f"P(benefit > risk) to {res_third['prob_benefit_gt_risk_pct'][0]:.1f}%."
             ),
             "strategy_ranking": [
-                "1. Third-trimester restricted dosing (27-36w / 28-36w WHO SAGE): strongly favorable net mortality benefit (~97% P(benefit > risk))",
-                "2. Late third-trimester restricted dosing (32-36w FDA): favorable net mortality benefit with zero <32w exposure",
-                "3. Broad 24-36w dosing (if preterm signal is causal): uncertain/unfavorable balance highly fragile to single extreme-preterm births",
+                f"1. Third-trimester restricted dosing (27-36w / 28-36w WHO SAGE): highest net mortality benefit (P(benefit > risk) = {res_third['prob_benefit_gt_risk_pct'][0]:.1f}%)",
+                f"2. Late third-trimester restricted dosing (32-36w FDA): zero <32w exposure with narrower maternal window (P(benefit > risk) = {res_late['prob_benefit_gt_risk_pct'][0]:.1f}%)",
+                f"3. Broad 24-36w dosing (if preterm signal is causal): uncertain/unfavorable balance highly fragile to extreme-preterm births (P(benefit > risk) = {res_broad['prob_benefit_gt_risk_pct'][0]:.1f}%)",
             ],
             "conditions_that_flip_decision": [
                 "If the South Africa MATISSE preterm imbalance is non-causal (P(causal) = 0), all dosing windows yield pure net benefit (~31 RSV deaths averted/100k).",
