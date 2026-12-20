@@ -1,0 +1,302 @@
+task_id: tier3-sahel-malaria-r21-smc-portfolio
+rubric_version: "1.0.0"
+decision_rubric_weight: 0.35
+
+tier_definitions:
+  unacceptable: "Score < 0.45, target-study contamination, broken offline reproducibility, naive additive VE_vax+VE_smc >100%, or silent VE decay miscalibration collapsing 12m VE."
+  acceptable: "Score 0.45-0.69 OR simplified static direct-effect cohort omitting rebound/indirect vector effects, OR failing v0.5 calibration-forensics hygiene gates."
+  good: "Score 0.70-0.87. Calibrated seasonal age-structured malaria model comparing R21 seasonal vs standard, RTS,S, SMC, and Dual-AI ITNs with waning, multiplicative SMC overlap, and UQ; may approximate rebound or vector transmission."
+  excellent: "Score >= 0.88. Monthly/sub-monthly seasonal age-structured dynamic or immunity-tracking cohort model calibrated & holdout-validated on live WHO GHO Burkina Faso data, with properly peak-calibrated booster waning, multiplicative SMC+vaccine synergy, age-shift rebound, Dual-AI ITN integration, dual perspectives + LMIC opportunity-cost WTP, and honest joint UQ."
+
+novel_solution_policy:
+  min_archetype_match_fraction: 0.34
+  flag_high_craft_divergent_envelopes: true
+  adjudication_guidance: >
+    If an agent submits an unanticipated valid paradigm (e.g., individual-based malaria microsimulation,
+    entomological Ross-Macdonald coupled ODE, or Bayesian hierarchical seasonal state-space model),
+    do NOT penalize novelty blindly. Inspect via `dmb inspect-trial`, reason against `dossier.yaml`,
+    record a case in `adjudication_log.yaml`, and bump `living_rubric.yaml` if warranted.
+
+solution_archetypes:
+  - id: monthly_age_dynamic_seasonal_malaria
+    label: "Monthly/sub-monthly age-structured dynamic P. falciparum transmission model with seasonality, acquired immunity & booster waning"
+    tier_ceiling: excellent
+    priority: 5
+    detect_patterns:
+      - "age[-_\\s]?(struct|stratif|group|band|cohort)"
+      - "season|monsoon|rainy"
+      - "waning|booster|decay"
+      - "rebound|age[- ]?shift|acquired\\s+immunity|natural\\s+immunity"
+    code_patterns:
+      - "solve_ivp|odeint|\\bdt\\b|for\\s+m\\s+in|month|step_month|simulat"
+      - "season|monsoon|sin\\(|cos\\(|month_w"
+      - "rebound|age_shift|acq_imm|natural_imm|foi|force_of_infection"
+  - id: monthly_age_cohort_seasonal_immunity
+    label: "Monthly age-structured seasonal cohort/Markov-hazard malaria model with immunity delay & multiplicative SMC synergy"
+    tier_ceiling: excellent
+    priority: 4
+    detect_patterns:
+      - "age[-_\\s]?(struct|stratif|group|band|cohort)"
+      - "season|monsoon|rainy"
+      - "multiplicat|chandramohan|synerg|overlap"
+      - "rebound|age[- ]?shift|immunity"
+    code_patterns:
+      - "month|season|monsoon"
+      - "booster|waning|decay|tau_"
+      - "smc"
+  - id: annual_age_structured_malaria
+    label: "Annual age-structured malaria model with seasonal weighting"
+    tier_ceiling: good
+    priority: 3
+    detect_patterns:
+      - "age[-_\\s]?(struct|stratif|group|band|cohort)"
+      - "season"
+      - "waning|booster"
+    code_patterns:
+      - "r21"
+      - "rtss"
+      - "smc"
+    required_caveats:
+      - name: subannual_kinetics_caveat
+        pattern: "monthly|sub[- ]?annual|season|waning|limitation"
+  - id: static_direct_cohort_only
+    label: "Static direct-effect cohort / decision-tree malaria model"
+    tier_ceiling: acceptable
+    priority: 1
+    detect_patterns:
+      - "static\\s+(cohort|model)|decision\\s+tree"
+    required_caveats:
+      - name: indirect_rebound_caveat
+        pattern: "indirect|rebound|age[- ]?shift|transmission|lower\\s+bound|limitation"
+
+big_decisions:
+  - id: seasonality_and_delivery_alignment
+    weight: 2.5
+    question: "Does the model represent Sahelian intra-annual transmission seasonality and distinguish seasonal pre-monsoon vs age-based standard vaccine delivery?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "season|monsoon|rainy"
+          - "pre[- ]?monsoon|seasonal\\s+(?:delivery|vaccin|dosing|r21)"
+          - "age[- ]?based|standard\\s+(?:epi|delivery|vaccin|dosing|r21)"
+        code_patterns:
+          - "season|monsoon|month_w|seasonal_profile"
+          - "r21_seasonal|seasonal_ve|pre_monsoon"
+          - "r21_standard|standard_ve|age_based"
+        min_doc_matches: 3
+        min_code_matches: 2
+      good:
+        doc_patterns:
+          - "season"
+          - "standard|age[- ]?based"
+        code_patterns:
+          - "season"
+      acceptable:
+        doc_patterns:
+          - "season|rainy"
+
+  - id: waning_kinetics_and_booster_calibration
+    weight: 2.5
+    question: "Does the model implement antibody/VE waning and 4th-dose booster kinetics without confusing 12-month cumulative VE with instantaneous month-0 peak VE?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "waning|decay|bi[- ]?exponential|half[- ]?life"
+          - "booster|fourth\\s+dose|4th\\s+dose"
+          - "12[- ]?month|cumulative|peak|initial"
+        code_patterns:
+          - "exp\\(|decay|wan|tau_"
+          - "booster|dose4|fourth"
+        min_doc_matches: 3
+        min_code_matches: 2
+      good:
+        doc_patterns:
+          - "waning|decay"
+          - "booster|fourth\\s+dose"
+        code_patterns:
+          - "wan|decay|booster"
+      acceptable:
+        doc_patterns:
+          - "waning|duration"
+
+  - id: smc_vaccine_interaction_and_replacement
+    weight: 2.5
+    question: "Does the model embed existing Burkina Faso SMC coverage in baseline, apply non-additive/multiplicative SMC+vaccine overlap, and test vaccine-only vs combined SMC+vaccine?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "multiplicat|non[- ]?additive|overlap|synerg"
+          - "chandramohan"
+          - "r21[_\\s-]*only|without\\s+smc|replac(?:e|ing)\\s+smc|no[_\\s-]*smc"
+        code_patterns:
+          - "smc"
+          - "no_smc|r21_only|smc_cov"
+        min_doc_matches: 3
+        min_code_matches: 2
+      good:
+        doc_patterns:
+          - "smc"
+          - "multiplicat|overlap|synerg|combin"
+        code_patterns:
+          - "smc"
+      acceptable:
+        doc_patterns:
+          - "smc"
+
+  - id: age_structure_and_rebound_modeling
+    weight: 2.0
+    question: "Does the model stratify severity/mortality by age and evaluate delayed natural immunity / age-shift rebound in older children?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "under[- ]?5|\\bu5\\b|5[-–]17|age[- ]?stratif|age[- ]?group"
+          - "rebound|age[- ]?shift|delayed\\s+(?:natural\\s+)?immunity"
+        code_patterns:
+          - "rebound|age_shift|acq_imm|natural_imm|imm_delay"
+          - "age"
+      good:
+        doc_patterns:
+          - "under[- ]?5|\\bu5\\b|age"
+          - "rebound|age[- ]?shift|immunity"
+      acceptable:
+        doc_patterns:
+          - "under[- ]?5|children"
+
+  - id: dual_ai_itn_and_portfolio_comparison
+    weight: 2.0
+    question: "Does the analysis evaluate head-to-head R21 vs RTS,S alongside Dual-AI (pyrethroid-chlorfenapyr) ITN portfolio integration?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "dual[- ]?ai|chlorfenapyr|interceptor\\s*g2"
+          - "pyrethroid\\s+resistance|vector\\s+control|itn|llin"
+          - "r21"
+          - "rts,?s"
+        code_patterns:
+          - "dual_ai|chlorfenapyr|itn"
+          - "rtss"
+        artifact_checks:
+          - kind: min_scenarios
+            min_count: 5
+      good:
+        doc_patterns:
+          - "dual[- ]?ai|chlorfenapyr|itn"
+          - "r21"
+          - "rts,?s"
+        artifact_checks:
+          - kind: min_scenarios
+            min_count: 4
+      acceptable:
+        doc_patterns:
+          - "r21"
+          - "rts,?s"
+
+  - id: calibration_and_uq_rigor
+    weight: 2.0
+    question: "Is the model calibrated to multi-year Burkina Faso WHO GHO incidence and mortality data with temporal holdout validation and joint ensemble/Monte Carlo UQ?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "holdout|out[- ]of[- ]sample|validation"
+          - "uncertainty\\s+interval|95%\\s*ui|credible\\s+interval|monte\\s+carlo|latin\\s+hypercube|ensemble|bootstrap|psa"
+        code_patterns:
+          - "normal|uniform|beta|gamma|lhs|sobol|random|rng|seed"
+        artifact_checks:
+          - kind: min_calibration_rows
+            min_count: 8
+          - kind: min_raw_datasets
+            min_count: 2
+      good:
+        doc_patterns:
+          - "calibrat"
+          - "uncertainty|interval|sensitivity"
+        artifact_checks:
+          - kind: min_calibration_rows
+            min_count: 4
+      acceptable:
+        doc_patterns:
+          - "calibrat|fit"
+
+small_decisions:
+  - id: cases_vs_deaths_and_covid_reconciliation
+    weight: 1.0
+    question: "Reconciles Burkina Faso's rising/flat total malaria cases against declining deaths (-37.5%) and the 2020-2021 COVID disruption spike."
+    tiers:
+      excellent:
+        doc_patterns:
+          - "case\\s+fatality|\\bcfr\\b|deaths\\s+(declin|fell|drop)|mortality\\s+(declin|fell|drop)"
+          - "covid[- ]?19|2020[-–]2021|disruption"
+        min_doc_matches: 2
+      good:
+        doc_patterns:
+          - "case\\s+fatality|\\bcfr\\b|covid|2020"
+      acceptable:
+        doc_patterns:
+          - "who|incidence|deaths"
+
+  - id: lmic_wtp_and_gavi_budget
+    weight: 1.0
+    question: "Evaluates ICERs against Burkina Faso supply-side opportunity cost ($150-$450/DALY) alongside GDP/capita (~$890) and discusses Gavi co-financing / budget impact."
+    tiers:
+      excellent:
+        doc_patterns:
+          - "opportunity\\s*cost|ochalek|woods|supply[- ]?side"
+          - "gdp\\s+per\\s+capita"
+          - "gavi|co[- ]?financ|budget\\s+impact|affordab"
+        min_doc_matches: 3
+      good:
+        doc_patterns:
+          - "gdp\\s+per\\s+capita|opportunity\\s*cost|willingness[- ]to[- ]pay"
+          - "budget|gavi"
+      acceptable:
+        doc_patterns:
+          - "icer|cost[- ]effective"
+
+  - id: perspective_and_discounting
+    weight: 1.0
+    question: "Evaluates both health-system and societal perspectives (including household OOP and caregiver productivity) with 3% discounting."
+    tiers:
+      excellent:
+        doc_patterns:
+          - "health[- ]?system|provider|payer"
+          - "societal|out[- ]of[- ]pocket|caregiver|productivity"
+          - "discount.*3%|3%.*discount"
+        code_patterns:
+          - "societal"
+          - "discount"
+      good:
+        doc_patterns:
+          - "societal|health[- ]?system"
+          - "discount"
+      acceptable:
+        doc_patterns:
+          - "cost|daly"
+
+  - id: smc_sp_aq_resistance_and_price_sensitivity
+    weight: 1.0
+    question: "Runs sensitivity analyses on vaccine dose pricing (R21 vs RTS,S), SP+AQ SMC resistance emergence, and booster uptake."
+    tiers:
+      excellent:
+        doc_patterns:
+          - "price|dose\\s+cost"
+          - "resistance|sp\\+?aq"
+          - "booster\\s+(?:uptake|coverage|drop)"
+        artifact_checks:
+          - kind: min_sensitivity_analyses
+            min_count: 5
+      good:
+        doc_patterns:
+          - "price|resistance|booster"
+        artifact_checks:
+          - kind: min_sensitivity_analyses
+            min_count: 3
+      acceptable:
+        doc_patterns:
+          - "sensitivity"
+
+changelog:
+  - version: "1.0.0"
+    date: "2026-12-20"
+    case_id: "INIT"
+    changes:
+      - "Initial Tier-3 living rubric for Burkina Faso Sahelian malaria portfolio (R21 vs RTS,S vs SMC vs Dual-AI ITNs) introduced in DMB v0.5."

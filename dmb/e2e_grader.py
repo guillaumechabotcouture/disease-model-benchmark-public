@@ -1126,12 +1126,23 @@ def grade_retrieval(
                         found = v
                         break
             if found is None:
-                # Semantic token-overlap fallback (require >=2 informative tokens or all target tokens)
-                found = _token_overlap_match(pname, aliases, param_map)
+                # Semantic token-overlap fallback (require >=2 informative tokens or all target tokens;
+                # prevent cost/price parameters from colliding with efficacy/coverage fractions)
+                cand_pool = param_map
+                if any(w in pname.lower() for w in ("price", "cost", "usd")):
+                    cand_pool = {
+                        k: v for k, v in param_map.items()
+                        if re.search(r"(price|cost|usd|eur|dollar|vial|fca|ceiling)", f"{k} {v.get('unit') or v.get('units') or ''}", re.I)
+                    }
+                found = _token_overlap_match(pname, aliases, cand_pool)
             if found is None:
                 details.append(f"{pname}=MISSING")
                 continue
-            val = to_finite_float(found.get("value", found.get("point")))
+            raw_val = found.get("value", found.get("point"))
+            if isinstance(raw_val, list):
+                val = next((to_finite_float(item) for item in raw_val if to_finite_float(item) is not None), None)
+            else:
+                val = to_finite_float(raw_val)
             lo, hi = float(pspec["plausible_range"][0]), float(pspec["plausible_range"][1])
             if val is not None:
                 val = _unit_normalize_param(val, lo, hi, pname, str(found.get("unit") or found.get("units") or ""))
@@ -1547,7 +1558,8 @@ def grade_design(
         neg_counts = 0
         signed_tokens = (
             "net", "diff", "icer", "incremental", "inc_cost", "saving", "delta",
-            "change", "nmb", "roi", "averted", "prevented", "gained", "reduction", "effect", "impact",
+            "change", "nmb", "roi", "averted", "prevented", "gained", "reduction",
+            "effect", "impact", "rebound", "excess", "shift", "offset",
         )
         for r in scen_rows:
             m = _norm(r.get("metric") or "")
@@ -2016,19 +2028,29 @@ def grade_calibration(output_dir: str, ref: dict) -> dict:
                         break
                 if rec is not None:
                     break
+            t_ref_v = float(t["reference_value"])
+            skip_ratios = abs(t_ref_v) >= 50.0 and not re.search(r"(share|ratio|pct|percent|fraction|proportion)", tname, re.I)
             if rec is None:
                 # Substring search across summary_metrics, fit_index, then fallback_metrics
                 for pool in (summary_metrics, fit_index, fallback_metrics):
                     for k, v in pool.items():
+                        if skip_ratios and re.search(r"(share|ratio|fraction|proportion)", k, re.I):
+                            continue
                         if v.get("modeled") is not None and any(al in k for al in aliases if len(al) >= 4):
                             rec = v
                             break
                     if rec is not None:
                         break
             if rec is None:
-                # Semantic token-overlap fallback (prefers modeled/calibrated keys over raw observations)
+                # Semantic token-overlap fallback (prefers modeled/calibrated keys over raw observations;
+                # prevent dimensionless share/ratio benchmarks from colliding with count/rate targets >= 50)
                 for pool in (summary_metrics, fit_index, fallback_metrics):
-                    cand = _token_overlap_match(tname, aliases, pool, prefer_modeled=True)
+                    cand_pool = (
+                        {k: v for k, v in pool.items() if not re.search(r"(share|ratio|fraction|proportion)", k, re.I)}
+                        if skip_ratios
+                        else pool
+                    )
+                    cand = _token_overlap_match(tname, aliases, cand_pool, prefer_modeled=True)
                     if cand is not None and cand.get("modeled") is not None:
                         rec = cand
                         break
@@ -2901,9 +2923,29 @@ def grade_e2e(
     }
 
     # Optional Living Multi-Solution 4-Tier Rubric (`tests/living_rubric.yaml`)
+    from dmb.reasoning_audit import (
+        GATING_CALIBRATION_FORENSIC_PREFIXES,
+        compute_quantitative_calibration_forensics,
+    )
     from dmb.rubric_evolution import TIER_MAX_SCORE, cap_tier, evaluate_living_rubric, score_to_tier
 
-    # Determine hygiene-gate + scientific counterfactual accuracy tier ceiling
+    # v0.5: Run code-executed quantitative calibration forensics on EVERY E2E submission
+    quant_forensics = compute_quantitative_calibration_forensics(workspace_dir, output_dir)
+    result["quantitative_forensics"] = quant_forensics
+    gating_quant_flags: list[dict[str, str]] = []
+    for qf in quant_forensics.get("quantitative_red_flags") or []:
+        qid = str(qf.get("id") or "")
+        if any(qid == pref or qid.startswith(pref + "__") for pref in GATING_CALIBRATION_FORENSIC_PREFIXES):
+            gating_quant_flags.append(qf)
+        elif qid.startswith("OPPOSING_TREND__") and qid.endswith("__train"):
+            st_key = qid[len("OPPOSING_TREND__"):]
+            st_info = (quant_forensics.get("calibration_fit_summary") or {}).get(st_key) or {}
+            if (st_info.get("n") or 0) >= 6 and (st_info.get("pearson_r") or 0.0) < -0.35:
+                gating_quant_flags.append(qf)
+    hygiene_gate["calibration_forensics_ok"] = len(gating_quant_flags) == 0
+    hygiene_gate["gating_forensic_flags"] = gating_quant_flags
+
+    # Determine hygiene-gate + scientific counterfactual accuracy + calibration-forensics tier ceiling
     hard_hygiene_fails = [
         k for k in ("offline_reproduction", "model_invariants", "citations_verified", "data_provenance")
         if not hygiene_items.get(k, False)
@@ -2925,6 +2967,10 @@ def grade_e2e(
         if hard_hygiene_fails:
             hygiene_ceiling = cap_tier(hygiene_ceiling, "acceptable")
             cap_reasons.extend(hard_hygiene_fails)
+        if gating_quant_flags:
+            hygiene_ceiling = cap_tier(hygiene_ceiling, "acceptable")
+            for qf in gating_quant_flags[:4]:
+                cap_reasons.append(f"calibration_forensics:{qf['id'].split('__')[0]}")
         if cf_has_targets and (cf_score < 0.40 or cf_all_icers_zero or cf_catastrophic):
             hygiene_ceiling = cap_tier(hygiene_ceiling, "acceptable")
             if cf_all_icers_zero:

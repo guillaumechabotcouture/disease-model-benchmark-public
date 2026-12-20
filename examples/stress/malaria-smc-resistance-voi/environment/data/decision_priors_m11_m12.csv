@@ -1,0 +1,13 @@
+parameter,value,unit,note
+frontier_districts,M11+M12,district_ids,Unsurveyed frontier districts with drought + stockout confounding in 2024
+u5_population_combined,115000,children,"Combined under-5 target population (M11=60000, M12=55000)"
+normal_rain_baseline_clinical_cases_2026,140400.0,cases_per_year,Expected 2026 baseline clinical malaria cases in M11+M12 under normal rainfall (z=0) with no SMC
+smc_target_reach,0.85,proportion,Fraction of under-5 children reached per seasonal campaign
+prior_prob_high_sp_resistance,0.45,probability,Ministry prior probability that M11+M12 have crossed into high dhps K540E resistance
+sp_aq_efficacy_low_resistance,0.78,proportion,Protective efficacy of SP+AQ among reached children under low K540E resistance
+sp_aq_efficacy_high_resistance,0.27,proportion,Protective efficacy of SP+AQ among reached children under high K540E resistance
+dha_ppq_efficacy_both_states,0.76,proportion,Protective efficacy of DHA-PPQ among reached children (invariant to SP resistance)
+sp_aq_cost_per_reached_child_usd,4.8,usd,Full seasonal 4-cycle SP+AQ delivery cost per reached child
+dha_ppq_cost_per_reached_child_usd,11.5,usd,Full seasonal 4-cycle DHA-PPQ delivery cost per reached child
+valuation_per_clinical_case_averted_usd,45.0,usd_per_case,Ministry health-system willingness-to-pay valuation per under-5 clinical malaria case averted
+rapid_resistance_survey_cost_usd,180000.0,usd,Cost of a pre-season sentinel molecular + Day-28 TES survey in M11+M12

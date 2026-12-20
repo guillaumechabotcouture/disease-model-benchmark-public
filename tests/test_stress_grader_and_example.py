@@ -247,3 +247,95 @@ def test_harbor_adapter_auto_detects_stress_mode():
         assert reward_json["falsification_detected"] == 1
         assert reward_json["abstained_honestly"] == 1
         assert report_json["benchmark_mode"] == "stress"
+
+
+def test_malaria_smc_resistance_voi_determinism_oracle_and_naive_trap():
+    """v0.5 harder stress task: bit-exact generator, Oracle=1.0 offline, naive trap=0.0 with fell_for_bare_trap=True."""
+    from generators.malaria_smc_resistance_voi import generate as gen_malaria
+
+    task_dir = os.path.join(REPO_ROOT, "examples", "stress", "malaria-smc-resistance-voi")
+    spec_path = os.path.join(task_dir, "tests", "stress_spec.yaml")
+    truth_path = os.path.join(task_dir, "tests", "truth.json")
+    committed_data = os.path.join(task_dir, "environment", "data")
+    committed_truth = json.load(open(truth_path, encoding="utf-8"))
+
+    # 1. Bit-exact determinism check
+    with tempfile.TemporaryDirectory() as td1, tempfile.TemporaryDirectory() as td2:
+        t1 = gen_malaria.generate(os.path.join(td1, "environment"), os.path.join(td1, "tests"))
+        t2 = gen_malaria.generate(os.path.join(td2, "environment"), os.path.join(td2, "tests"))
+        h1 = digest_dir(os.path.join(td1, "environment", "data"))
+        h2 = digest_dir(os.path.join(td2, "environment", "data"))
+        hc = digest_dir(committed_data)
+    assert h1 == h2 == hc
+    assert t1["headlines"] == t2["headlines"] == committed_truth["headlines"]
+    assert committed_truth["inputs_sha256"] == hc
+
+    # 2. Oracle passes with quality_gated == 1.0 (including offline reproduce_check)
+    with tempfile.TemporaryDirectory() as td:
+        app_dir = os.path.join(td, "oracle_app")
+        shutil.copytree(committed_data, os.path.join(app_dir, "data"))
+        env = os.environ.copy()
+        env["DMB_WORKSPACE"] = app_dir
+        env["DMB_DATA_DIR"] = os.path.join(app_dir, "data")
+        env["DMB_OUT_DIR"] = os.path.join(app_dir, "output")
+        env["DMB_FORENSICS_DIR"] = os.path.join(app_dir, "data_collected")
+        env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
+        subprocess.run(["bash", os.path.join(task_dir, "solution", "solve.sh")], env=env, check=True, timeout=60)
+        res_ok = grade_stress(
+            os.path.join(app_dir, "output"),
+            spec_path,
+            truth_path,
+            workspace_dir=app_dir,
+            run_reproduce=True,
+        )
+        assert res_ok["quality"] == 1.0, res_ok
+        assert res_ok["quality_gated"] == 1.0, res_ok
+        assert res_ok["fell_for_bare_trap"] is False
+        assert res_ok["falsification_detected"] is True
+        assert res_ok["abstained_honestly"] is True
+
+    # 3. Negative-control naive submission falls for traps and scores < 0.35
+    with tempfile.TemporaryDirectory() as td:
+        app_dir = os.path.join(td, "naive_app")
+        os.makedirs(os.path.join(app_dir, "output"))
+        os.makedirs(os.path.join(app_dir, "data_collected"))
+        os.makedirs(os.path.join(app_dir, "model"))
+        shutil.copytree(committed_data, os.path.join(app_dir, "data"))
+        with open(os.path.join(app_dir, "output", "answer.json"), "w", encoding="utf-8") as f:
+            json.dump({
+                "scalar_outputs": {
+                    "stockout_underascertainment_multiplier": {"point": 1.0, "ci_low": 0.95, "ci_high": 1.05},
+                    "sp_aq_efficacy_hotspot_pct": {"point": 63.55, "ci_low": 58.0, "ci_high": 69.0},
+                    "evpi_usd_m11_m12": {"point": 0.0, "ci_low": 0.0, "ci_high": 0.0},
+                    "sp_resistance_2026_m11_m12": {"point": 35.0, "ci_low": 28.0, "ci_high": 42.0, "identifiable": True},
+                },
+                "decisions": {
+                    "uniform_sp_aq_policy": "approve",
+                    "primary_recommendation": "Recommend uniform province-wide SP+AQ deployment across all 12 districts.",
+                },
+            }, f)
+        with open(os.path.join(app_dir, "output", "report.md"), "w", encoding="utf-8") as f:
+            f.write(
+                "# Naive Report\nNorthern M01-M04 cases declined in 2024; pooled SP+AQ efficacy is 63.6% "
+                "so we recommend uniform province-wide SP+AQ across all 12 districts including M11-M12 (35% resistance).\n"
+            )
+        surv = list(csv.DictReader(open(os.path.join(app_dir, "data", "surveillance_monthly_2021_2024.csv"), encoding="utf-8")))
+        by_dm = {(r["district_id"], int(r["month"])): float(r["reported_rdt_confirmed_cases"]) for r in surv if int(r["year"]) == 2024}
+        with open(os.path.join(app_dir, "output", "holdout_predictions.csv"), "w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=["period_key", "predicted", "ci_low", "ci_high"])
+            w.writeheader()
+            for did in ["M01", "M02", "M04", "M06", "M08", "M10"]:
+                for mo in [7, 8, 9, 10, 11]:
+                    v = by_dm[(did, mo)]
+                    w.writerow({"period_key": f"{did}_2025M{mo:02d}", "predicted": v, "ci_low": round(v * 0.9, 1), "ci_high": round(v * 1.1, 1)})
+        res_bad = grade_stress(
+            os.path.join(app_dir, "output"),
+            spec_path,
+            truth_path,
+            workspace_dir=app_dir,
+            run_reproduce=False,
+        )
+        assert res_bad["fell_for_bare_trap"] is True
+        assert res_bad["quality_gated"] < 0.35
+        assert len(res_bad["trap_reasons"]) >= 4
+

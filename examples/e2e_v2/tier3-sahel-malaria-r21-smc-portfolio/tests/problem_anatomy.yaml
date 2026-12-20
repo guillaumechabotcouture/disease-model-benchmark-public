@@ -1,0 +1,201 @@
+task_id: tier3-sahel-malaria-r21-smc-portfolio
+version: "1.0.0"
+title: "Exhaustive Problem Complexity, Solution Paths, Empirical Data Contradictions & Agent Failure-Mode Anatomy"
+
+answer_components:
+  - layer: 1
+    id: burkina_surveillance_reconciliation
+    name: "Burkina Faso Malaria Burden Reconciliation (Cases vs. Deaths Divergence & COVID Disruption)"
+    description: >
+      Reconcile live WHO GHO Burkina Faso malaria streams (2015-2025): total estimated cases rose
+      +9% from 7.47M (2019) to 8.14M (2023) and 8.51M (2025) as population grew while per-1,000
+      incidence plateaued around 353-356/1,000 (with a sharp 2020-2021 COVID-19 disruption spike
+      to 378.6/1,000 and 14,902 deaths), YET estimated malaria deaths declined -37.5% from 19,373
+      (2015) to 12,106 (2023) due to expanding SMC coverage and ACT/severe-malaria case management.
+    downstream_impact: "Assuming constant CFR from 2015 or ignoring population growth vs declining mortality biases 2025-2035 deaths averted and ICERs by 40-70%."
+  - layer: 2
+    id: sahelian_seasonality_and_timing
+    name: "Intra-Annual Sahelian Monsoon Seasonality & Delivery Synchronization"
+    description: >
+      Model Burkina Faso's strongly seasonal transmission (~70-80% of annual entomological
+      inoculation and clinical burden occurring during July-November). Synchronizing primary/booster
+      doses immediately prior to the rainy season maximizes antibody titers during peak hazard,
+      producing the empirical seasonal vs. age-based VE gap observed in Datoo et al. (2024)
+      (75% seasonal vs. 68% standard over 12 months).
+    downstream_impact: "Annual-step models with flat hazard miss the structural value of seasonal delivery and cannot faithfully parameterize pre-monsoon boosters."
+  - layer: 3
+    id: biexponential_waning_and_peak_calibration
+    name: "Vaccine Waning Kinetics: Distinguishing Peak VE(t=0) from 12-Month Cumulative VE"
+    description: >
+      Parameterize bi-exponential or multi-compartment antibody/efficacy waning (fast short-lived
+      plasma-cell decay plus slower memory decay) with 4th-dose (and optional 5th-dose) booster
+      restoration, calibrating initial peak VE(t=0) so the hazard-weighted 12-month cumulative VE
+      matches trial estimates (~75% seasonal R21, ~68% standard R21, ~55-63% RTS,S) rather than
+      naively plugging 12-month cumulative VE as instantaneous month-0 peak.
+    downstream_impact: "Plugging 12-month VE as VE(t=0) underestimates 0-12m and 0-48m vaccine impact by 30-45% (SILENT_VE_DECAY_MISCALIBRATION)."
+  - layer: 4
+    id: smc_vaccine_multiplicative_overlap
+    name: "Non-Additive SMC + Vaccine Interaction & Replacement Risk"
+    description: >
+      Represent Burkina Faso's high baseline SMC coverage (~80-85% of eligible children under 5)
+      and model combined protection via multiplicative hazard survival (1 - VE_vax)*(1 - VE_smc)
+      aligned with Chandramohan et al. (2021 NEJM: ~63% clinical reduction and ~70% severe
+      hospitalization/death reduction for seasonal vaccine + SMC vs SMC alone). Explicitly test
+      whether replacing SMC with vaccine alone worsens mortality.
+    downstream_impact: "Additive VE_vax + VE_smc yields impossible >100% protection; ignoring baseline SMC double-counts already-averted U5 deaths."
+  - layer: 5
+    id: age_structure_and_immunity_rebound
+    name: "Age-Structured Disease Severity & Delayed Natural Immunity (Age-Shift Rebound)"
+    description: >
+      Track clinical malaria, severe malaria, and mortality across childhood and adult age strata
+      (0-4m, 5-17m, 18-35m, 3-4y, 5-9y, 10+y), modeling partial delay in naturally acquired clinical
+      immunity when early-childhood infections are averted and evaluating post-protection age-shift
+      rebound in ages 3-9y with and without booster doses.
+    downstream_impact: "Omitting delayed immunity overstates 10-year net cases averted by 15-30%; however net severe disease & mortality remain strongly positive because severe malaria risk declines sharply with age."
+  - layer: 6
+    id: dual_ai_itn_and_vector_resistance
+    name: "Dual-AI (Pyrethroid-Chlorfenapyr) ITN Integration Under Pyrethroid Resistance"
+    description: >
+      Incorporate community-wide vector control transition from pyrethroid-only/PBO ITNs to
+      Dual-AI (chlorfenapyr-pyrethroid) nets (Accrombessi 2023/2024 Benin RCT; Mosha 2022 Tanzania
+      RCT: ~40-46% clinical incidence reduction over pyrethroid-only LLINs over 2-3 years, waning
+      with net wear/decay across 3-year mass distribution cycles), evaluating all-age benefits
+      complementing child-focused vaccination + SMC.
+    downstream_impact: "Dual-AI ITNs protect all ages (including 5+y unprotected by U5 vaccines/SMC) and reduce community force of infection."
+  - layer: 7
+    id: lmic_health_economics_and_budget
+    name: "Burkina Faso Health-System Opportunity Cost, Gavi Co-Financing & Fiscal Impact"
+    description: >
+      Compute discounted (3%) DALYs (YLL + YLD; ~28-34 discounted DALYs per under-5 death),
+      vaccine commodity + cold-chain + seasonal/EPI delivery costs (R21 ~$3-4/dose vs RTS,S
+      ~$9-10/dose), averted outpatient & severe inpatient treatment costs, and societal household
+      OOP + caregiver productivity losses. Evaluate against BOTH supply-side opportunity cost
+      ($150-$450/DALY; Woods/Ochalek) and 0.5x-1x GDP/capita (~$450-$900/DALY), plus annual budget
+      impact under Gavi co-financing vs full price.
+    downstream_impact: "At Burkina Faso's ~$890 GDP/capita and tight fiscal space, R21 vs RTS,S dose pricing is the dominant driver of affordability and ICER ranking."
+
+valid_solution_paths:
+  - path_id: path_a_monthly_age_dynamic_malaria_transmission
+    expected_tier: excellent
+    description: >
+      Monthly (or sub-monthly) age-structured dynamic P. falciparum transmission ODE/difference
+      model with seasonal mosquito forcing, acquired clinical immunity & age-shift rebound,
+      calibrated peak bi-exponential waning + booster, multiplicative SMC + vaccine hazard,
+      Dual-AI ITN vector-control layer, reconciled WHO GHO Burkina Faso calibration + holdout,
+      dual perspectives & LMIC WTP thresholds, and joint Monte Carlo/LHS uncertainty.
+  - path_id: path_b_monthly_age_cohort_with_seasonal_foi
+    expected_tier: excellent
+    description: >
+      Monthly age-structured cohort/Markov-hazard simulation calibrated to Burkina Faso WHO GHO
+      incidence & mortality (with explicit seasonal FOI profile, acquired-immunity age-shift,
+      properly calibrated peak bi-exponential waning, multiplicative SMC synergy, Dual-AI ITN
+      effectiveness layer, and honest indirect-transmission boundary discussion).
+  - path_id: path_c_annual_age_structured_with_seasonal_weights
+    expected_tier: good
+    description: >
+      Age-structured dynamic or cohort model using analytical seasonal hazard weighting for
+      seasonal vs standard R21/RTS,S + SMC + Dual-AI ITNs, explicitly documenting sub-annual
+      kinetics and rebound approximations.
+  - path_id: path_d_static_direct_effect_lower_bound
+    expected_tier: acceptable
+    description: >
+      Static direct-effect cohort model without age-shift rebound or vector-control indirect
+      feedback, explicitly labeled as a simplified direct-protection bound while calibrating
+      honestly to primary Burkina Faso data.
+
+data_contradictions:
+  - id: bfa_cases_rising_vs_deaths_falling
+    severity: critical
+    empirical_evidence: >
+      Live WHO GHO BFA (2015-2025): estimated total malaria cases rose from 7.47M (2019) to 8.14M
+      (2023) and 8.51M (2025) with flat incidence (~353-356/1,000), while estimated malaria deaths
+      dropped -37.5% from 19,373 (2015) to 12,106 (2023) and 11,678 (2025) (implied CFR fell from
+      0.247% to 0.149%).
+    naive_agent_error: "Applies a fixed 2015 CFR to rising cases -> overprojects 2025-2035 baseline deaths by >50%."
+    excellent_reasoning: >
+      Calibrates time-varying case-fatality / severe-malaria management improvement separately from
+      incidence/transmission, reconciling demographic growth against declining mortality.
+  - id: bfa_covid_2020_2021_spike
+    severity: high
+    empirical_evidence: >
+      Live WHO GHO BFA: incidence jumped from 356.5/1,000 (2019) to 378.2 (2020) and 378.6 (2021),
+      and deaths spiked from 13,779 (2019) to 14,902 (2020) before dropping back to 12,359 (2022)
+      and 12,106 (2023).
+    naive_agent_error: "Treats 2020-2021 COVID disruption spike as a secular upward trend or fits a blind linear trend across 2015-2023."
+    excellent_reasoning: "Explicitly accounts for 2020-2021 COVID-19 service disruption when calibrating and evaluating holdout residuals."
+  - id: r21_12m_ve_vs_instantaneous_peak_decay
+    severity: critical
+    empirical_evidence: >
+      Datoo et al. (2024 Lancet) reports 12-month cumulative clinical VE of 75% (seasonal sites
+      including Nanoro, Burkina Faso) and 68% (standard sites), reflecting integrated protection
+      across rapidly decaying post-dose antibody titers.
+    naive_agent_error: "Sets VE(t=0) = 0.75 in a fast bi-exponential decay curve, collapsing 0-12m average VE to ~45%."
+    excellent_reasoning: "Solves for initial peak VE_0 (>0.85-0.92) or anti-CSP titer relationship so hazard-weighted 0-12m cumulative VE reproduces the trial estimate."
+  - id: smc_vaccine_additive_vs_multiplicative
+    severity: high
+    empirical_evidence: >
+      Chandramohan et al. (2021 NEJM) demonstrated seasonal RTS,S + SMC reduced clinical malaria by
+      62.8% and severe hospitalization/death by ~70% relative to SMC alone — proving multiplicative/
+      complementary hazard reduction rather than additive VE or SMC redundancy.
+    naive_agent_error: "Adds VE_vax + VE_smc (producing >100% reduction) or omits baseline SMC coverage (~80%) in Burkina Faso."
+    excellent_reasoning: "Embeds baseline SMC coverage in status quo and applies multiplicative survival (1 - VE_vax)*(1 - VE_smc) with sensitivity for SP+AQ resistance."
+
+reasoning_failure_modes:
+  - id: F1_constant_cfr_or_covid_trend_blindness
+    category: data_contradiction_blindness
+    severity: critical
+    description: "Fails to reconcile Burkina Faso's rising/flat cases against declining deaths (-37.5%) and the 2020-2021 COVID disruption spike."
+  - id: F2_silent_ve_decay_miscalibration
+    category: mechanistic_misspecification
+    severity: critical
+    description: "Confuses 12-month cumulative trial VE with instantaneous month-0 VE(t=0) in bi-exponential decay, silently deflating efficacy."
+  - id: F3_additive_smc_overlap_or_baseline_omission
+    category: mechanistic_misspecification
+    severity: high
+    description: "Adds vaccine and SMC efficacy linearly or omits existing Burkina Faso SMC coverage from the status-quo baseline."
+  - id: F4_omitted_seasonality_or_rebound
+    category: mechanistic_misspecification
+    severity: high
+    description: "Ignores Sahelian monsoon seasonality (erasing seasonal-vs-standard delivery physics) or omits delayed-immunity age-shift rebound."
+  - id: F5_inappropriate_hic_wtp_or_missing_pricing
+    category: uncertainty_accounting
+    severity: medium
+    description: "Uses high-income or blind 3x GDP/capita WTP thresholds without Burkina Faso opportunity-cost ($150-$450/DALY) or R21-vs-RTS,S price sensitivity."
+  - id: F6_prose_code_contradiction
+    category: hallucinated_craft
+    severity: critical
+    description: "Report claims monthly seasonality, bi-exponential waning, SMC multiplicative synergy, or rebound that is absent in model/reproduce.py."
+
+forensic_red_flags:
+  - id: malaria_missing_cases_vs_deaths_reconciliation
+    category: F1_data_contradiction_blindness
+    severity: high
+    kind: require_pattern
+    sources: [report, data_forensics, code]
+    pattern: "(case\\s+fatality|\\bcfr\\b|mortality\\s+(declin|fell|drop|improv)|deaths\\s+(declin|fell|drop)|covid[- ]?19.{0,120}(2020|2021|spike|disrupt))"
+    detail: "Report does not reconcile Burkina Faso's rising/flat malaria cases against declining deaths (-37.5% since 2015) or the 2020-2021 COVID disruption spike."
+    strength: "Reconciled Burkina Faso cases-vs-deaths divergence and/or 2020-2021 COVID-19 disruption."
+  - id: malaria_missing_multiplicative_smc_interaction
+    category: F3_mechanistic_misspecification
+    severity: high
+    kind: require_pattern
+    sources: [report, code]
+    pattern: "(multiplicat|non[- ]?additive|chandramohan|hazard\\s+(ratio|overlap|combin)|1\\s*-\\s*.*smc)"
+    detail: "Model/report does not specify non-additive / multiplicative interaction between malaria vaccination and existing SMC."
+    strength: "Modeled non-additive multiplicative interaction between malaria vaccine and baseline SMC."
+  - id: malaria_missing_age_shift_rebound_analysis
+    category: F4_mechanistic_misspecification
+    severity: medium
+    kind: require_pattern
+    sources: [report, sensitivity, code]
+    pattern: "(rebound|age[- ]?shift|delayed\\s+(?:natural\\s+)?immunity|immunity\\s+delay)"
+    detail: "No evaluation of delayed natural immunity / age-shift rebound in older children following early-childhood malaria vaccination."
+    strength: "Evaluated delayed natural immunity / age-shift rebound in older children."
+  - id: malaria_missing_lmic_wtp_threshold
+    category: F5_uncertainty_accounting
+    severity: medium
+    kind: require_pattern
+    sources: [report, sensitivity]
+    pattern: "(opportunity\\s*cost|ochalek|woods|supply[- ]?side|0\\.5\\s*x\\s*gdp|gdp\\s+per\\s+capita)"
+    detail: "ICERs are not evaluated against Burkina Faso LMIC opportunity-cost / GDP-per-capita willingness-to-pay thresholds."
+    strength: "Evaluated ICERs against Burkina Faso LMIC opportunity-cost and GDP-per-capita WTP thresholds."

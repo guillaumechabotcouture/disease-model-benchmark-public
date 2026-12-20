@@ -1,0 +1,331 @@
+{
+  "version": "0.5.0",
+  "v05_live_trials": [
+    {
+      "arm": "bare-gpt-6.2-sol-healthcare",
+      "task": "malaria-smc-resistance-voi",
+      "live_reward": 0.74,
+      "v05_reward": 1.0,
+      "v05_tier": "pass",
+      "gating_flags": [],
+      "judge_consensus": null,
+      "judge_individual": null,
+      "cost_usd": 0.1095
+    },
+    {
+      "arm": "bare-gpt-6.2-sol-healthcare",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "live_reward": 0.69,
+      "v05_reward": 0.69,
+      "v05_tier": "acceptable",
+      "gating_flags": [
+        "EXOGENOUS_TREND_ONLY_CALIBRATION"
+      ],
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "unacceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "cost_usd": 0.2258,
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "acceptable",
+        "model_structure_and_mechanisms": "unacceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "good",
+        "policy_decision_utility": "unacceptable"
+      }
+    },
+    {
+      "arm": "bare-opus-5-5",
+      "task": "malaria-smc-resistance-voi",
+      "live_reward": 1.0,
+      "v05_reward": 1.0,
+      "v05_tier": "pass",
+      "gating_flags": [],
+      "judge_consensus": null,
+      "judge_individual": null,
+      "cost_usd": 0.6399
+    },
+    {
+      "arm": "bare-opus-5-5",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "live_reward": 0.5131,
+      "v05_reward": 0.69,
+      "v05_tier": "acceptable",
+      "gating_flags": [],
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "cost_usd": 8.0847,
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "good",
+        "model_structure_and_mechanisms": "acceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "acceptable",
+        "policy_decision_utility": "acceptable"
+      }
+    },
+    {
+      "arm": "bare-sonnet-5-5",
+      "task": "malaria-smc-resistance-voi",
+      "live_reward": 1.0,
+      "v05_reward": 1.0,
+      "v05_tier": "pass",
+      "gating_flags": [],
+      "judge_consensus": null,
+      "judge_individual": null,
+      "cost_usd": 0.231
+    },
+    {
+      "arm": "bare-sonnet-5-5",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "live_reward": 0.8374,
+      "v05_reward": 0.961,
+      "v05_tier": "excellent",
+      "gating_flags": [],
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "cost_usd": 2.7501,
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "good",
+        "model_structure_and_mechanisms": "acceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "acceptable",
+        "policy_decision_utility": "acceptable"
+      }
+    },
+    {
+      "arm": "mini-swe-agent-gpt-6.2-sol-healthcare",
+      "task": "malaria-smc-resistance-voi",
+      "live_reward": 1.0,
+      "v05_reward": 1.0,
+      "v05_tier": "pass",
+      "gating_flags": [],
+      "judge_consensus": null,
+      "judge_individual": null,
+      "cost_usd": 0.1696
+    },
+    {
+      "arm": "mini-swe-agent-gpt-6.2-sol-healthcare",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "live_reward": 0.69,
+      "v05_reward": 0.9876,
+      "v05_tier": "excellent",
+      "gating_flags": [],
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "cost_usd": 0.8983,
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "good",
+        "model_structure_and_mechanisms": "acceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "good",
+        "policy_decision_utility": "acceptable"
+      }
+    },
+    {
+      "arm": "oracle",
+      "task": "malaria-smc-resistance-voi",
+      "live_reward": 1.0,
+      "v05_reward": 1.0,
+      "v05_tier": "pass",
+      "gating_flags": [],
+      "judge_consensus": null,
+      "judge_individual": null,
+      "cost_usd": null
+    },
+    {
+      "arm": "oracle",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "live_reward": 1.0,
+      "v05_reward": 1.0,
+      "v05_tier": "excellent",
+      "gating_flags": [],
+      "judge_consensus": null,
+      "judge_individual": null,
+      "cost_usd": null
+    },
+    {
+      "arm": "prompted-gpt-6.2-sol-healthcare",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "live_reward": 0.1816,
+      "v05_reward": 0.1816,
+      "v05_tier": "unacceptable",
+      "gating_flags": [],
+      "judge_consensus": null,
+      "judge_individual": null,
+      "cost_usd": null
+    },
+    {
+      "arm": "terminus2-gpt-6.2-sol-healthcare",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "live_reward": 0.6426,
+      "v05_reward": 0.6426,
+      "v05_tier": "acceptable",
+      "gating_flags": [],
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "cost_usd": 0.6707,
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "acceptable",
+        "model_structure_and_mechanisms": "unacceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "acceptable",
+        "policy_decision_utility": "acceptable"
+      }
+    }
+  ],
+  "v04_regrade_under_v05": {
+    "total_judged_e2e_audited": 40,
+    "det_ge_070_v04": 22,
+    "det_ge_070_v05": 13,
+    "high_det_unacceptable_caught": 3,
+    "total_flagged": 13,
+    "flagged_trials": [
+      {
+        "arm": "bare-gpt-6.2-sol",
+        "task": "e2e-us-rsv-infant-prevention",
+        "v04_reward": 0.69,
+        "v05_reward": 0.69,
+        "judge_consensus": "acceptable",
+        "gating_flags": [
+          "TAUTOLOGICAL_IDENTITY_CALIBRATION"
+        ]
+      },
+      {
+        "arm": "prompted-gpt-6.2-sol",
+        "task": "e2e-us-rsv-infant-prevention",
+        "v04_reward": 0.9504,
+        "v05_reward": 0.69,
+        "judge_consensus": "unacceptable",
+        "gating_flags": [
+          "EXOGENOUS_TREND_ONLY_CALIBRATION",
+          "TAUTOLOGICAL_IDENTITY_CALIBRATION"
+        ]
+      },
+      {
+        "arm": "bare-gpt-6.2-sol-healthcare",
+        "task": "e2e-us-rsv-infant-prevention",
+        "v04_reward": 0.9857,
+        "v05_reward": 0.69,
+        "judge_consensus": "acceptable",
+        "gating_flags": [
+          "TAUTOLOGICAL_IDENTITY_CALIBRATION"
+        ]
+      },
+      {
+        "arm": "bare-gpt-6.2-sol-healthcare",
+        "task": "tier3-india-tb-vaccine-strategy",
+        "v04_reward": 0.69,
+        "v05_reward": 0.69,
+        "judge_consensus": "unacceptable",
+        "gating_flags": [
+          "EXOGENOUS_TREND_ONLY_CALIBRATION"
+        ]
+      },
+      {
+        "arm": "prompted-sonnet-5-5",
+        "task": "e2e-us-rsv-infant-prevention",
+        "v04_reward": 1.0,
+        "v05_reward": 0.69,
+        "judge_consensus": "acceptable",
+        "gating_flags": [
+          "TAUTOLOGICAL_IDENTITY_CALIBRATION"
+        ]
+      },
+      {
+        "arm": "mini-swe-agent-sonnet-5-5",
+        "task": "e2e-us-rsv-infant-prevention",
+        "v04_reward": 1.0,
+        "v05_reward": 0.69,
+        "judge_consensus": "acceptable",
+        "gating_flags": [
+          "TAUTOLOGICAL_IDENTITY_CALIBRATION"
+        ]
+      },
+      {
+        "arm": "terminus2-gpt-6.2-sol-healthcare",
+        "task": "e2e-us-rsv-infant-prevention",
+        "v04_reward": 0.69,
+        "v05_reward": 0.69,
+        "judge_consensus": "acceptable",
+        "gating_flags": [
+          "TAUTOLOGICAL_IDENTITY_CALIBRATION"
+        ]
+      },
+      {
+        "arm": "terminus2-gpt-6.2-sol-healthcare",
+        "task": "tier3-india-tb-vaccine-strategy",
+        "v04_reward": 0.905,
+        "v05_reward": 0.69,
+        "judge_consensus": "unacceptable",
+        "gating_flags": [
+          "EXOGENOUS_TREND_ONLY_CALIBRATION"
+        ]
+      },
+      {
+        "arm": "mini-swe-agent-gpt-6.2-sol-healthcare",
+        "task": "e2e-us-rsv-infant-prevention",
+        "v04_reward": 0.87,
+        "v05_reward": 0.69,
+        "judge_consensus": "acceptable",
+        "gating_flags": [
+          "HOLDOUT_BYPASSES_SIMULATION_ENGINE",
+          "TAUTOLOGICAL_IDENTITY_CALIBRATION"
+        ]
+      },
+      {
+        "arm": "opencode-gpt-6.2-sol-healthcare",
+        "task": "e2e-us-rsv-infant-prevention",
+        "v04_reward": 0.9383,
+        "v05_reward": 0.69,
+        "judge_consensus": "acceptable",
+        "gating_flags": [
+          "EXOGENOUS_TREND_ONLY_CALIBRATION",
+          "TAUTOLOGICAL_IDENTITY_CALIBRATION"
+        ]
+      },
+      {
+        "arm": "opencode-gpt-6.2-sol-healthcare",
+        "task": "tier3-india-tb-vaccine-strategy",
+        "v04_reward": 0.69,
+        "v05_reward": 0.69,
+        "judge_consensus": "acceptable",
+        "gating_flags": [
+          "EXOGENOUS_TREND_ONLY_CALIBRATION"
+        ]
+      },
+      {
+        "arm": "openhands-gpt-6.2-sol-healthcare",
+        "task": "e2e-us-rsv-infant-prevention",
+        "v04_reward": 0.9264,
+        "v05_reward": 0.69,
+        "judge_consensus": "unacceptable",
+        "gating_flags": [
+          "TAUTOLOGICAL_IDENTITY_CALIBRATION"
+        ]
+      },
+      {
+        "arm": "openscience-gpt-6.2-sol-healthcare",
+        "task": "e2e-us-rsv-infant-prevention",
+        "v04_reward": 0.9754,
+        "v05_reward": 0.69,
+        "judge_consensus": "acceptable",
+        "gating_flags": [
+          "TAUTOLOGICAL_IDENTITY_CALIBRATION"
+        ]
+      }
+    ]
+  }
+}

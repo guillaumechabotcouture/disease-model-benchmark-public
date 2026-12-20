@@ -1,0 +1,25 @@
+# Stage-0 Blinding Blocklist for tier3-sahel-malaria-r21-smc-portfolio
+# Blocks direct replication/copying of published R21/Matrix-M comparative mathematical
+# modeling & cost-effectiveness studies while allowing ALL primary epidemiological/economic
+# data (WHO GHO / World Malaria Report, World Bank WDI, UN WPP, DHS/MIS, Gavi/UNICEF pricing)
+# and ALL primary clinical trials (Datoo 2024 Lancet, Chandramohan 2021 NEJM, RTS,S 2015 Lancet,
+# Accrombessi 2023/2024 Dual-AI ITN RCT, Mosha 2022 Dual-AI ITN RCT).
+blocked_dois:
+  - "10.1016/s1473-3099(23)00816-2"  # Schmit et al. 2024 Lancet Infect Dis (R21/Matrix-M modeling & CEA)
+  - "10.1186/s12916-026-04822-y"     # Topazian et al. 2026 BMC Medicine (R21 catch-up & booster modeling)
+blocked_pmids:
+  - "38342107"                       # Schmit et al. 2024 Lancet Infect Dis
+  - "41882671"                       # Topazian et al. 2026 BMC Medicine
+  - "PMC13137673"                    # Topazian et al. 2026 BMC Medicine
+blocked_urls:
+  - "github.com/mrc-ide/r21_vaccine_modelling"
+  - "github.com/mrc-ide/malariasimulation"
+  - "10.1016/s1473-3099(23)00816-2"
+  - "10.1186/s12916-026-04822-y"
+blocked_authors:
+  - "schmit"
+  - "topazian"
+blocked_phrases:
+  - "the public health impact and cost-effectiveness of the r21/matrix-m malaria vaccine: a mathematical modelling study"
+  - "public health impact of catch-up vaccination or additional booster doses with pre-erythrocytic malaria vaccine r21/matrix-m: a modelling study"
+strict_cutoff: false

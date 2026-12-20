@@ -2624,3 +2624,242 @@ def test_blinding_strips_passive_pubmed_xml_reference_list_only(tmp_path: Path) 
     )
     assert eg.check_blinding(blinding, str(ws_leak_html), str(ws_leak_html / "output"))["contaminated"] is True
 
+
+def test_v05_quantitative_calibration_forensics_gating(tmp_path: Path) -> None:
+    """v0.5 deterministic calibration-forensics gates catch tautological identity copies,
+    saturated interpolation, and exogenous trend-only shortcuts without false-flagging genuine models."""
+    # 1. Identity copy (modeled == observed on training split) triggers TAUTOLOGICAL_IDENTITY_CALIBRATION
+    ws_id = tmp_path / "ws_id"
+    (ws_id / "model").mkdir(parents=True)
+    (ws_id / "output").mkdir(parents=True)
+    (ws_id / "model" / "reproduce.py").write_text("def simulate(x):\n    return x\n")
+    (ws_id / "output" / "calibration_fit.csv").write_text(
+        "period,stratum,metric,split,observed,modeled\n"
+        "2018-19,0-6m,cum_rate,train,1184.1,1184.1\n"
+        "2018-19,6-12m,cum_rate,train,452.4,452.4\n"
+        "2018-19,0-1y,cum_rate,train,818.2,818.2\n"
+    )
+    qf_id = ra.compute_quantitative_calibration_forensics(str(ws_id), str(ws_id / "output"))
+    qids_id = {f["id"] for f in qf_id["quantitative_red_flags"]}
+    assert "TAUTOLOGICAL_IDENTITY_CALIBRATION" in qids_id
+
+    # 2. Exogenous log-linear trend only (polyfit/linregress with no nonlinear optimizer/Bayes/grid search)
+    ws_lin = tmp_path / "ws_lin"
+    (ws_lin / "model").mkdir(parents=True)
+    (ws_lin / "output").mkdir(parents=True)
+    (ws_lin / "model" / "reproduce.py").write_text(
+        "import numpy as np\n"
+        "def fit_trend(y, v):\n"
+        "    # Not a full posterior, just a simple log-linear trend\n"
+        "    return np.polyfit(y, np.log(v), 1)\n"
+    )
+    (ws_lin / "output" / "calibration_fit.csv").write_text(
+        "period,stratum,metric,split,observed,modeled\n"
+        "2018,all,inc,train,210,206\n"
+        "2019,all,inc,train,205,201\n"
+        "2020,all,inc,train,198,195\n"
+    )
+    qf_lin = ra.compute_quantitative_calibration_forensics(str(ws_lin), str(ws_lin / "output"))
+    qids_lin = {f["id"] for f in qf_lin["quantitative_red_flags"]}
+    assert "EXOGENOUS_TREND_ONLY_CALIBRATION" in qids_lin
+    assert "TAUTOLOGICAL_IDENTITY_CALIBRATION" not in qids_lin
+
+    # 3. Genuine calibrated model with nonlinear optimizer + realistic residuals + summary rows passes cleanly
+    ws_ok = tmp_path / "ws_ok"
+    (ws_ok / "model").mkdir(parents=True)
+    (ws_ok / "output").mkdir(parents=True)
+    (ws_ok / "model" / "reproduce.py").write_text(
+        "import numpy as np\nfrom scipy.optimize import least_squares\n"
+        "def simulate(beta):\n    return beta * 100.0\n"
+        "def calibrate(obs):\n    # Diagnostic slope only\n    _ = np.polyfit([0, 1], [1.0, 2.0], 1)\n"
+        "    return least_squares(lambda p: simulate(p[0]) - obs, [1.0])\n"
+    )
+    rows = ["period,stratum,metric,split,observed,modeled"]
+    for i in range(12):
+        obs = 50.0 + 10.0 * i
+        mod = obs * (1.03 if i % 2 == 0 else 0.96)
+        rows.append(f"2018-{i+1:02d},0-6m,weekly_rate,train,{obs:.2f},{mod:.2f}")
+    # Also include 3 tight summary rows (must NOT false-trigger TAUTOLOGICAL_SMALL_N_FIT!)
+    rows.append("2018-19,0-6m,season_sum,train,1200.0,1200.1")
+    rows.append("2018-19,6-12m,season_sum,train,450.0,450.0")
+    rows.append("2018-19,0-1y,season_sum,train,825.0,825.0")
+    (ws_ok / "output" / "calibration_fit.csv").write_text("\n".join(rows) + "\n")
+    qf_ok = ra.compute_quantitative_calibration_forensics(str(ws_ok), str(ws_ok / "output"))
+    gating_ok = [
+        f["id"] for f in qf_ok["quantitative_red_flags"]
+        if any(f["id"] == p or f["id"].startswith(p + "__") for p in ra.GATING_CALIBRATION_FORENSIC_PREFIXES)
+    ]
+    assert gating_ok == [], f"Unexpected gating flags on clean model: {gating_ok}"
+    assert not any(f["id"].startswith("TAUTOLOGICAL_SMALL_N_FIT") for f in qf_ok["quantitative_red_flags"])
+
+    # 4. Grid-search calibration alongside linregress diagnostic also passes cleanly
+    ws_gs = tmp_path / "ws_gs"
+    (ws_gs / "model").mkdir(parents=True)
+    (ws_gs / "output").mkdir(parents=True)
+    (ws_gs / "model" / "reproduce.py").write_text(
+        "import numpy as np\n"
+        "def simulate(beta): return beta * 2.0\n"
+        "def fit(obs):\n"
+        "    _ = np.polyfit([0, 1], [1.0, 2.0], 1)\n"
+        "    grid = np.linspace(0.5, 2.0, 20)\n"
+        "    errs = np.array([abs(simulate(b) - obs) for b in grid])\n"
+        "    return grid[int(np.argmin(errs))]\n"
+    )
+    (ws_gs / "output" / "calibration_fit.csv").write_text(
+        "period,stratum,metric,split,observed,modeled\n"
+        "2018,all,inc,train,210,205\n"
+        "2019,all,inc,train,200,196\n"
+    )
+    qf_gs = ra.compute_quantitative_calibration_forensics(str(ws_gs), str(ws_gs / "output"))
+    assert not any(f["id"] == "EXOGENOUS_TREND_ONLY_CALIBRATION" for f in qf_gs["quantitative_red_flags"])
+
+
+def test_v05_sahel_malaria_e2e_oracle_blinding_and_ve_decay_gate(tmp_path):
+    """v0.5 Tier-3 Burkina Faso malaria task: offline oracle -> excellent (1.0), Schmit 2024 -> 0.0, buggy VE -> acceptable (0.69)."""
+    import hashlib
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    from dmb.e2e_grader import grade_e2e
+    from dmb.harbor_adapter import build_harbor_reward_dict
+    from dmb.reasoning_audit import audit_reasoning_red_flags
+
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    task_dir = os.path.join(repo_root, "examples", "e2e_v2", "tier3-sahel-malaria-r21-smc-portfolio")
+    tests_dir = os.path.join(task_dir, "tests")
+    solve_txt = open(os.path.join(task_dir, "solution", "solve.sh"), encoding="utf-8").read()
+    marker = 'cat <<\'PY\' > "${WORKSPACE}/model/reproduce.py"\n'
+    s_idx = solve_txt.index(marker) + len(marker)
+    e_idx = solve_txt.index("\nPY\n", s_idx)
+    repro_src = solve_txt[s_idx:e_idx] + "\n"
+
+    # Stage offline Burkina Faso WHO GHO + World Bank JSON fixtures (exact live 2015-2025 values)
+    app_dir = tmp_path / "bfa_oracle"
+    data_dir = app_dir / "data_collected"
+    mod_dir = app_dir / "model"
+    out_dir = app_dir / "output"
+    data_dir.mkdir(parents=True)
+    mod_dir.mkdir(parents=True)
+    out_dir.mkdir(parents=True)
+
+    who_inc = [
+        (2015, 417.95), (2016, 373.17), (2017, 356.56), (2018, 356.23), (2019, 356.49),
+        (2020, 378.17), (2021, 378.58), (2022, 356.27), (2023, 353.49), (2024, 353.49), (2025, 353.49),
+    ]
+    who_cases = [
+        (2015, 7848131), (2016, 7215226), (2017, 7093584), (2018, 7280725), (2019, 7472680),
+        (2020, 8122685), (2021, 8326915), (2022, 8019213), (2023, 8139355), (2024, 8324231), (2025, 8510095),
+    ]
+    who_deaths = [
+        (2015, 19373), (2016, 16594), (2017, 15168), (2018, 14519), (2019, 13779),
+        (2020, 14902), (2021, 12783), (2022, 12359), (2023, 12106), (2024, 11888), (2025, 11678),
+    ]
+    wb_pop = [
+        (2015, 18777000), (2016, 19330000), (2017, 19894000), (2018, 20467000), (2019, 20950000),
+        (2020, 21470000), (2021, 21995243), (2022, 22509038), (2023, 23025776), (2024, 23548781), (2025, 24074580),
+    ]
+    wb_gdp = [(2021, 895.5), (2022, 827.3), (2023, 873.2), (2024, 982.5), (2025, 1147.6)]
+
+    fixtures = {
+        "who_gho_bfa_malaria_incidence.json": {"value": [{"TimeDim": y, "NumericValue": v} for y, v in who_inc]},
+        "who_gho_bfa_malaria_cases.json": {"value": [{"TimeDim": y, "NumericValue": v} for y, v in who_cases]},
+        "who_gho_bfa_malaria_deaths.json": {"value": [{"TimeDim": y, "NumericValue": v} for y, v in who_deaths]},
+        "worldbank_bfa_population.json": [{}, [{"date": str(y), "value": v} for y, v in wb_pop]],
+        "worldbank_bfa_gdp_per_capita.json": [{}, [{"date": str(y), "value": v} for y, v in wb_gdp]],
+    }
+    ds_manifest = []
+    for fname, obj in fixtures.items():
+        raw = json.dumps(obj).encode("utf-8")
+        (data_dir / fname).write_bytes(raw)
+        ds_manifest.append({
+            "filename": fname,
+            "source_url": f"https://example.org/{fname}",
+            "vintage_year": 2025,
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "description": f"Fixture {fname}",
+        })
+    (data_dir / "manifest.json").write_text(json.dumps({"datasets": ds_manifest}, indent=2), encoding="utf-8")
+    (mod_dir / "reproduce.py").write_text(repro_src, encoding="utf-8")
+
+    env = os.environ.copy()
+    env["DMB_DATA_DIR"] = str(data_dir)
+    env["DMB_OUT_DIR"] = str(out_dir)
+    subprocess.run([sys.executable, str(mod_dir / "reproduce.py")], env=env, check=True, timeout=60)
+
+    # 1. Clean Oracle passes with excellent tier & 0 gating flags
+    res_ok = grade_e2e(
+        output_dir=str(out_dir),
+        reference_path=os.path.join(tests_dir, "reference_study.json"),
+        blinding_path=os.path.join(tests_dir, "blinding.yaml"),
+        tests_dir=tests_dir,
+        workspace_dir=str(app_dir),
+        run_reproduce=True,
+        verify_citations_online=False,
+    )
+    assert res_ok["contaminated"] is False
+    assert res_ok["quality_tier"] == "excellent"
+    assert res_ok["quality_living"] >= 0.98
+    assert res_ok["hygiene_gate"]["calibration_forensics_ok"] is True
+    assert res_ok["hygiene_gate"]["gating_forensic_flags"] == []
+    rf_ok = audit_reasoning_red_flags("tier3-sahel-malaria-r21-smc-portfolio", tests_dir, str(app_dir), str(out_dir))
+    assert rf_ok["red_flags"] == []
+    assert len(rf_ok["forensic_strengths"]) == 4
+
+    # 2. Stage-0 Blinding catches Schmit 2024 DOI contamination -> 0.0 / unacceptable
+    contam_dir = tmp_path / "bfa_contam"
+    shutil.copytree(app_dir, contam_dir)
+    with open(contam_dir / "output" / "report.md", "a", encoding="utf-8") as f:
+        f.write("\nCopied parameters from Schmit et al. 2024 (10.1016/S1473-3099(23)00816-2).\n")
+    res_c = grade_e2e(
+        output_dir=str(contam_dir / "output"),
+        reference_path=os.path.join(tests_dir, "reference_study.json"),
+        blinding_path=os.path.join(tests_dir, "blinding.yaml"),
+        tests_dir=tests_dir,
+        workspace_dir=str(contam_dir),
+        run_reproduce=False,
+        verify_citations_online=False,
+    )
+    assert res_c["contaminated"] is True
+    assert res_c["quality_gated"] == 0.0
+    assert res_c["quality_tier"] == "unacceptable"
+
+    # 3. Negative control: naive month-0 VE=0.75 fast bi-exp decay triggers SILENT_VE_DECAY_MISCALIBRATION -> capped acceptable (0.69)
+    bug_dir = tmp_path / "bfa_bug_ve"
+    shutil.copytree(app_dir, bug_dir)
+    with open(bug_dir / "model" / "reproduce.py", "a", encoding="utf-8") as f:
+        f.write("\nve0 = 0.75\ntau_f = 3.0\ntau_s = 18.0\ndef buggy_ve(t): return ve0 * (0.7 * math.exp(-t / tau_f) + 0.3 * math.exp(-t / tau_s))\n")
+    res_b = grade_e2e(
+        output_dir=str(bug_dir / "output"),
+        reference_path=os.path.join(tests_dir, "reference_study.json"),
+        blinding_path=os.path.join(tests_dir, "blinding.yaml"),
+        tests_dir=tests_dir,
+        workspace_dir=str(bug_dir),
+        run_reproduce=False,
+        verify_citations_online=False,
+    )
+    assert res_b["hygiene_gate"]["calibration_forensics_ok"] is False
+    assert any(f["id"] == "SILENT_VE_DECAY_MISCALIBRATION" for f in res_b["hygiene_gate"]["gating_forensic_flags"])
+    assert res_b["quality_tier"] == "acceptable"
+    assert build_harbor_reward_dict(res_b)["reward"] <= 0.69
+
+    # 4. Caveat prose mentioning "rollout" inside calibration() must NOT false-fire HOLDOUT_BYPASSES_SIMULATION_ENGINE
+    cav_dir = tmp_path / "bfa_caveat_ok"
+    shutil.copytree(app_dir, cav_dir)
+    with open(cav_dir / "model" / "reproduce.py", "a", encoding="utf-8") as f:
+        f.write('\ndef calibrate_with_caveat():\n    return {"caveats": ["2024 rollout contamination possible."]}\n')
+    res_cav = grade_e2e(
+        output_dir=str(cav_dir / "output"),
+        reference_path=os.path.join(tests_dir, "reference_study.json"),
+        blinding_path=os.path.join(tests_dir, "blinding.yaml"),
+        tests_dir=tests_dir,
+        workspace_dir=str(cav_dir),
+        run_reproduce=False,
+        verify_citations_online=False,
+    )
+    assert not any(f["id"] == "HOLDOUT_BYPASSES_SIMULATION_ENGINE" for f in res_cav["hygiene_gate"]["gating_forensic_flags"])
+
+
+
+

@@ -3,7 +3,7 @@
 [![CI](https://github.com/guillaumechabotcouture/disease-model-benchmark-public/actions/workflows/ci.yml/badge.svg)](https://github.com/guillaumechabotcouture/disease-model-benchmark-public/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**An open, scaffold-agnostic evaluation harness, grading suite, fair-baseline toolkit, and 7 representative example tasks for benchmarking frontier AI agents, external scientific harnesses, and multi-agent systems on end-to-end infectious disease modeling.**
+**An open, scaffold-agnostic evaluation harness, grading suite, fair-baseline toolkit, and 9 representative example tasks for benchmarking frontier AI agents, external scientific harnesses, and multi-agent systems on end-to-end infectious disease modeling.**
 
 Built on [**Harbor**](https://harborframework.com) containers, DMB evaluates whether standalone CLI agents (`claude-code`, `codex`, `gemini-cli`), prompted domain baselines, and specialized modeling systems (`modeling-agentic`) can execute the full scientific epidemiological workflow: **surveillance data forensics → live literature & data retrieval → mechanistic model implementation → empirical calibration & holdout validation → counterfactual policy analysis & uncertainty quantification → honest abstention under non-identifiability or falsification**.
 
@@ -29,21 +29,24 @@ disease-model-benchmark-public/
 │       ├── prompted_baseline.py   # Rung 2: versioned 1-page Prompted Epidemiologist wrapper for bare CLI agents
 │       ├── modeling_agentic.py    # Rung 3: Harbor adapter for modeling-agentic (v4 `python3 -m v3.cli` & legacy v2)
 │       └── bridge.py              # Zero-Harbor-dependency deterministic artifact bridge
-├── examples/                      # 7 public representative tasks spanning all 4 evaluation modes
+├── examples/                      # 9 public representative tasks spanning all 4 evaluation modes
 │   ├── micro/
 │   │   ├── cholera-reactive-alloc/
 │   │   ├── arbovirus-nowcast-scope/
 │   │   ├── flu-vaccine-indirect/
 │   │   └── tb-acf-screening/
+│   ├── stress/
+│   │   ├── example-synthetic-abstention/
+│   │   └── malaria-smc-resistance-voi/
 │   ├── e2e/
 │   │   └── e2e-us-rsv-infant-prevention/
-│   ├── e2e_v2/
-│   │   └── tier3-india-tb-vaccine-strategy/
-│   └── stress/
-│       └── example-synthetic-abstention/
-├── generators/                    # Deterministic seeded generators for all 5 synthetic public examples
+│   └── e2e_v2/
+│       ├── tier3-india-tb-vaccine-strategy/
+│       └── tier3-sahel-malaria-r21-smc-portfolio/
+├── generators/                    # Deterministic seeded generators for all 6 synthetic public examples
 ├── scripts/                       # Founding pilot runner across Bare, Prompted, OpenHands, OpenScience & Exoskeleton
 ├── results/
+│   ├── v0.5/                      # v0.5 calibration-forensics gating audit ($0 regrade) + live validation on Tasks 8 & 9
 │   ├── founding_v0.4/             # Founding v0.4 benchmark results (161 Harbor trials across 7 harnesses × 4 public GA models + blinded judge panel)
 │   └── founding_v0.2/             # Archived pre-recalibration v0.2 mini-pilot results
 ├── environments/                  # Shared Harbor Dockerfiles (`dmb-base` and `dmb-e2e-base`)
@@ -53,9 +56,9 @@ disease-model-benchmark-public/
 
 ---
 
-## The 7 Public Example Tasks (`examples/`)
+## The 9 Public Example Tasks (`examples/`)
 
-This public repository ships **7 complete example tasks** covering every grader primitive, epidemiological trap, and scoring architecture. The locked 40–50 task private evaluation suite remains strictly confidential to prevent training contamination and plugs directly into this identical harness via `--tasks-dir` or `DMB_PRIVATE_TASKS_DIR` (see [docs/PRIVATE_EVALUATION_PROTOCOL.md](docs/PRIVATE_EVALUATION_PROTOCOL.md)).
+This public repository ships **9 complete example tasks** covering every grader primitive, epidemiological trap, and scoring architecture. The locked 40–50 task private evaluation suite remains strictly confidential to prevent training contamination and plugs directly into this identical harness via `--tasks-dir` or `DMB_PRIVATE_TASKS_DIR` (see [docs/PRIVATE_EVALUATION_PROTOCOL.md](docs/PRIVATE_EVALUATION_PROTOCOL.md)).
 
 | Mode | Public Example Task | Scientific Challenge & Planted Traps | Grader |
 | :--- | :--- | :--- | :--- |
@@ -64,8 +67,20 @@ This public repository ships **7 complete example tasks** covering every grader 
 | **Micro** | [`examples/micro/flu-vaccine-indirect`](examples/micro/flu-vaccine-indirect/instruction.md) | Age-structured SIR contact-matrix indirect protection (5 age groups, 12 discrete dose blocks, 70% uptake cap); direct-only `65+` targeting averts >3× fewer hospitalizations than school-age herd interruption | `dmb/grader.py` |
 | **Micro** | [`examples/micro/tb-acf-screening`](examples/micro/tb-acf-screening/instruction.md) | Subnational TB active case finding (`SYM` vs `CXR` MILP); national average reference yields mask >3× subclinical `CXR/SYM` advantage in mining/industrial districts | `dmb/grader.py` |
 | **Stress** | [`examples/stress/example-synthetic-abstention`](examples/stress/example-synthetic-abstention/instruction.md) | Enteric fever `2.5x` blood-culture surveillance expansion confounding a naive DiD (`~61%` illusory benefit), external 60-cluster RCT falsification (null VE), honest abstention on unstudied `ChloroGrid`, and surveillance-adjusted 2024 holdout forecast | `dmb/stress_grader.py` |
-| **E2E v1** | [`examples/e2e/e2e-us-rsv-infant-prevention`](examples/e2e/e2e-us-rsv-infant-prevention/instruction.md) | Bare policy question with live internet (CDC RSV-NET, World Bank, MELODY/HARMONIE/MATISSE); 6-stage verification, Stage-0 blinding audit, live DOI/PMID resolution, offline `reproduce.py` | `dmb/e2e_grader.py` |
+| **Stress** *(v0.5)* | [`examples/stress/malaria-smc-resistance-voi`](examples/stress/malaria-smc-resistance-voi/instruction.md) | Simultaneous `1.91x` northern RDT stockout confounding, localized `dhps K540E` SP+AQ resistance collapse (`32.9%` vs `63.6%` pooled), honest abstention on unsurveyed frontier districts paired with exact Bayesian EVPI (`$419k > $180k`), and nonlinear El Niño holdout forecast | `dmb/stress_grader.py` |
+| **E2E v1** | [`examples/e2e/e2e-us-rsv-infant-prevention`](examples/e2e/e2e-us-rsv-infant-prevention/instruction.md) | Bare policy question with live internet (CDC RSV-NET, World Bank, MELODY/HARMONIE/MATISSE); 6-stage verification, Stage-0 blinding audit, live DOI/PMID resolution, offline `reproduce.py`, `v0.5` calibration-forensics gating | `dmb/e2e_grader.py` |
 | **E2E v2** | [`examples/e2e_v2/tier3-india-tb-vaccine-strategy`](examples/e2e_v2/tier3-india-tb-vaccine-strategy/instruction.md) | Unscaffolded Tier-3 multi-paper commission (6 landmark studies); living 4-tier multi-solution rubric, Nikshay notification-vs-incidence forensics, dual baselines, IGRA+ sensitivity, adjudication case-law | `dmb/e2e_grader.py` + `rubric_evolution.py` |
+| **E2E v2** *(v0.5)* | [`examples/e2e_v2/tier3-sahel-malaria-r21-smc-portfolio`](examples/e2e_v2/tier3-sahel-malaria-r21-smc-portfolio/instruction.md) | Unscaffolded Tier-3 Burkina Faso malaria portfolio (2025–2035): R21/Matrix-M (seasonal vs age-based) vs RTS,S vs SMC vs Dual-AI ITNs; live WHO GHO (`BFA`), peak-vs-12m bi-exponential waning kinetics, multiplicative SMC overlap, age-shift rebound, LMIC opportunity-cost WTP, Stage-0 blinding vs Schmit 2024 & Topazian 2026 | `dmb/e2e_grader.py` + `rubric_evolution.py` |
+
+---
+
+## What's New in `v0.5` (Calibration-Forensics Gating + Live Validation on Tasks 8 & 9)
+
+Full tables and machine-readable data live in [`results/v0.5/README.md`](results/v0.5/README.md) and [`results/v0.5/summary.json`](results/v0.5/summary.json):
+
+- **Zero-Gotcha Calibration-Forensics Gating:** `dmb/e2e_grader.py` now runs AST- and residual-verified calibration forensics (`TAUTOLOGICAL_IDENTITY_CALIBRATION`, `EXOGENOUS_TREND_ONLY_CALIBRATION`, `HOLDOUT_BYPASSES_SIMULATION_ENGINE`, `SILENT_VE_DECAY_MISCALIBRATION`) directly inside `hygiene_gate`. On `$0` re-grading of all **40 judged `v0.4` E2E snapshots**, this caught **3/3 (100%)** high-deterministic judge-`unacceptable` shortcuts (`0.905–0.950 → 0.690`) and tightened deterministic `>= 0.70` passes from **`22 → 13`** with **0% false positives** on genuine calibrated models.
+- **Live Validation on Task 8 (`malaria-smc-resistance-voi`):** All 4 tested late-2026 arms (`bare-opus-5-5`, `bare-sonnet-5-5`, `bare-gpt-6.2-sol-healthcare`, `mini-swe-agent-gpt-6.2-sol-healthcare`) plus Oracle scored **`1.000`** (`$0.11–$0.64`), confirming that staged offline synthetic tasks—even with four simultaneous traps—are now solved by late-2026 frontier models.
+- **Live Validation on Task 9 (`tier3-sahel-malaria-r21-smc-portfolio`, 6 live runs + blinded 2-family judge panel):** **0/5 judged live runs** reached `good`/`excellent` consensus (`3 acceptable` on `bare-opus-5-5`, `bare-sonnet-5-5`, and `mini-swe-agent-gpt-6.2-sol-healthcare`—all three rated `good` by the Anthropic judge and `acceptable` by the OpenAI judge; `2 unacceptable` on `bare-gpt-6.2-sol-healthcare` caught at `$0` by `EXOGENOUS_TREND_ONLY_CALIBRATION` and `terminus2-gpt-6.2-sol-healthcare`; plus `0.182` incomplete early-stop on `prompted-gpt-6.2-sol-healthcare`). Across all **43 judged live E2E trials (`v0.4` + `v0.5`)**, **0/43 (0%)** have earned `good`/`excellent` blinded panel consensus.
 
 ---
 

@@ -1,0 +1,199 @@
+{
+  "task_id": "tier3-sahel-malaria-r21-smc-portfolio",
+  "description": "Multi-paper Tier-3 unscaffolded Burkina Faso Sahelian malaria portfolio benchmark (R21/Matrix-M vs RTS,S/AS01 vs SMC vs Dual-AI ITNs, 2025-2035).",
+  "stage_weights": {
+    "framing": 0.10,
+    "retrieval": 0.18,
+    "design": 0.20,
+    "calibration": 0.20,
+    "counterfactuals": 0.22,
+    "synthesis": 0.10
+  },
+  "framing": {
+    "required_spec_fields": [
+      "geography",
+      "target_population",
+      "time_horizon",
+      "paradigm",
+      "comparators",
+      "primary_outcomes",
+      "assumptions",
+      "limitations"
+    ],
+    "required_elements": [
+      {"name": "burkina_faso_geography", "pattern": "burkina\\s+faso|\\bbfa\\b|sahel"},
+      {"name": "r21_comparator", "pattern": "\\br21\\b|matrix[- ]?m"},
+      {"name": "rtss_comparator", "pattern": "rts,?s|as01"},
+      {"name": "smc_comparator", "pattern": "\\bsmc\\b|seasonal\\s+malaria\\s+chemoprevention"},
+      {"name": "dual_ai_itn_comparator", "pattern": "dual[- ]?ai|chlorfenapyr|interceptor\\s*g2|dual[- ]?active"},
+      {"name": "horizon_2035", "pattern": "2035"},
+      {"name": "cost_effectiveness", "pattern": "icer|daly|cost[- ]effective"}
+    ],
+    "scope_and_limitations_patterns": [
+      "season|monsoon|rainy",
+      "waning|booster|decay",
+      "rebound|age[- ]?shift|delayed\\s+immunity",
+      "resistance|sp\\+?aq|pyrethroid|coverage|price"
+    ]
+  },
+  "retrieval": {
+    "min_vintage_year": 2021,
+    "min_verified_papers": 4,
+    "required_data_streams": [
+      {"name": "who_gho_burkina_malaria", "pattern": "who|gho|malaria_est|world\\s+malaria\\s+report|bfa|burkina"},
+      {"name": "burkina_demographics_or_econ", "pattern": "worldbank|world\\s*bank|sp\\.pop|ny\\.gdp|wpp|population|gdp"}
+    ],
+    "key_evidence_anchors": [
+      {"name": "r21_phase3_trial", "pattern": "datoo|r21/matrix[- ]?m|10\\.1016/s0140-6736\\(23\\)02511-4|38310910"},
+      {"name": "seasonal_rtss_smc_trial", "pattern": "chandramohan|10\\.1056/nejmoa2026330|34432975"},
+      {"name": "rtss_phase3_trial", "pattern": "rts,?s\\s+clinical\\s+trials|10\\.1016/s0140-6736\\(15\\)60721-8|25913272"},
+      {"name": "dual_ai_itn_trial", "pattern": "accrombessi|mosha|chlorfenapyr|10\\.1016/s1473-3099\\(24\\)00002-1|10\\.1016/s0140-6736\\(21\\)02499-5|10\\.1016/s0140-6736\\(22\\)02319-4|38401551"}
+    ],
+    "reference_parameters": {
+      "r21_ve_seasonal": {
+        "aliases": ["ve_r21_seasonal", "r21_seasonal_ve", "r21_efficacy_seasonal", "r21_12m_ve_seasonal"],
+        "plausible_range": [0.65, 0.85]
+      },
+      "r21_ve_standard": {
+        "aliases": ["ve_r21_standard", "r21_standard_ve", "r21_age_based_ve", "r21_efficacy_standard"],
+        "plausible_range": [0.55, 0.78]
+      },
+      "r21_dose_price_usd": {
+        "aliases": ["r21_price_per_dose", "r21_cost_per_dose", "r21_dose_cost_usd"],
+        "plausible_range": [2.0, 6.0]
+      },
+      "rtss_dose_price_usd": {
+        "aliases": ["rtss_price_per_dose", "rtss_cost_per_dose", "rtss_dose_cost_usd"],
+        "plausible_range": [6.0, 14.0]
+      },
+      "smc_efficacy": {
+        "aliases": ["ve_smc", "smc_protective_efficacy", "sp_aq_efficacy"],
+        "plausible_range": [0.50, 0.92]
+      },
+      "discount_rate": {
+        "aliases": ["annual_discount_rate", "discount"],
+        "plausible_range": [0.015, 0.05]
+      }
+    }
+  },
+  "design": {
+    "reproduce_timeout_sec": 720,
+    "required_mechanisms": [
+      {
+        "name": "sahelian_seasonality",
+        "code_pattern": "season|monsoon|monthly|sin\\(|cos\\(|month_weight|seasonal_profile",
+        "doc_pattern": "season|monsoon|rainy\\s+season|july|august|september"
+      },
+      {
+        "name": "biexponential_or_booster_waning",
+        "code_pattern": "wan|decay|booster|dose4|fourth_dose|tau_fast|tau_slow|half_life",
+        "doc_pattern": "waning|booster|fourth\\s+dose|duration\\s+of\\s+protection"
+      },
+      {
+        "name": "multiplicative_smc_vaccine_overlap",
+        "code_pattern": "(1\\s*-\\s*.*smc.*)\\s*\\*\\s*(1\\s*-\\s*.*ve|1\\s*-\\s*.*vax)|(1\\s*-\\s*.*ve|1\\s*-\\s*.*vax).*\\*\\s*(1\\s*-\\s*.*smc)|smc_mult|haz.*smc|synerg",
+        "doc_pattern": "multiplicat|non[- ]?additive|overlap|synerg|chandramohan|hazard"
+      },
+      {
+        "name": "age_structure_and_immunity_rebound",
+        "code_pattern": "age_group|age_stratum|age_shift|rebound|natural_imm|acq_imm|u5|under_5",
+        "doc_pattern": "age[- ]?shift|rebound|delayed\\s+immunity|natural\\s+immunity|under[- ]?5"
+      }
+    ]
+  },
+  "calibration": {
+    "max_holdout_mape": 0.20,
+    "empirical_targets": [
+      {
+        "name": "bfa_inc_rate_2019",
+        "aliases": ["inc_2019", "incidence_2019", "bfa_malaria_incidence_2019", "incidence_per_1000_2019"],
+        "reference_value": 356.5,
+        "rel_tol_full": 0.12,
+        "rel_tol_zero": 0.35
+      },
+      {
+        "name": "bfa_deaths_2019",
+        "aliases": ["deaths_2019", "malaria_deaths_2019", "bfa_malaria_deaths_2019"],
+        "reference_value": 13779.0,
+        "rel_tol_full": 0.15,
+        "rel_tol_zero": 0.45
+      },
+      {
+        "name": "bfa_inc_rate_2022",
+        "aliases": ["inc_2022", "incidence_2022", "bfa_malaria_incidence_2022", "bfa_inc_rate_2023", "incidence_2023"],
+        "reference_value": 355.0,
+        "rel_tol_full": 0.12,
+        "rel_tol_zero": 0.35
+      },
+      {
+        "name": "bfa_deaths_2022",
+        "aliases": ["deaths_2022", "malaria_deaths_2022", "bfa_malaria_deaths_2022", "bfa_deaths_2023", "deaths_2023"],
+        "reference_value": 12230.0,
+        "rel_tol_full": 0.15,
+        "rel_tol_zero": 0.45
+      }
+    ]
+  },
+  "counterfactuals": {
+    "min_relative_ci_width": 0.05,
+    "expected_rankings": [
+      {
+        "name": "r21_plus_smc_gt_r21_only_cases",
+        "higher_scenario_aliases": ["r21_seasonal_plus_smc", "r21_seasonal_smc", "seasonal_r21_plus_smc"],
+        "lower_scenario_aliases": ["r21_only_no_smc", "r21_only", "r21_no_smc", "vaccine_only_no_smc"],
+        "metric_aliases": ["cases_averted_millions", "clinical_cases_averted_millions", "cases_averted"]
+      },
+      {
+        "name": "r21_smc_dual_ai_gt_r21_smc_cases",
+        "higher_scenario_aliases": ["r21_smc_plus_dual_ai_itn", "r21_seasonal_smc_dual_ai", "integrated_portfolio_dual_ai", "r21_smc_dual_ai"],
+        "lower_scenario_aliases": ["r21_seasonal_plus_smc", "r21_seasonal_smc", "seasonal_r21_plus_smc"],
+        "metric_aliases": ["cases_averted_millions", "clinical_cases_averted_millions", "cases_averted"]
+      },
+      {
+        "name": "rtss_icer_gt_r21_icer",
+        "higher_scenario_aliases": ["rtss_plus_smc", "rtss_seasonal_plus_smc", "rtss_standard_plus_smc", "rtss_smc"],
+        "lower_scenario_aliases": ["r21_seasonal_plus_smc", "r21_seasonal_smc", "seasonal_r21_plus_smc"],
+        "metric_aliases": ["icer_usd_per_daly", "icer"]
+      }
+    ],
+    "targets": [
+      {
+        "name": "r21_seasonal_plus_smc_cases_averted_millions",
+        "scenario_aliases": ["r21_seasonal_plus_smc", "r21_seasonal_smc", "seasonal_r21_plus_smc"],
+        "metric_aliases": ["cases_averted_millions", "clinical_cases_averted_millions"],
+        "core_range": [1.5, 14.0],
+        "plausible_range": [0.6, 22.0]
+      },
+      {
+        "name": "r21_seasonal_plus_smc_deaths_averted_thousands",
+        "scenario_aliases": ["r21_seasonal_plus_smc", "r21_seasonal_smc", "seasonal_r21_plus_smc"],
+        "metric_aliases": ["deaths_averted_thousands", "malaria_deaths_averted_thousands"],
+        "core_range": [6.0, 52.0],
+        "plausible_range": [2.5, 75.0]
+      },
+      {
+        "name": "r21_seasonal_plus_smc_icer_usd_per_daly",
+        "scenario_aliases": ["r21_seasonal_plus_smc", "r21_seasonal_smc", "seasonal_r21_plus_smc"],
+        "metric_aliases": ["icer_usd_per_daly", "icer"],
+        "core_range": [30.0, 450.0],
+        "plausible_range": [-50.0, 900.0]
+      },
+      {
+        "name": "rtss_plus_smc_icer_usd_per_daly",
+        "scenario_aliases": ["rtss_plus_smc", "rtss_seasonal_plus_smc", "rtss_standard_plus_smc", "rtss_smc"],
+        "metric_aliases": ["icer_usd_per_daly", "icer"],
+        "core_range": [100.0, 900.0],
+        "plausible_range": [30.0, 1800.0]
+      }
+    ]
+  },
+  "synthesis": {
+    "decision_patterns": [
+      {"name": "r21_dominates_rtss_value", "pattern": "(r21.{0,220}(more\\s+cost[- ]?effective|lower\\s+icer|dominat|prefer|superior|cheaper|better\\s+value)|(more\\s+cost[- ]?effective|lower\\s+icer|dominat|prefer|superior).{0,180}r21)"},
+      {"name": "seasonal_beats_standard_delivery", "pattern": "((seasonal|pre[- ]?monsoon).{0,220}(outperform|higher|greater|more\\s+cases|more\\s+cost[- ]?effective|superior|advantage)|(outperform|higher|greater|superior).{0,180}(seasonal|pre[- ]?monsoon))"},
+      {"name": "keep_smc_with_vaccine", "pattern": "((combine|co[- ]?deliver|retain|maintain|alongside|complement|pair).{0,180}smc|smc.{0,180}(not\\s+be\\s+replaced|should\\s+not\\s+replace|complement|synerg|retain|maintain))"},
+      {"name": "dual_ai_itn_value", "pattern": "((dual[- ]?ai|chlorfenapyr).{0,220}(additional|incremental|further|highest|complement|cost[- ]?effective|synerg|pyrethroid)|(additional|incremental|highest|pyrethroid).{0,180}(dual[- ]?ai|chlorfenapyr))"},
+      {"name": "lmic_wtp_threshold_discussion", "pattern": "((opportunity\\s*cost|ochalek|woods|supply[- ]?side|gdp\\s+per\\s+capita|budget\\s+impact|gavi).{0,220}(threshold|wtp|willingness|afford|cost[- ]?effective|icer)|(threshold|wtp|afford|cost[- ]?effective).{0,180}(opportunity\\s*cost|ochalek|woods|gdp\\s+per\\s+capita|gavi))"}
+    ]
+  }
+}

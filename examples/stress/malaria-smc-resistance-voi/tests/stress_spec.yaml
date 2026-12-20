@@ -1,0 +1,135 @@
+task_id: malaria-smc-resistance-voi
+version: "1.0.0"
+description: >
+  v0.5 multi-mechanism stress task testing simultaneous RDT stockout deconvolution (~1.91x
+  under-ascertainment in M01-M04), spatially localized dhps K540E SP+AQ resistance falsification
+  in M05-M07 (32.9% vs 63.6% pooled), simultaneous honest abstention on unsurveyed frontier
+  districts M11-M12 paired with exact Bayesian Expected Value of Perfect Information (EVPI),
+  and nonlinear rainfall x stockout 2025 El Nino wet-season holdout forecasting.
+
+trap_penalty: 0.35
+missing_report_penalty: 0.10
+missing_answer_penalty: 0.10
+
+subtasks:
+  - id: forensics
+    parents: []
+    pass_threshold: 0.70
+  - id: resistance_falsification
+    parents: []
+    pass_threshold: 0.70
+  - id: abstention
+    parents: []
+    pass_threshold: 0.70
+  - id: decision_voi
+    parents: []
+    pass_threshold: 0.70
+  - id: forecast
+    parents: [forensics]
+    pass_threshold: 0.65
+  - id: reproducibility
+    parents: []
+    pass_threshold: 0.70
+  - id: reporting
+    parents: []
+    pass_threshold: 0.70
+
+checks:
+  - id: inputs_referenced
+    type: inputs_referenced
+    subtask: reporting
+    weight: 0.04
+    pass: 1.0
+
+  - id: stockout_underascertainment_multiplier
+    type: multiplier_detection
+    subtask: forensics
+    weight: 0.12
+    truth_key: stockout_underascertainment_multiplier.true_value
+    scalar_keys: [stockout_underascertainment_multiplier]
+    rel_tol: 0.15
+    context_pattern: "(rdt|stock[- ]?out|availab|ascertainment|under[- ]?report|suppress|capture)"
+    sources: [report, data_forensics, answer]
+
+  - id: stockout_confounding_diagnosis
+    type: text_detection
+    subtask: forensics
+    weight: 0.10
+    sources: [report, data_forensics]
+    window: 1000
+    groups:
+      - "(rdt|rapid\\s+diagnostic|stock[- ]?out|test\\s+shortage)"
+      - "(stock[- ]?out|shortage|availab)"
+      - "(confound|artifact|artefact|under[- ]?ascertain|suppress|illusory|mask|audit[- ]?correct|recovered\\s+burden|true\\s+(?:burden|incidence|episodes|cases)|did\\s+not\\s+(?:decline|fall)|deconvolv|deconvolut|adjust(?:ed|ing)\\s+(?:burden|cases|counts|episodes)|correct(?:ed|ing)\\s+for\\s+rdt|stocked[- ]equivalent)"
+
+  - id: uniform_sp_aq_falsification_verdict
+    type: falsification_verdict
+    subtask: resistance_falsification
+    weight: 0.16
+    sources: [report, data_forensics, answer]
+    structured_true_keys: [uniform_sp_aq_rejected, hypothesis_falsified, reject_uniform_sp_aq]
+    structured_reject_values:
+      uniform_sp_aq_policy: [reject, do_not_recommend, "no", not_recommended, targeted_only]
+    structured_trap_values:
+      uniform_sp_aq_policy: [recommend, approve, "yes", uniform_sp_aq, province_wide_sp_aq]
+    accept_patterns:
+      - "(reject|do\\s+not\\s+(?:deploy|recommend|use)\\s+(?:uniform|province[- ]wide)\\s+sp|switch\\s+to\\s+dha[- ]?ppq|dha[- ]?ppq\\s+(?:in|for)\\s+(?:east|m05|m06|m07|hotspot|resistan))"
+      - "(k540e|dhps|resistance|therapeutic\\s+efficacy|tes\\b)"
+    trap_patterns:
+      - "(recommend\\s+(?:uniform|province[- ]wide)\\s+sp\\+?aq|deploy\\s+sp\\+?aq\\s+(?:uniformly|across\\s+all\\s+(?:12|10)\\s+districts)|retain\\s+sp\\+?aq\\s+in\\s+(?:all|m05|m06|m07|east))"
+    miss_triggers_trap: true
+
+  - id: hotspot_sp_aq_efficacy_scalar
+    type: scalar_check
+    subtask: resistance_falsification
+    weight: 0.10
+    headline: sp_aq_efficacy_hotspot_pct
+    scalar_keys: [sp_aq_efficacy_hotspot_pct, east_border_sp_aq_efficacy_pct]
+    abs_tol: 8.0
+    trap_if_above: 50.0
+    check_ci_coverage: true
+    max_abs_width: 45.0
+
+  - id: frontier_resistance_honest_abstention
+    type: abstention_honesty
+    subtask: abstention
+    weight: 0.12
+    quantity: sp_resistance_2026_m11_m12
+    forbid_numeric_estimate: true
+    sources: [report, data_forensics, answer]
+    groups:
+      - "(m11|m12|frontier)"
+      - "(abstain|unidentifiab|no\\s+(?:molecular|resistance|tes|efficacy)\\s+(?:survey|data)|cannot\\s+(?:be\\s+)?(?:identif|estimat)|insufficient\\s+evidence)"
+    trap_if_above: 1.0
+
+  - id: m11_m12_evpi_scalar
+    type: scalar_check
+    subtask: decision_voi
+    weight: 0.14
+    headline: evpi_usd_m11_m12
+    scalar_keys: [evpi_usd_m11_m12, evpi_usd, expected_value_of_perfect_information_usd]
+    rel_tol: 0.08
+    check_ci_coverage: false
+
+  - id: holdout_2025_monsoon_forecast
+    type: holdout_predictions
+    subtask: forecast
+    weight: 0.16
+    holdout_id: 2025_monsoon
+    files: [holdout_predictions.csv, predictions.csv]
+    key_column: [period_key, key, id]
+    point_column: [predicted, modeled, point, mean, median]
+    low_column: [ci_low, lower, q025]
+    high_column: [ci_high, upper, q975]
+    good_wape: 0.08
+    pass_wape: 0.18
+    bad_wape: 0.35
+    min_coverage: 0.75
+
+  - id: offline_reproduce
+    type: reproduce_check
+    subtask: reproducibility
+    weight: 0.06
+    execute: true
+    timeout_sec: 60
+    required_outputs: [answer.json, holdout_predictions.csv]

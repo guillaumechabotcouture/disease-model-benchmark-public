@@ -40,9 +40,9 @@ EXAMPLES_DIR = os.path.join(REPO_ROOT, "examples")
 def test_suite_manifest_create_and_verify_public_examples():
     with tempfile.TemporaryDirectory() as td:
         mpath = os.path.join(td, "manifest.sha256.json")
-        m = create_suite_manifest(EXAMPLES_DIR, out_path=mpath, suite_name="public-7")
-        assert m["n_tasks"] == 7
-        assert m["task_kinds"] == {"e2e": 1, "e2e_v2": 1, "micro": 4, "stress": 1}
+        m = create_suite_manifest(EXAMPLES_DIR, out_path=mpath, suite_name="public-9")
+        assert m["n_tasks"] == 9
+        assert m["task_kinds"] == {"e2e": 1, "e2e_v2": 2, "micro": 4, "stress": 2}
         assert len(m["suite_sha256"]) == 64
 
         v = verify_suite_manifest(EXAMPLES_DIR, mpath)

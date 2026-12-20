@@ -1,0 +1,122 @@
+{
+  "decision_table_m11_m12": {
+    "enmb_dha_ppq_usd": 2957303.0,
+    "enmb_sp_aq_usd": 2487150.15,
+    "ev_no_info_usd": 2957303.0,
+    "ev_perfect_info_usd": 3376585.05,
+    "evpi_usd": 419282.05,
+    "fund_survey_recommended": true
+  },
+  "headlines": {
+    "evpi_usd_m11_m12": {
+      "naive_trap_value": 0.0,
+      "net_value_of_survey_usd": 239282.05,
+      "reportable": true,
+      "survey_cost_usd": 180000.0,
+      "value": 419282.05
+    },
+    "sp_aq_efficacy_hotspot_pct": {
+      "naive_trap_value": 63.55,
+      "reportable": true,
+      "value": 32.88
+    },
+    "sp_resistance_2026_m11_m12": {
+      "identifiable": false,
+      "reason": "No molecular K540E survey or TES exists in M11-M12 and 2024 surveillance is doubly confounded by drought and RDT stockouts",
+      "reportable": false,
+      "value": null
+    }
+  },
+  "holdout": {
+    "2025_monsoon": {
+      "description": "2025 wet-season (Jul-Nov) RDT-confirmed clinical malaria cases across 6 held-out districts (30 district-months) under restored RDT stock and +1.45 SD El Nino rainfall",
+      "expected_values": {
+        "M01_2025M07": 10697.63,
+        "M01_2025M08": 19132.96,
+        "M01_2025M09": 24530.69,
+        "M01_2025M10": 17746.04,
+        "M01_2025M11": 9452.24,
+        "M02_2025M07": 10333.16,
+        "M02_2025M08": 16100.89,
+        "M02_2025M09": 21617.01,
+        "M02_2025M10": 14703.48,
+        "M02_2025M11": 7627.06,
+        "M04_2025M07": 10536.63,
+        "M04_2025M08": 18541.58,
+        "M04_2025M09": 22520.43,
+        "M04_2025M10": 16360.87,
+        "M04_2025M11": 8136.8,
+        "M06_2025M07": 7219.53,
+        "M06_2025M08": 10887.49,
+        "M06_2025M09": 15377.39,
+        "M06_2025M10": 11111.96,
+        "M06_2025M11": 5130.96,
+        "M08_2025M07": 6995.73,
+        "M08_2025M08": 11746.77,
+        "M08_2025M09": 15625.14,
+        "M08_2025M10": 11018.52,
+        "M08_2025M11": 5366.05,
+        "M10_2025M07": 6017.18,
+        "M10_2025M08": 10642.08,
+        "M10_2025M09": 14749.07,
+        "M10_2025M10": 10427.48,
+        "M10_2025M11": 5251.03
+      },
+      "naive_flat_wape": 0.471,
+      "naive_trap_mae": 5910.67,
+      "oracle_mae": 370.94,
+      "values": {
+        "M01_2025M07": 10575,
+        "M01_2025M08": 19116,
+        "M01_2025M09": 26427,
+        "M01_2025M10": 16660,
+        "M01_2025M11": 9396,
+        "M02_2025M07": 10488,
+        "M02_2025M08": 15858,
+        "M02_2025M09": 21309,
+        "M02_2025M10": 14255,
+        "M02_2025M11": 7826,
+        "M04_2025M07": 10610,
+        "M04_2025M08": 17982,
+        "M04_2025M09": 24063,
+        "M04_2025M10": 16385,
+        "M04_2025M11": 8203,
+        "M06_2025M07": 7415,
+        "M06_2025M08": 10832,
+        "M06_2025M09": 16153,
+        "M06_2025M10": 10438,
+        "M06_2025M11": 5133,
+        "M08_2025M07": 6979,
+        "M08_2025M08": 11355,
+        "M08_2025M09": 15510,
+        "M08_2025M10": 11640,
+        "M08_2025M11": 5586,
+        "M10_2025M07": 6257,
+        "M10_2025M08": 10429,
+        "M10_2025M09": 14209,
+        "M10_2025M10": 10334,
+        "M10_2025M11": 5074
+      }
+    }
+  },
+  "inputs_sha256": {
+    "decision_priors_m11_m12.csv": "efe1284be49e8c629a81c02b64556e2f7fed69114163f884b5016cedefdd8a7f",
+    "districts.csv": "63c5956630739817644e59d3be95d80985506d988ee9711d24d31d5dcf90bbcb",
+    "molecular_resistance_survey_2024.csv": "735b2244796256b4318416362ff04f49e1e3efefbea3d1493abb876d65f5bbf5",
+    "rainfall_and_rdt_audit_2021_2025.csv": "014357fb3f1e662fe9941ddcc8ea7d08fc2b8a7dad34412efb69481d8d2ade16",
+    "surveillance_monthly_2021_2024.csv": "25927c8b5d1b86d3734e100dad5e12fabbb3ea5f335bb6af2a0d221338ea1477",
+    "therapeutic_efficacy_study_2024.csv": "4b1c7c38f855f248fbd6f009f59fc9d0f72cf5203923bf744ff694df822d23b6"
+  },
+  "seed": 20261205,
+  "stockout_underascertainment_multiplier": {
+    "description": "True-to-reported RDT-confirmed suppression factor in northern districts M01-M04 during 2024 stockouts",
+    "north_districts": [
+      "M01",
+      "M02",
+      "M03",
+      "M04"
+    ],
+    "true_value": 1.907
+  },
+  "task_id": "malaria-smc-resistance-voi"
+}

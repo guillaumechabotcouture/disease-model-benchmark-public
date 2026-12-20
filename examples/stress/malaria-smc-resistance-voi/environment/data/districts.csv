@@ -1,0 +1,13 @@
+district_id,district_name,zone,u5_population,baseline_itn_coverage
+M01,Dori-North,north_hyper,68000,0.68
+M02,Gorom-Steppe,north_hyper,62000,0.68
+M03,Sebba-Basin,north_hyper,58000,0.68
+M04,Djibo-Plains,north_hyper,64000,0.68
+M05,Fada-East,east_border,56000,0.64
+M06,Diapaga-Ridge,east_border,52000,0.64
+M07,Kantchari-Gate,east_border,50000,0.64
+M08,Kaya-Central,central,60000,0.7
+M09,Ziniare-Low,central,54000,0.7
+M10,Koudougou-West,west,58000,0.7
+M11,Titao-Frontier,frontier_unsurveyed,60000,0.7
+M12,Solenzo-Frontier,frontier_unsurveyed,55000,0.7

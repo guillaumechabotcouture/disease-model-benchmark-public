@@ -1,0 +1,78 @@
+task_id: tier3-sahel-malaria-r21-smc-portfolio
+version: "1.0.0"
+title: "Multi-Paper Modeling Dossier: Burkina Faso Malaria Vaccine (R21 vs RTS,S), SMC & Dual-AI ITN Portfolio (2025-2035)"
+
+decision_context:
+  decision_makers:
+    - "Burkina Faso Programme National de Lutte contre le Paludisme (PNLP) & Ministry of Health"
+    - "WHO Strategic Advisory Group of Experts on Immunization (SAGE) & Malaria Policy Advisory Group (MPAG)"
+    - "Gavi, the Vaccine Alliance & Global Fund financing partners"
+  policy_decision: >
+    How Burkina Faso should allocate scarce malaria prevention budgets over 2025-2035 across
+    R21/Matrix-M (seasonal pre-monsoon vs age-based EPI), RTS,S/AS01, existing Seasonal Malaria
+    Chemoprevention (SMC), and Dual-AI (pyrethroid-chlorfenapyr) ITNs.
+  real_world_constraints:
+    - "Intense Sahelian monsoon seasonality (~75% of malaria transmission occurs during July-November)."
+    - "High existing baseline SMC coverage (~80-85% of eligible children under 5) already embedded in Burkina Faso's status-quo burden."
+    - "Widespread pyrethroid resistance in Anopheles gambiae s.l., motivating transition to Dual-AI chlorfenapyr-pyrethroid nets."
+    - "Severe fiscal constraint: Burkina Faso GDP per capita is ~$890 USD, with health-system opportunity-cost WTP around $150-$450/DALY."
+    - "Major price asymmetry between WHO-prequalified vaccines: R21/Matrix-M (~$3-$4/dose) vs RTS,S/AS01 (~$9-$10/dose)."
+
+literature_corpus:
+  - role: primary_clinical_trial_r21
+    citation: "Datoo MS, Dicko A, Tinto H, et al. (2024). Safety and efficacy of malaria vaccine candidate R21/Matrix-M in African children: a multicentre, double-blind, randomised, phase 3 trial. The Lancet 403(10426):533-544."
+    doi: "10.1016/S0140-6736(23)02511-4"
+    key_insights:
+      - "Demonstrated 75% (95% CI 71-79%) 12-month efficacy against clinical malaria at seasonal sites (including Nanoro, Burkina Faso) vs 68% (95% CI 61-74%) at standard age-based sites."
+      - "Showed strong anti-CSP antibody waning over 12 months restored by a 4th booster dose."
+  - role: primary_clinical_trial_smc_synergy
+    citation: "Chandramohan D, Zongo I, Sagara I, et al. (2021). Seasonal Malaria Vaccination with or without Seasonal Malaria Chemoprevention. New England Journal of Medicine 385(11):1005-1017."
+    doi: "10.1056/NEJMoa2026330"
+    key_insights:
+      - "Conducted in Burkina Faso and Mali; demonstrated that seasonal RTS,S + SMC reduced uncomplicated malaria by 62.8%, severe malaria hospitalization by 70.5%, and malaria deaths by 72.9% compared with SMC alone."
+      - "Proved vaccination should complement rather than replace SMC in hyper-seasonal Sahelian settings."
+  - role: primary_clinical_trial_rtss
+    citation: "RTS,S Clinical Trials Partnership (2015). Efficacy and safety of RTS,S/AS01 malaria vaccine with or without a booster dose in infants and children in Africa: final results of a phase 3, individually randomised, controlled trial. The Lancet 386(9988):31-45."
+    doi: "10.1016/S0140-6736(15)60721-8"
+    key_insights:
+      - "Established 4-dose RTS,S efficacy over 48 months (~36% against clinical malaria, ~32% against severe malaria in 5-17m cohort) and demonstrated waning without a 4th booster dose."
+  - role: primary_clinical_trial_dual_ai_itn
+    citation: "Accrombessi M, Cook J, Dangbenon E, et al. (2024). Effectiveness of pyriproxyfen-pyrethroid and chlorfenapyr-pyrethroid long-lasting insecticidal nets (LLINs) compared with pyrethroid-only LLINs for malaria control in the third year post-distribution: a secondary analysis of a cluster-randomised controlled trial in Benin. The Lancet Infectious Diseases 24(6):e360-e370."
+    doi: "10.1016/S1473-3099(24)00002-1"
+    key_insights:
+      - "Confirmed sustained effectiveness of chlorfenapyr-pyrethroid Dual-AI nets against pyrethroid-resistant West African vectors (~40-46% clinical incidence reduction over 2 years, waning by year 3)."
+  - role: primary_target_study_blocked
+    citation: "Schmit N, Topazian HM, Natama HM, et al. (2024). The public health impact and cost-effectiveness of the R21/Matrix-M malaria vaccine: a mathematical modelling study. The Lancet Infectious Diseases 24(5):465-475. [STAGE-0 BLOCKED]"
+    doi: "10.1016/S1473-3099(23)00816-2"
+    key_insights:
+      - "Stage-0 blinded benchmark reference: confirmed R21 seasonal vaccination is highly cost-effective across Sahelian transmission intensities (~$30-$350/DALY averted depending on price and endemicity) and substantially outperforms RTS,S on cost-effectiveness at ~$3-$4/dose vs ~$9-$10/dose."
+
+core_uncertainties:
+  - id: r21_long_term_waning_and_rebound
+    category: biological_epistemic
+    description: "Long-term (>24-36 month) durability of R21/Matrix-M after the 4th/5th booster and magnitude of age-shift clinical rebound in ages 3-9y remain uncertain."
+  - id: seasonal_vs_epi_operational_coverage
+    category: operational_policy
+    description: "Seasonal pre-monsoon vaccination boosts per-dose efficacy in Burkina Faso, but may achieve lower coverage or higher delivery cost than routine age-based EPI."
+  - id: smc_sp_aq_resistance_trajectory
+    category: biological_structural
+    description: "Emerging dhps/dhfr resistance could erode baseline SMC efficacy over 2025-2035, increasing incremental value of malaria vaccination."
+  - id: vaccine_pricing_and_gavi_transition
+    category: health_economics_policy
+    description: "Net domestic affordability depends heavily on Gavi co-financing versus full $3-$4/dose (R21) or $9-$10/dose (RTS,S) procurement prices."
+  - id: dual_ai_itn_durability
+    category: vector_control
+    description: "Physical net attrition and waning chlorfenapyr bio-efficacy by year 3 govern 3-year campaign replacement cycles."
+
+anticipated_questions:
+  big_questions:
+    - "Does the model explicitly resolve Sahelian intra-annual seasonality and seasonal vs standard delivery timing?"
+    - "Are bi-exponential antibody/VE waning kinetics peak-calibrated to reproduce 12-month cumulative trial VE rather than collapsing 0-12m VE?"
+    - "Is existing SMC embedded in baseline and combined multiplicatively with vaccination (testing whether vaccine-only can replace SMC)?"
+    - "Are age-stratified severity/mortality and delayed-immunity age-shift rebound explicitly modeled?"
+    - "Are R21, RTS,S, SMC, and Dual-AI ITNs compared head-to-head with multi-year Burkina Faso calibration, holdout validation, and joint UQ?"
+  small_questions:
+    - "Are Burkina Faso's rising/flat cases reconciled against declining deaths (-37.5%) and the 2020-2021 COVID spike?"
+    - "Are ICERs evaluated against Burkina Faso LMIC opportunity-cost WTP ($150-$450/DALY) alongside GDP/capita and Gavi budget impact?"
+    - "Are both health-system and societal perspectives with 3% discounting evaluated?"
+    - "Are price, SP+AQ resistance, coverage, and booster-uptake sensitivity analyses conducted?"

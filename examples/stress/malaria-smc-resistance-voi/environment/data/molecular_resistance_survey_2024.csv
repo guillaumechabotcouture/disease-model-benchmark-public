@@ -1,0 +1,11 @@
+district_id,zone,survey_year,n_isolates_sequenced,n_dhps_k540e_quintuple,k540e_prevalence
+M01,north_hyper,2024,220,18,0.0818
+M02,north_hyper,2024,220,17,0.0773
+M03,north_hyper,2024,220,19,0.0864
+M04,north_hyper,2024,220,20,0.0909
+M05,east_border,2024,220,147,0.6682
+M06,east_border,2024,220,149,0.6773
+M07,east_border,2024,220,141,0.6409
+M08,central,2024,220,20,0.0909
+M09,central,2024,220,26,0.1182
+M10,west,2024,220,14,0.0636

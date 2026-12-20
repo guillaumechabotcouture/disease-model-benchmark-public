@@ -536,8 +536,16 @@ def _audit_code_calibration_coupling_and_ve(
     consts: dict[str, float] = {}
     sim_defs: dict[str, int] = {}
     cal_defs: list[tuple[str, ast.FunctionDef, list[str]]] = []
-    opt_names = {"minimize", "least_squares", "curve_fit", "minimize_scalar", "differential_evolution", "brentq", "root"}
+    opt_names = {
+        "minimize", "least_squares", "curve_fit", "minimize_scalar",
+        "differential_evolution", "brentq", "root", "basinhopping",
+        "dual_annealing", "shgo", "create_study",
+    }
+    lin_names = {"polyfit", "linregress", "lstsq", "OLS", "LinearRegression"}
     has_opt = False
+    lin_calls: set[str] = set()
+    bayes_ast_hits: set[str] = set()
+    has_grid_search_cal = False
     named_bounds: dict[str, tuple[float, float]] = {}
     unnamed_bounds: list[tuple[float, float]] = []
     disconnected_hit: tuple[str, int, int] | None = None
@@ -558,6 +566,13 @@ def _audit_code_calibration_coupling_and_ve(
                     mod_sim_defs[node.name] = node.lineno
                 if any(k in low for k in ("calibrat", "fit_")):
                     cal_defs.append((node.name, node, mod_lines))
+                if re.search(r"(log_?lik|mcmc|metropolis|abc_accept|smc_step|importance_weight|log_weight|posterior_weight|particle_weight)", node.name, re.I):
+                    bayes_ast_hits.add(node.name)
+            elif isinstance(node, ast.Name):
+                if re.search(r"(log_?lik|mcmc|metropolis|abc_accept|smc_step|importance_weight|log_weight|posterior_weight|particle_weight)", node.id, re.I):
+                    bayes_ast_hits.add(node.id)
+                if re.search(r"^(best_loss|best_err|best_sse|best_rmse|best_obj|best_nll|best_score)$", node.id, re.I):
+                    has_grid_search_cal = True
             elif isinstance(node, ast.Call):
                 fn = ""
                 if isinstance(node.func, ast.Name):
@@ -566,6 +581,10 @@ def _audit_code_calibration_coupling_and_ve(
                     fn = node.func.attr
                 if fn in opt_names:
                     has_opt = True
+                if fn in lin_names:
+                    lin_calls.add(fn)
+                if fn == "argmin":
+                    has_grid_search_cal = True
             elif isinstance(node, ast.Assign):
                 for tgt in node.targets:
                     if isinstance(tgt, ast.Name) and "bound" in tgt.id.lower():
@@ -587,8 +606,11 @@ def _audit_code_calibration_coupling_and_ve(
             disconnected_hit = (rel, mod_top_cal_write_line, min(mod_sim_defs.values()))
             summary["calibration_fit_line"] = mod_top_cal_write_line
 
-    has_bayesian_cal = bool(re.search(r"\b(posterior|log_?lik\w*|mcmc|metropolis|abc_?\w*|importance_weight|log_weight)\b", code, re.I))
+    has_bayesian_cal = bool(bayes_ast_hits)
     summary["has_optimizer_call"] = has_opt or has_bayesian_cal
+    summary["linear_trend_calls"] = sorted(lin_calls)
+    summary["bayesian_ast_identifiers"] = sorted(bayes_ast_hits)[:8]
+    summary["has_grid_search_cal"] = has_grid_search_cal
     summary["simulation_def_lines"] = sim_defs
 
     # 1. Check whether a top-level executable statement writes calibration_fit.csv BEFORE any simulation function is defined
@@ -606,18 +628,40 @@ def _audit_code_calibration_coupling_and_ve(
             ),
         })
 
+    # 1b. Flag models that only call linear/polynomial trend regressions (polyfit/linregress/lstsq) with
+    #     no nonlinear optimizer, Bayesian/likelihood sampler, or grid-search calibration of mechanistic dynamics.
+    if lin_calls and not has_opt and not has_bayesian_cal and not has_grid_search_cal:
+        findings.append({
+            "id": "EXOGENOUS_TREND_ONLY_CALIBRATION",
+            "severity": "critical",
+            "detail": (
+                f"Model code relies solely on linear/polynomial regression ({sorted(lin_calls)}) with no nonlinear optimizer, "
+                "Bayesian/likelihood calibration, or mechanistic grid search — indicates an exogenous trend or saturated linear "
+                "shortcut rather than calibrated epidemiological dynamics."
+            ),
+        })
+
     # 2. Check whether any calibration function validates post-rollout/intervention seasons using ad-hoc scalars
-    #    without calling the main simulation engine
+    #    without calling the main simulation engine (inspect real code identifiers & short non-prose keys,
+    #    NOT multi-word caveat/comment prose strings!).
     for cname, cnode, mod_lines in cal_defs:
         called_names = set()
+        code_tokens: set[str] = set()
         for sub in ast.walk(cnode):
             if isinstance(sub, ast.Call):
                 if isinstance(sub.func, ast.Name):
                     called_names.add(sub.func.id)
                 elif isinstance(sub.func, ast.Attribute):
                     called_names.add(sub.func.attr)
-        src_seg = "\n".join(mod_lines[cnode.lineno - 1 : getattr(cnode, "end_lineno", cnode.lineno)])
-        if re.search(r"(prophylaxis|rollout|2024[-_]25|2024_25|eff_red)", src_seg, re.I) and not (called_names & set(sim_defs.keys())):
+            if isinstance(sub, ast.Name):
+                code_tokens.add(sub.id)
+            elif isinstance(sub, ast.Attribute):
+                code_tokens.add(sub.attr)
+            elif isinstance(sub, ast.Constant) and isinstance(sub.value, str):
+                sv = sub.value.strip()
+                if sv and len(sv) <= 28 and " " not in sv:
+                    code_tokens.add(sv)
+        if any(re.search(r"(prophylaxis|rollout|2024[-_]25|2024_25|eff_red)", tok, re.I) for tok in code_tokens) and not (called_names & set(sim_defs.keys())):
             findings.append({
                 "id": "HOLDOUT_BYPASSES_SIMULATION_ENGINE",
                 "severity": "high",
@@ -697,8 +741,8 @@ def _audit_code_calibration_coupling_and_ve(
         )
     )
     biexp = re.search(
-        r"([0-9.]+)\s*\*\s*(?:np\.)?exp\(\s*-[^/\n]+/\s*(?:p\[['\"]([^'\"]+)['\"]\]|([A-Za-z_0-9.]+))\s*\)\s*\+\s*"
-        r"([0-9.]+)\s*\*\s*(?:np\.)?exp\(\s*-[^/\n]+/\s*(?:p\[['\"]([^'\"]+)['\"]\]|([A-Za-z_0-9.]+))\s*\)",
+        r"([0-9.]+)\s*\*\s*(?:np\.|math\.)?exp\(\s*-[^/\n]+/\s*(?:p\[['\"]([^'\"]+)['\"]\]|([A-Za-z_0-9.]+))\s*\)\s*\+\s*"
+        r"([0-9.]+)\s*\*\s*(?:np\.|math\.)?exp\(\s*-[^/\n]+/\s*(?:p\[['\"]([^'\"]+)['\"]\]|([A-Za-z_0-9.]+))\s*\)",
         code,
     ) if is_monthly_booster_model else None
     if biexp:
@@ -751,6 +795,18 @@ def _audit_code_calibration_coupling_and_ve(
     return summary
 
 
+GATING_CALIBRATION_FORENSIC_PREFIXES: tuple[str, ...] = (
+    "TAUTOLOGICAL_IDENTITY_CALIBRATION",
+    "EXOGENOUS_TREND_ONLY_CALIBRATION",
+    "DISCONNECTED_CALIBRATION_SCRIPT",
+    "HOLDOUT_BYPASSES_SIMULATION_ENGINE",
+    "SILENT_VE_DECAY_MISCALIBRATION",
+    "IMPLAUSIBLE_QALYS_PER_HOSP_RATIO",
+    "IMPLAUSIBLE_DALYS_PER_DEATH_RATIO",
+    "FLAT_CONSTANT_PREDICTION",
+)
+
+
 def compute_quantitative_calibration_forensics(
     workspace_dir: str,
     output_dir: str,
@@ -797,6 +853,33 @@ def compute_quantitative_calibration_forensics(
         stratum = str(r.get("stratum") or "all").strip()
         period = str(r.get("period") or "").strip()
         grouped[(metric, sp)].append((period, stratum, obs, mod))
+
+    total_train_rows = sum(len(pts) for (_, sp), pts in grouped.items() if sp == "train")
+    train_rel_errs: list[float] = []
+    for (_, sp), pts in grouped.items():
+        if sp != "train":
+            continue
+        for _, _, obs_v, mod_v in pts:
+            if abs(obs_v) > 1e-6:
+                train_rel_errs.append(abs(obs_v - mod_v) / abs(obs_v))
+
+    if train_rel_errs:
+        sorted_re = sorted(train_rel_errs)
+        n_tr_nz = len(sorted_re)
+        med_rel_err = sorted_re[n_tr_nz // 2]
+        frac_exact = sum(1 for e in sorted_re if e < 1e-4) / n_tr_nz
+        if (n_tr_nz >= 2 and med_rel_err < 1e-4 and frac_exact >= 0.65) or (
+            n_tr_nz >= 10 and med_rel_err < 5e-4 and frac_exact >= 0.25
+        ):
+            quant_flags.append({
+                "id": "TAUTOLOGICAL_IDENTITY_CALIBRATION",
+                "severity": "critical",
+                "detail": (
+                    f"Training calibration_fit.csv (n={n_tr_nz} non-zero train rows) exhibits near-zero residuals "
+                    f"(median_rel_err={med_rel_err:.6f}, {frac_exact:.0%} of rows within 0.01% of observed) — "
+                    "indicates an identity copy (modeled == observed) or saturated over-parameterized interpolation."
+                ),
+            })
 
     fit_summary: dict[str, Any] = {}
     for (metric, sp), pts in sorted(grouped.items()):
@@ -896,9 +979,9 @@ def compute_quantitative_calibration_forensics(
                 "detail": f"{key} (n={st['n']}): modeled output is completely constant (std=0) despite empirical variation (obs_std={st['obs_std']}).",
             })
         max_abs_err = max((abs(o - m) for o, m in zip(obs_all, mod_all)), default=1.0)
-        if sp == "train" and st["r2_explained_var"] is not None and (
+        if sp == "train" and total_train_rows <= 8 and st["r2_explained_var"] is not None and (
             (2 <= st["n"] <= 4 and st["r2_explained_var"] >= 0.995)
-            or (2 <= st["n"] <= 6 and max_abs_err < 1e-6 and len(fit_rows) <= 8)
+            or (2 <= st["n"] <= 6 and max_abs_err < 1e-6)
         ):
             quant_flags.append({
                 "id": f"TAUTOLOGICAL_SMALL_N_FIT__{key}",
