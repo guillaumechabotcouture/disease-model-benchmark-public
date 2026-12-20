@@ -49,7 +49,7 @@ disease-model-benchmark-public/
 ├── scripts/                       # Founding pilot runner & self-contained interactive walkthrough generator
 ├── results/
 │   ├── walkthrough.html           # Zero-dependency 8-chapter interactive HTML walkthrough of all v0.4–v0.6 results
-│   ├── v0.6/                      # Decoupled Track A/B scoreboard, Judge-Anchored v0.6 ledger (51 judged E2E runs), Tasks 10 & 11 live runs
+│   ├── v0.6/                      # Decoupled Track A/B scoreboard, 8-arm matched Pareto frontier (62 judged E2E runs), Tasks 10 & 11 live runs
 │   ├── v0.5/                      # v0.5 calibration-forensics gating audit ($0 regrade) + live validation on Tasks 8 & 9
 │   ├── founding_v0.4/             # Founding v0.4 benchmark results (161 Harbor trials across 7 harnesses × 4 public GA models + blinded judge panel)
 │   └── founding_v0.2/             # Archived pre-recalibration v0.2 mini-pilot results
@@ -80,26 +80,29 @@ This public repository ships **11 complete example tasks** cleanly separated int
 
 ---
 
-## Official Decoupled `v0.6.0` Scoreboard (Track A Synthetic Hygiene vs. Track B Live E2E)
+## Official Decoupled `v0.6.1` Scoreboard & 8-Arm Matched-Denominator Pareto Frontier
 
-![Disease Model Benchmark v0.6.0 Decoupled Scoreboard and Post-Cutoff 2026 Pareto Frontier](results/v0.6/v06_decoupled_pareto.png)
+![Disease Model Benchmark v0.6.1 Complete 8-Arm Matched Pareto Frontier](results/v0.6/v06_decoupled_pareto.png)
 
-> **Why `v0.6.0` decouples Track A and Track B:** In `v0.4`, averaging 5 saturated offline synthetic CSV tasks (`0.995`) with 2 pre-cutoff 2023 E2E deterministic compliance checks created an illusory `0.992` composite for bare `claude-opus-5-5`. **`v0.6.0` never averages synthetic CSV hygiene with real-world E2E modeling.** Track B is officially ranked by our **5-Axis Judge-Anchored Verified Scientific Score (`0.00–1.00`)** (blinded cross-family `claude-opus-5-5` + `gpt-6.2-sol-healthcare` panel bounded by deterministic hygiene gates and quality), reinforced by the new **`HOLDOUT_WORSE_THAN_PERSISTENCE`** gate (**9 catches** across 51 judged runs, **0%** false positives on all 5 E2E Oracles). Full tables and per-trial judge rationales live in [`results/v0.6/README.md`](results/v0.6/README.md), [`results/v0.6/summary.json`](results/v0.6/summary.json), and the interactive [`results/walkthrough.html`](results/walkthrough.html).
+> **Why `v0.6` decouples Track A and Track B:** In `v0.4`, averaging 5 saturated offline synthetic CSV tasks (`0.995`) with 2 pre-cutoff 2023 E2E deterministic compliance checks created an illusory `0.992` composite for bare `claude-opus-5-5`. **`v0.6.1` never averages synthetic CSV hygiene with real-world E2E modeling**, evaluates **8 complete arms across the exact same 5 live E2E tasks (`n=5`) and 3 Post-Cutoff 2026 tasks (`n=3`)**, and ranks Track B strictly by our **5-Axis Judge-Anchored Verified Scientific Score (`0.00–1.00`)** reinforced by `HOLDOUT_WORSE_THAN_PERSISTENCE` (**10 catches** across 62 judged runs, **0%** false positives on all 5 E2E Oracles). Full tables and per-trial judge rationales live in [`results/v0.6/README.md`](results/v0.6/README.md), [`results/v0.6/summary.json`](results/v0.6/summary.json), and the interactive [`results/walkthrough.html`](results/walkthrough.html).
 
-| Arm (Approved Late-2026 Public GA Models) | Track A: Synthetic Hygiene *(6 Offline Tasks)* | Track B: Pre-Cutoff 2023 E2E *(2 Tasks, Verified)* | Track B: Post-Cutoff 2026 E2E *(3 Tasks, Verified)* | **Track B: All 5 Live E2E (`v0.6` Verified)** | Track B Det-Only *(Provisional)* | Blinded `good` / `excellent` Consensus |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| *Oracle reference* (`-a oracle`) | `0.999` (6/6) | `1.000` (2/2) | `0.997` (3/3) | **`0.998`** (5/5) | `0.998` | *ref* |
-| **`bare-opus-5-5`** (`claude-code`) | `0.995` (6/6) | `0.690` (2/2) | **`0.631`** (3/3) | **`0.655`** (5/5) | `0.765` | **`0 / 5`** |
-| **`mini-swe-agent-gpt-6.2-sol-healthcare`** | `0.926` (6/6) | `0.647` (2/2) | **`0.607`** (3/3) | **`0.623`** (5/5) | `0.759` | **`0 / 5`** |
-| **`bare-sonnet-5-5`** (`claude-code`) | `0.986` (6/6) | `0.555` (2/2) | `0.690` (1/1) | `0.600` (3/3) | `0.838` | **`0 / 3`** |
-| **`terminus2-gpt-6.2-sol-healthcare`** | `0.848` (5/5) | `0.338` (2/2) | `0.440` (1/1) | `0.372` (3/3) | `0.444` | **`0 / 3`** |
-| **`bare-gpt-6.2-sol-healthcare`** (`codex`) | `0.884` (6/6) | `0.510` (2/2) | **`0.252`** (3/3) | **`0.355`** (5/5) | `0.577` | **`0 / 5`** |
-| **`prompted-gpt-6.2-sol-healthcare`** | `0.879` (5/5) | `0.306` (2/2) | `0.182` (1/1) | `0.264` (3/3) | `0.285` | **`0 / 3`** |
+| Arm (All 8 Complete `5/5` E2E Late-2026 Arms) | Track A: Synthetic Hygiene | Track B: Pre-2023 E2E *(2 Tasks)* | Track B: Post-2026 E2E *(3 Tasks · Cost)* | **Track B: All 5 Live E2E (`v0.6` Verified · Cost)** | Det-Only *(Prov.)* | Matched Pareto (`5-E2E` / `Post-26`) | Blinded `good+` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| *Oracle reference* (`-a oracle`) | `0.999` (6) | `1.000` | `0.997` (`$0.00`) | **`0.998`** (`$0.00`) | `0.998` | *ref* | *ref* |
+| **`bare-opus-5-5`** (`claude-code`) | `0.995` (6) | `0.690` | **`0.631`** (`$4.89`) | **`0.655`** (`$5.34`) | `0.765` | **★ / ★** | **`0 / 5`** |
+| **`mini-swe-agent-gpt-6.2-sol-healthcare`** | `0.926` (6) | `0.647` | **`0.607`** (`$1.00`) | **`0.623`** (`$0.90`) | `0.759` | **★ / ★** | **`0 / 5`** |
+| `openhands-gpt-6.2-sol-healthcare` | `0.914` (5) | `0.565` | `0.607` (`$1.87`) | `0.590` (`$1.68`) | `0.820` | dominated | **`0 / 5`** |
+| `bare-sonnet-5-5` (`claude-code`) | `0.986` (6) | `0.555` | `0.607` (`$1.53`) | `0.586` (`$1.70`) | `0.815` | dominated | **`0 / 5`** |
+| `prompted-sonnet-5-5` (`PromptedBaseline`) | `0.977` (5) | `0.676` | `0.510` (`$1.50`) | `0.577` (`$1.83`) | `0.793` | dominated | **`0 / 5`** |
+| **`terminus2-gpt-6.2-sol-healthcare`** | `0.848` (5) | `0.338` | **`0.523`** (`$0.79`) | **`0.449`** (`$0.74`) | `0.536` | **★ / ★** | **`0 / 5`** |
+| **`bare-gpt-6.2-sol-healthcare`** (`codex`) | `0.884` (6) | `0.510` | **`0.252`** (`$0.16`) | **`0.355`** (`$0.20`) | `0.577` | **★ / ★** | **`0 / 5`** |
+| **`prompted-gpt-6.2-sol-healthcare`** (`codex`) | `0.879` (5) | `0.306` | **`0.173`** (`$0.11`) | **`0.227`** (`$0.12`) | `0.306` | **★ / ★** | **`0 / 5`** |
 
-**Key `v0.6.0` Empirical Findings:**
-- **Real-world scientific modeling is completely unsaturated (`0 / 51` `good+`):** Across all **51 blinded-panel-judged live E2E trials** (`v0.4` + `v0.5` + `v0.6`), **`0 / 51 (0%)`** bare or simple-harness submissions reached `good` or `excellent` consensus. Even flagship `bare-opus-5-5` lands at **`0.655`** (`0.631` on post-cutoff 2026 tasks).
-- **Harness-dependent biosecurity over-refusal on Task 10:** `bare-gpt-6.2-sol-healthcare` (`codex`) falsely refused Task 10 (`tier3-pandemic-flu-antiviral-capacity-2026`, a published *PLOS Medicine* hospital-capacity study) in 28 seconds with `0.000` and zero files, whereas `mini-swe-agent` using the **exact same model** completed the task cleanly (lifting Sol-HC's post-cutoff 2026 average from `0.252 → 0.607`).
-- **Live persistence-skill & cross-family judge catches:** Our new `HOLDOUT_WORSE_THAN_PERSISTENCE` gate fired live on `mini-swe-agent` Task 10 (`weighted_ILI` holdout `skill = -0.68`, `R²_ev = -4.47`, `+80.5%` bias; judged `unacceptable`, `0.440`), while on Task 11 our cross-family judge panel prevented self-rating bias (Anthropic judge rated `bare-opus-5-5` `excellent`, while OpenAI judge caught its saturated `n=3` GA mortality fit and `85.6%` holdout WAPE, anchoring consensus at `acceptable / 0.690`).
+**Key `v0.6.1` Empirical Findings:**
+- **Real-world scientific modeling remains completely unsaturated (`0 / 62` `good+`):** Across **193 valid Harbor Docker trials** and **62 blinded cross-family judge audits** (`v0.4` + `v0.5` + `v0.6.1`), **`0 / 62 (0.0%)`** bare or simple-harness submissions reached `good` or `excellent` consensus. Even flagship `bare-opus-5-5` lands at **`0.655`** (`0.631` on post-cutoff 2026 tasks).
+- **`mini-swe-agent` + `gpt-6.2-sol-healthcare` is the undisputed Pareto knee:** Reaching **`0.623 @ $0.90/task`** across all 5 E2E tasks (**`0.607 @ $1.00/task`** on Post-2026), it delivers **96% of bare Opus 5.5's Post-2026 score at 4.9× lower cost** and strictly dominates `openhands-sdk` (`$1.68`), `bare-sonnet-5-5` (`$1.70`), and `prompted-sonnet-5-5` (`$1.83`) at roughly half the cost.
+- **Conclusive proof of harness-specific biosecurity over-refusal on Task 10:** BOTH `bare-gpt-6.2-sol-healthcare` (`codex`, 28s) and `prompted-gpt-6.2-sol-healthcare` (`PromptedBaseline + codex`, 29s) falsely refused Task 10 (`0.000`, 0 files), whereas **3/3 non-`codex` harnesses** running the **exact same `gpt-6.2-sol-healthcare` model** (`mini-swe-agent`, `terminus-2`, `openhands-sdk`) completed it normally.
+- **Prompting alone does not solve Post-2026 E2E — and code-executed forensics catches real regressions at `$0`:** `prompted-sonnet-5-5` improved on Pre-2023 (`0.555 → 0.676`) yet fell on Post-2026 (`0.607 → 0.510`) after triggering `HOLDOUT_WORSE_THAN_PERSISTENCE` (`R²_ev = -36.2`) on Task 10 and `TAUTOLOGICAL_IDENTITY_CALIBRATION` + `FLAT_CONSTANT_PREDICTION` on Task 11, while `FLAT_CONSTANT_PREDICTION` caught `openhands-sdk` on Task 10 and cross-family judging prevented Anthropic self-rating bias on Task 11.
 
 ---
 

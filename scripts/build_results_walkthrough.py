@@ -430,20 +430,68 @@ def load_data() -> dict[str, Any]:
     t8_order = ["oracle", "bare-opus-5-5", "bare-sonnet-5-5", "bare-gpt-6.2-sol-healthcare", "mini-swe-agent-gpt-6.2-sol-healthcare"]
     v05_task8.sort(key=lambda r: t8_order.index(r["arm"]) if r["arm"] in t8_order else 99)
 
-    # Append v0.6 judged live trials into judged_e2e_rows so axis breakdown covers all 51 judged runs!
+    # Append v0.6 / v0.6.1 judged live trials (Tasks 9, 10, 11) into judged_e2e_rows & Task 9 accordions
+    seen_judged = {(r["arm"], r["task"]) for r in judged_e2e_rows}
+    seen_t9 = {r["arm"] for r in v05_task9}
     for tr6 in s6.get("v06_live_trials") or []:
-        if tr6.get("judge_individual"):
-            arm_id = tr6["arm"]
-            tid = tr6["task"]
-            fam = "Claude Opus 5.5" if "opus" in arm_id else "GPT-6.2 Sol-HC"
-            har = "mini-swe-agent" if "mini-swe" in arm_id else ("claude-code (Bare)" if "opus" in arm_id else "codex (Bare)")
+        arm_id = tr6["arm"]
+        tid = tr6["task"]
+        al = arm_id.lower()
+        fam = (
+            "Claude Opus 5.5" if "opus-5-5" in al else
+            "Claude Sonnet 5.5" if "sonnet-5-5" in al else
+            "GPT-6.2 Sol-HC" if "sol-healthcare" in al else
+            "GPT-6.2 Sol" if "gpt-6.2-sol" in al else
+            "Other"
+        )
+        har = (
+            "mini-swe-agent" if al.startswith("mini-swe") else
+            "terminus-2" if al.startswith("terminus2") else
+            "openhands-sdk" if al.startswith("openhands") else
+            "opencode" if al.startswith("opencode") else
+            "OpenScience v2" if al.startswith("openscience") else
+            "PromptedBaseline" if al.startswith("prompted") else
+            "claude-code (Bare)" if ("opus" in al or "sonnet" in al) else
+            "codex (Bare)"
+        )
+        if tid == "tier3-sahel-malaria-r21-smc-portfolio" and arm_id not in seen_t9:
+            rt_s = tr6.get("runtime_sec")
+            rt_fmt = f"{int(rt_s // 60)}m {int(round(rt_s % 60)):02d}s" if isinstance(rt_s, (int, float)) else "-"
+            quotes6 = [
+                f"{jk} ({(tr6.get('judge_individual') or {}).get(jk, '?')}): {jv}"
+                for jk, jv in (tr6.get("judge_summaries") or {}).items()
+                if jv
+            ]
+            v05_task9.append({
+                "arm": arm_id,
+                "task": tid,
+                "v05_reward": tr6.get("v06_det_score"),
+                "v05_tier": tr6.get("v06_det_tier"),
+                "verified_scientific_score": tr6.get("verified_scientific_score"),
+                "verified_tier": tr6.get("verified_tier"),
+                "gating_flags": tr6.get("gating_flags") or [],
+                "judge_consensus": tr6.get("judge_consensus"),
+                "judge_individual": tr6.get("judge_individual"),
+                "judge_axis_tiers": tr6.get("judge_axis_tiers"),
+                "cost_usd": tr6.get("cost_usd"),
+                "runtime": rt_fmt,
+                "summary": f"Added in v0.6.1 Pareto expansion (v0.6 Verified: {tr6.get('verified_scientific_score'):.3f} / {tr6.get('verified_tier')}, Det Prov: {tr6.get('v06_det_score'):.3f}).",
+                "judge_quotes": quotes6,
+            })
+            seen_t9.add(arm_id)
+        if tr6.get("judge_individual") and (arm_id, tid) not in seen_judged:
+            t_short = (
+                "Pandemic Flu 2026" if "flu" in tid else
+                "SA Maternal RSV 2026" if "rsv-benefit" in tid else
+                "Sahel Malaria"
+            )
             judged_e2e_rows.append({
                 "suite": "v0.6",
                 "arm": arm_id,
                 "family": fam,
                 "harness": har,
                 "task": tid,
-                "task_short": "Pandemic Flu 2026" if "flu" in tid else "SA Maternal RSV 2026",
+                "task_short": t_short,
                 "reward_v04": tr6["v06_det_score"],
                 "reward_v05": tr6["v06_det_score"],
                 "verified_scientific_score": tr6["verified_scientific_score"],
@@ -455,6 +503,15 @@ def load_data() -> dict[str, Any]:
                 "cost_usd": tr6.get("cost_usd"),
                 "is_late2026_bare_simple": True,
             })
+            seen_judged.add((arm_id, tid))
+
+    v05_task9.sort(
+        key=lambda r: (
+            0 if r["arm"] == "oracle" else 1,
+            -(r.get("verified_scientific_score") if r.get("verified_scientific_score") is not None else (r.get("v05_reward") or 0.0)),
+            r["arm"],
+        )
+    )
 
     v06_live = s6.get("v06_live_trials") or []
     return {
@@ -766,8 +823,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <div class="brand">
     <div class="brand-logo">DMB</div>
     <div>
-      <h1>Disease Model Benchmark — Results Walkthrough <span class="badge info">v0.6.0</span></h1>
-      <div class="sub">181 Live Harbor Docker Trials · 11 Public Tasks (6 Track A Synthetic · 5 Track B Live E2E) · 51 Blinded 2-Family Judge Audits</div>
+      <h1>Disease Model Benchmark — Results Walkthrough <span class="badge info" id="hdrVersion">v0.6.1</span></h1>
+      <div class="sub" id="hdrSub">Live Harbor Docker Trials · 11 Public Tasks (6 Track A Synthetic · 5 Track B Live E2E) · Blinded 2-Family Judge Audits</div>
     </div>
   </div>
   <div class="controls">
@@ -786,11 +843,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <section class="chapter active" data-step="0" data-title="1. Decoupled v0.6 Scoreboard">
     <div class="chapter-eyebrow">Chapter 1 of 8 · Honest Scientific Measurement</div>
     <h2 class="chapter-title">Why Bare Opus 5.5 Does NOT Saturate Real-World Disease Modeling</h2>
-    <p class="chapter-lead">
+    <p class="chapter-lead" id="ch1Lead">
       In <code>v0.4</code>, averaging 5 offline synthetic CSV tasks (<code>0.995</code>) with 2 pre-cutoff 2023 E2E deterministic compliance checks produced an illusory <code>0.992</code> composite score.
-      In <strong><code>v0.6.0</code></strong>, we permanently <strong>decouple Track A (Synthetic Hygiene)</strong> from <strong>Track B (Live Real-World E2E, Pre-Cutoff 2023 vs. Post-Cutoff 2026)</strong>,
-      grade Track B strictly by our <strong>5-Axis Judge-Anchored Verified Scientific Score</strong>, and add <strong>2 brand-new post-cutoff 2026 <em>PLOS Medicine</em> tasks</strong>:
-      across <strong>51 blinded-panel-judged live E2E runs</strong>, <strong>0 / 51 (0%)</strong> bare or simple-harness submissions reached <code>good</code> or <code>excellent</code> consensus.
+      In <strong><code>v0.6</code></strong>, we permanently <strong>decouple Track A (Synthetic Hygiene)</strong> from <strong>Track B (Live Real-World E2E, Pre-Cutoff 2023 vs. Post-Cutoff 2026)</strong>,
+      grade Track B strictly by our <strong>5-Axis Judge-Anchored Verified Scientific Score</strong>, and evaluate a matched-denominator Pareto frontier across <strong>all 5 live E2E tasks</strong> (including <strong>3 post-cutoff 2026 commissions</strong>).
     </p>
 
     <div class="grid grid-5" id="kpiStrip"></div>
@@ -802,7 +858,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <p class="subtle" style="margin:0;">Never average saturated offline CSV tasks with real-world scientific modeling. Track B is ranked by <code>verified_scientific_score</code> (blinded 2-family panel bounded by deterministic gates &amp; quality).</p>
         </div>
         <div class="seg">
-          <button id="btnDecFull" class="active" onclick="setDecoupledFilter('post2026')">Arms Tested on Post-2026 E2E (6)</button>
+          <button id="btnDecFull" class="active" onclick="setDecoupledFilter('post2026')">Arms Tested on Post-2026 E2E</button>
           <button id="btnDecAll" onclick="setDecoupledFilter('all')">All Late-2026 GA Arms (20)</button>
         </div>
       </div>
@@ -825,15 +881,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         </p>
       </div>
       <div class="card">
-        <h3>2. Track B Live E2E Is Wide Open (0 / 51 Good+)</h3>
-        <p class="muted" style="font-size:14px;">
-          On 5 live real-world commissions (including 3 post-cutoff 2026 tasks), bare <code>claude-opus-5-5</code> averages <strong>0.655</strong> (<strong>0.631</strong> post-2026, <code>0/5</code> good+) and bare <code>gpt-6.2-sol-healthcare</code> drops to <strong>0.355</strong> (<strong>0.252</strong> post-2026, including a false safety over-refusal).
+        <h3 id="cardTrackBTitle">2. Track B Live E2E Remains Unsaturated</h3>
+        <p class="muted" style="font-size:14px;" id="cardTrackBBody">
+          Across 5 live real-world commissions (including 3 post-cutoff 2026 tasks), bare and simple-harness arms span a wide cost–quality frontier while remaining bounded below policy-grade <code>good</code>/<code>excellent</code> scientific consensus.
         </p>
       </div>
       <div class="card">
         <h3>3. v0.6 Forensics + Cross-Family Panel Closes the Gap</h3>
-        <p class="muted" style="font-size:14px;">
-          Combining <code>HOLDOUT_WORSE_THAN_PERSISTENCE</code> (<strong>9 catches</strong>, <strong>0%</strong> Oracle false positives), <code>v0.5</code> AST calibration forensics, and blinded 2-family judge anchoring prevents deterministic gaming AND catches Anthropic/OpenAI self-rating bias.
+        <p class="muted" style="font-size:14px;" id="cardForensicsBody">
+          Combining <code>HOLDOUT_WORSE_THAN_PERSISTENCE</code> (<strong>0%</strong> Oracle false positives), <code>v0.5</code> AST calibration forensics, and blinded 2-family judge anchoring prevents deterministic gaming AND catches Anthropic/OpenAI self-rating bias.
         </p>
       </div>
     </div>
@@ -869,8 +925,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     <div class="callout warn" style="margin-top:0;">
       <strong>Three Breakout Empirical Findings from Tasks 10 &amp; 11:</strong>
-      (1) <strong>Harness-Dependent Biosecurity Over-Refusal:</strong> bare <code>codex</code> + <code>gpt-6.2-sol-healthcare</code> refused Task 10 in 28s (<code>0.000</code>, 0 files) on a benign published <em>PLOS Medicine</em> hospital-capacity study, while <code>mini-swe-agent</code> with the <em>exact same model</em> completed it normally.
-      (2) <strong>Live Persistence-Skill Gate Catch:</strong> our brand-new <code>HOLDOUT_WORSE_THAN_PERSISTENCE</code> gate fired live on <code>mini-swe-agent</code> Task 10 (<code>skill = -0.68</code>, <code>R²_ev = -4.47</code>, <code>+80.5%</code> bias), independently corroborated by both blinded judges (<code>unacceptable</code>).
+      (1) <strong>Harness-Specific Biosecurity Over-Refusal:</strong> BOTH bare <code>codex</code> AND <code>PromptedBaseline(codex)</code> running <code>gpt-6.2-sol-healthcare</code> refused Task 10 in 28–29s (<code>0.000</code>, 0 files) on a benign published <em>PLOS Medicine</em> hospital-capacity study, while <code>mini-swe-agent</code>, <code>terminus-2</code>, and <code>openhands-sdk</code> running the <em>exact same model</em> all completed it normally (3/3 non-<code>codex</code> harnesses succeeded).
+      (2) <strong>Live Forensics Gate Catches at $0:</strong> our <code>v0.6</code> <code>HOLDOUT_WORSE_THAN_PERSISTENCE</code> gate fired live on both <code>mini-swe-agent</code> Sol-HC (<code>skill=-0.68, R²_ev=-4.47</code>) and <code>prompted-sonnet-5-5</code> (<code>skill=-1.23, R²_ev=-36.2</code>) on Task 10, while <code>FLAT_CONSTANT_PREDICTION</code> caught <code>openhands-sdk</code> Sol-HC's constant bed-vacancy predictions.
       (3) <strong>Cross-Family Panel Prevents Self-Bias:</strong> on Task 11, Anthropic's judge rated <code>bare-opus-5-5</code> <code>excellent</code>, while OpenAI's judge caught its saturated <code>n=3</code> GA mortality fit and <code>85.6%</code> holdout WAPE, anchoring consensus at <code>acceptable (0.690)</code>.
     </div>
 
@@ -928,10 +984,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <section class="chapter" data-step="4" data-title="5. Cost Pareto & Harnesses">
     <div class="chapter-eyebrow">Chapter 5 of 8 · Economics & Paired Statistical Comparisons</div>
     <h2 class="chapter-title">Quality vs. Cost Pareto Frontier Across New 2026 &amp; All 5 Live E2E Tasks</h2>
-    <p class="chapter-lead">
-      On our brand-new <strong>Post-Cutoff 2026 E2E tasks (Tasks 9, 10, 11)</strong> and across <strong>all 5 Track B Live E2E tasks</strong>,
-      <code>mini-swe-agent</code> + <code>gpt-6.2-sol-healthcare</code> reaches <strong>0.607</strong> (<code>0.623</code> across all 5 E2E) at <strong>$1.00/task</strong> —
-      delivering <strong>96% of bare Opus 5.5's verified scientific score (0.631 @ $4.89/task) at 4.9× lower cost</strong>, while <em>every</em> arm remains below the <strong>0.70 <code>good</code> scientific consensus line</strong>.
+    <p class="chapter-lead" id="ch5Lead">
+      Apples-to-apples, matched-denominator cost–quality Pareto frontiers across <strong>all 5 Track B Live E2E tasks</strong> (<code>n=5</code>), the <strong>3 Post-Cutoff 2026 tasks</strong> (<code>n=3</code>: Sahel Malaria, Pandemic Flu 2026, SA Maternal RSV 2026), and <strong>Pre-Cutoff 2023 E2E</strong> (<code>n=2</code>).
+      Every frontier line connects strictly non-dominated arms evaluated on the exact same task denominator; partial-coverage arms appear as hollow context dots only.
     </p>
 
     <div class="toolbar">
@@ -960,15 +1015,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <!-- CHAPTER 6: BLINDED JUDGE PANEL & v0.5/v0.6 FORENSICS -->
   <section class="chapter" data-step="5" data-title="6. Blinded Judge & Gates">
     <div class="chapter-eyebrow">Chapter 6 of 8 · Closing the Deterministic vs. Scientific Gap</div>
-    <h2 class="chapter-title">Blinded 2-Family Judge Panel (51 Trials) &amp; v0.5/v0.6 Forensics</h2>
+    <h2 class="chapter-title" id="ch6Title">Blinded 2-Family Judge Panel &amp; v0.5/v0.6 Forensics</h2>
     <p class="chapter-lead">
       Every valid live E2E submission was audited blind by both <code>anthropic:claude-opus-5-5</code> and <code>openai:gpt-6.2-sol-healthcare</code> across 5 scientific axes. Notice how <strong>Model Structure &amp; Mechanisms</strong> is the hardest bottleneck — and how <code>v0.5/v0.6</code> deterministic forensics (including <code>HOLDOUT_WORSE_THAN_PERSISTENCE</code>) catches shortcut &amp; low-skill runs at <strong>$0</strong>.
     </p>
 
     <div class="grid grid-2">
       <div class="card">
-        <h3>5-Axis Scientific Reasoning Breakdown (All 51 Judged E2E Runs)</h3>
-        <p class="subtle" style="margin-top:0;">Consensus tier distribution across all judged US RSV (20), India TB (20), Sahel Malaria (5), Pandemic Flu 2026 (2), and SA Maternal RSV 2026 (3) runs.</p>
+        <h3 id="axisCardTitle">5-Axis Scientific Reasoning Breakdown (All Judged E2E Runs)</h3>
+        <p class="subtle" style="margin-top:0;" id="axisCardSub">Consensus tier distribution across all blinded-judged US RSV, India TB, Sahel Malaria, Pandemic Flu 2026, and SA Maternal RSV 2026 runs.</p>
         <div class="svg-wrap" id="axisChart"></div>
       </div>
       <div class="card">
@@ -1027,24 +1082,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <section class="chapter" data-step="7" data-title="8. Takeaways & Next">
     <div class="chapter-eyebrow">Chapter 8 of 8 · Synthesis & Scientific Frontier</div>
     <h2 class="chapter-title">What Separates Screening Code from Policy-Grade Disease Modeling</h2>
-    <p class="chapter-lead">
-      Synthesizing 181 live Harbor Docker runs across 11 public tasks and 51 blinded 2-family scientific audits into concrete lessons for model builders, harness designers, and public-health deployment.
+    <p class="chapter-lead" id="ch8Lead">
+      Synthesizing all live Harbor Docker runs across 11 public tasks and blinded 2-family scientific audits into concrete lessons for model builders, harness designers, and public-health deployment.
     </p>
 
     <div class="grid grid-2">
       <div class="card">
         <h3>Five Empirical Findings</h3>
         <ul class="clean">
-          <li><strong>Offline Synthetic Tasks Have Crossed the Frontier:</strong> Late-2026 Claude (<code>0.977–0.998</code>) and all Task 8 arms (<code>1.000</code>) reliably catch planted traps when datasets are neatly staged offline.</li>
-          <li><strong>Live E2E Scientific Rigor Remains Unsaturated (0/43):</strong> Across US RSV, India TB, and Burkina Faso Malaria, zero bare/simple runs achieved <code>good</code> consensus. Even strong runs (<code>bare-opus-5-5</code>, <code>bare-sonnet-5-5</code>, <code>mini-swe-agent-sol-hc</code>) split <code>good</code>/<code>acceptable</code> due to weak holdouts vs. persistence, static FOI, or localized equation/budget bugs.</li>
-          <li><strong>Lightweight Harnesses Unlock Cost-Efficient Models:</strong> Wrapping <code>gpt-6.2-sol-healthcare</code> in Princeton's ~100-line <code>mini-swe-agent</code> lifts Task 9 from unanimous <code>unacceptable</code> (<code>0.690</code>, <code>lstsq</code> shortcut under <code>codex</code>) to <code>0.988</code> det / <code>acceptable</code> consensus (<code>Opus: good</code>) for just <strong>$0.90</strong>.</li>
-          <li><strong>Healthcare-Tuned Safety Eliminates Benign Bio-Refusals:</strong> Consumer <code>gpt-6.2-sol</code> refused 3/14 benign public-health tasks (<code>India TB</code>, <code>arbovirus</code>); <code>gpt-6.2-sol-healthcare</code> had <strong>0/49</strong> refusals (<code>+0.209</code> on bare <code>codex</code>, <code>p = 0.035</code>).</li>
-          <li><strong>Code-Executed Forensics Catches Shortcuts at $0:</strong> AST + residual forensics inside <code>e2e_grader.py</code> caught 100% of high-scoring <code>unacceptable</code> shortcuts without false-flagging genuine calibrated engines.</li>
+          <li><strong>Track A Offline Synthetic Tasks Are Saturated:</strong> Late-2026 Claude (<code>0.977–0.998</code>) and all Task 8 arms (<code>1.000</code>) reliably catch planted traps when datasets are neatly staged offline.</li>
+          <li><strong>Track B Live E2E Scientific Rigor Remains Wide Open:</strong> Across US RSV, India TB, Sahel Malaria 2026, Pandemic Flu 2026, and SA Maternal RSV 2026, bare and simple-harness models consistently stall at <code>acceptable</code> or <code>unacceptable</code> consensus due to weak out-of-sample holdout skill, static/miscalibrated parameters, or missing uncertainty propagation.</li>
+          <li><strong>Lightweight External Harnesses Transform Cost–Quality Economics:</strong> Wrapping <code>gpt-6.2-sol-healthcare</code> in <code>mini-swe-agent</code>, <code>terminus-2</code>, or <code>openhands-sdk</code> eliminates <code>codex</code>'s Task 10 over-refusal and unlocks strong live E2E performance at ~$0.70–$1.80/task vs. ~$5/task for bare Opus 5.5.</li>
+          <li><strong>Over-Refusal Can Be Harness-Specific, Not Just Model-Specific:</strong> Consumer <code>gpt-6.2-sol</code> refused 3/14 benign tasks; healthcare-tuned <code>gpt-6.2-sol-healthcare</code> eliminated v0.4 refusals, yet <code>codex</code> (both bare and prompted) still over-refused Task 10 in 28–29s while 3/3 non-<code>codex</code> harnesses running the exact same model completed it normally.</li>
+          <li><strong>Code-Executed Forensics + Cross-Family Judging Prevents Gaming at $0–Low Cost:</strong> <code>HOLDOUT_WORSE_THAN_PERSISTENCE</code> and AST residual forensics catch low-skill/shortcut models at $0 with 0% Oracle false positives, while cross-family panels eliminate Anthropic/OpenAI self-rating bias.</li>
         </ul>
       </div>
       <div class="card">
         <h3>Checklist to Break the <code>good</code> / <code>excellent</code> E2E Ceiling</h3>
-        <p class="subtle" style="margin-top:0;">Interactive self-check of the recurring failure boundaries exposed by our 45 blinded audits:</p>
+        <p class="subtle" style="margin-top:0;">Interactive self-check of the recurring failure boundaries exposed by our blinded 2-family audits:</p>
         <div id="roadmapChecklist"></div>
       </div>
     </div>
@@ -1240,13 +1295,35 @@ function renderDecoupledTable() {
 function renderChapter1() {
   const t = DATA.totals;
   const hm = (DATA.v06_summary && DATA.v06_summary.headline_metrics) || {};
+  const nJudged = hm.total_judged_e2e_trials ?? DATA.judged_e2e.length;
+  const nGood = hm.total_good_or_excellent_consensus ?? 0;
+  const nPers = hm.holdout_worse_than_persistence_catches ?? 0;
+  const nComplete5 = hm.complete_5task_e2e_arms ?? (DATA.v06_decoupled || []).filter(r => r.track_b_e2e_n === 5).length;
+  const ver = (DATA.v06_summary && DATA.v06_summary.version) || "0.6.1";
+
+  const hdrVer = document.getElementById("hdrVersion");
+  if (hdrVer) hdrVer.textContent = `v${ver}`;
+  const hdrSub = document.getElementById("hdrSub");
+  if (hdrSub) hdrSub.textContent = `${t.total_valid} Live Harbor Docker Trials · 11 Public Tasks (6 Track A Synthetic · 5 Track B Live E2E) · ${nJudged} Blinded 2-Family Judge Audits`;
+  const postCount = (DATA.v06_decoupled || []).filter(r => r.track_b_post2026_n > 0).length;
+  const btnDecFull = document.getElementById("btnDecFull");
+  if (btnDecFull) btnDecFull.textContent = `Arms Tested on Post-2026 E2E (${postCount})`;
+  const cTitle = document.getElementById("cardTrackBTitle");
+  if (cTitle) cTitle.textContent = `2. Track B Live E2E Is Wide Open (${nGood} / ${nJudged} Good+)`;
+  const ch6T = document.getElementById("ch6Title");
+  if (ch6T) ch6T.textContent = `Blinded 2-Family Judge Panel (${nJudged} Trials) & v0.5/v0.6 Forensics`;
+  const axT = document.getElementById("axisCardTitle");
+  if (axT) axT.textContent = `5-Axis Scientific Reasoning Breakdown (All ${nJudged} Judged E2E Runs)`;
+  const ch8L = document.getElementById("ch8Lead");
+  if (ch8L) ch8L.textContent = `Synthesizing ${t.total_valid} live Harbor Docker runs across 11 public tasks (${nComplete5} complete 5-task E2E arms) and ${nJudged} blinded 2-family scientific audits into concrete lessons for model builders, harness designers, and public-health deployment.`;
+
   const opusRow = (DATA.v06_decoupled || []).find(r => r.arm === "bare-opus-5-5") || {};
   const kpis = [
     { val: t.total_valid, label: "Valid Harbor Docker Trials", note: `${t.v04_valid} v0.4 + ${t.v05_live} v0.5 + ${t.v06_live} v0.6 (+2 429 aborts)`, color: "var(--accent)" },
-    { val: "11 Tasks", label: "Decoupled Public Suite", note: "Track A: 6 Synthetic · Track B: 5 Live E2E (3 Post-2026)", color: "var(--purple)" },
-    { val: `${hm.total_good_or_excellent_consensus ?? 0} / ${hm.total_judged_e2e_trials ?? 51}`, label: "Live E2E at Good/Excellent", note: "0% blinded 2-family consensus across all 5 live E2E tasks", color: "var(--bad)" },
+    { val: `${nComplete5} Arms`, label: "Complete 5-Task E2E Frontier", note: "Matched-denominator Pareto across all 5 E2E & 3 Post-2026 tasks", color: "var(--purple)" },
+    { val: `${nGood} / ${nJudged}`, label: "Live E2E at Good/Excellent", note: `${((nGood / Math.max(nJudged, 1)) * 100).toFixed(1)}% blinded 2-family consensus across all 5 live E2E tasks`, color: nGood === 0 ? "var(--bad)" : "var(--warn)" },
     { val: opusRow.track_b_all_verified_mean ? opusRow.track_b_all_verified_mean.toFixed(3) : "0.655", label: "Bare Opus 5.5 Live E2E (v0.6)", note: `vs 0.995 on Track A Synthetic (${opusRow.track_b_post2026_verified_mean ? opusRow.track_b_post2026_verified_mean.toFixed(3) : "0.631"} on Post-2026)`, color: "var(--warn)" },
-    { val: `${hm.holdout_worse_than_persistence_catches ?? 9} Catches`, label: "v0.6 Persistence-Skill Gate", note: "0% false positives across all 5 E2E Oracles (+0.39 to +0.96 skill)", color: "var(--good)" },
+    { val: `${nPers} Catches`, label: "v0.6 Persistence-Skill Gate", note: "0% false positives across all 5 E2E Oracles (+0.39 to +0.96 skill)", color: "var(--good)" },
   ];
   document.getElementById("kpiStrip").innerHTML = kpis.map(k => `
     <div class="card">
@@ -1280,9 +1357,9 @@ function renderChapter1() {
     { label: "Track A: 4 Micro Tasks (Mean)", val: microMean, color: "#059669", tip: `Mean score across late-2026 Claude/Sol-HC arms on 4 offline synthetic micro tasks: ${(microMean*100).toFixed(1)}%` },
     { label: "Track A: Malaria VoI Stress (v0.5)", val: stress8Mean, color: "#14b8a6", tip: `4/4 live late-2026 frontier arms scored 1.000 on the 4-mechanism offline Malaria VoI stress task.` },
     { label: "Track B: Bare Opus 5.5 Post-2026", val: opusPost, color: "#d97706", tip: `Bare claude-opus-5-5 Judge-Anchored v0.6 mean across 3 post-cutoff 2026 E2E tasks: ${(opusPost*100).toFixed(1)}% (0/3 good+).` },
-    { label: "Track B: Pre-2023 E2E Verified", val: preMean, color: "#f59e0b", tip: `Mean Judge-Anchored v0.6 score across the 6 arms tested on both eras for Pre-Cutoff 2023 E2E (US RSV, India TB): ${(preMean*100).toFixed(1)}%.` },
-    { label: "Track B: Post-2026 E2E Verified", val: postMean, color: "#ea580c", tip: `Mean Judge-Anchored v0.6 score across the 6 arms tested on Post-Cutoff 2026 E2E (Sahel Malaria, Pandemic Flu, SA Maternal RSV): ${(postMean*100).toFixed(1)}%.` },
-    { label: "Track B: Blinded Good+ Consensus", val: judgeGoodPass, color: "#dc2626", tip: `0 / ${hm.total_judged_e2e_trials ?? 51} (0.0%) judged live E2E trials earned 'good' or 'excellent' consensus from the blinded 2-family judge panel.` },
+    { label: "Track B: Pre-2023 E2E Verified", val: preMean, color: "#f59e0b", tip: `Mean Judge-Anchored v0.6 score across the ${postArms.length} arms tested on both eras for Pre-Cutoff 2023 E2E (US RSV, India TB): ${(preMean*100).toFixed(1)}%.` },
+    { label: "Track B: Post-2026 E2E Verified", val: postMean, color: "#ea580c", tip: `Mean Judge-Anchored v0.6 score across the ${postArms.length} arms tested on Post-Cutoff 2026 E2E (Sahel Malaria, Pandemic Flu, SA Maternal RSV): ${(postMean*100).toFixed(1)}%.` },
+    { label: "Track B: Blinded Good+ Consensus", val: judgeGoodPass, color: "#dc2626", tip: `${nGood} / ${nJudged} (${(judgeGoodPass*100).toFixed(1)}%) judged live E2E trials earned 'good' or 'excellent' consensus from the blinded 2-family judge panel.` },
   ];
 
   const W = 920, H = 265, padL = 250, padR = 75, padT = 16, rowH = 38;
@@ -1333,8 +1410,11 @@ function renderTasks(mode = "all") {
 // -------- CHAPTER 3: POST-CUTOFF 2026 LIVE VALIDATION (TASKS 10 & 11) --------
 function renderV06AccordionList(containerId, taskId) {
   const rows = (DATA.v06_trials || []).filter(r => r.task === taskId);
-  const order = ["oracle", "bare-opus-5-5", "mini-swe-agent-gpt-6.2-sol-healthcare", "bare-gpt-6.2-sol-healthcare"];
-  rows.sort((a, b) => (order.indexOf(a.arm) === -1 ? 99 : order.indexOf(a.arm)) - (order.indexOf(b.arm) === -1 ? 99 : order.indexOf(b.arm)));
+  rows.sort((a, b) => {
+    if (a.arm === "oracle") return -1;
+    if (b.arm === "oracle") return 1;
+    return (b.verified_scientific_score ?? -1) - (a.verified_scientific_score ?? -1) || a.arm.localeCompare(b.arm);
+  });
 
   document.getElementById(containerId).innerHTML = rows.map((r, idx) => {
     const flags = (r.gating_flags || []).map(f => `<span class="badge bad mono">${escHtml(f)}</span>`).join(" ");
@@ -1572,8 +1652,8 @@ function renderPareto() {
       arm: r.arm, family: r.family, harness: r.harness,
       score: r.track_b_post2026_verified_mean, cost: r.track_b_post2026_mean_cost_usd,
       isPareto: !!r.pareto_post2026, primary: r.track_b_post2026_n === 3,
-      nLabel: r.track_b_post2026_n === 3 ? "All 3 Post-Cutoff 2026 Tasks (9, 10, 11)" : "Task 9 (Sahel Malaria) only",
-      extra: `Good+: 0/${r.track_b_post2026_n}`
+      nLabel: r.track_b_post2026_n === 3 ? "All 3 Post-Cutoff 2026 Tasks (9, 10, 11)" : `${r.track_b_post2026_n} Post-2026 Task(s)`,
+      extra: `Good+: ${r.track_b_post2026_good_count ?? 0}/${r.track_b_post2026_n}`
     }));
   } else {
     yLabel = "Pre-Cutoff 2023 E2E Verified Score (US RSV & India TB)";
@@ -1583,10 +1663,13 @@ function renderPareto() {
       score: r.track_b_pre2023_verified_mean, cost: r.track_b_pre2023_mean_cost_usd,
       isPareto: !!r.pareto_pre2023, primary: true,
       nLabel: "2 Pre-2023 E2E Tasks (US RSV, India TB)",
-      extra: `Good+: 0/2`
+      extra: `Good+: ${r.track_b_pre2023_good_count ?? 0}/2`
     }));
   }
 
+  const hmP = (DATA.v06_summary && DATA.v06_summary.headline_metrics) || {};
+  const nGoodP = hmP.total_good_or_excellent_consensus ?? 0;
+  const nJudgedP = hmP.total_judged_e2e_trials ?? DATA.judged_e2e.length;
   const minLogC = Math.log10(minCost), maxLogC = Math.log10(maxCost);
   const sx = c => padL + ((Math.log10(Math.max(minCost, c)) - minLogC) / (maxLogC - minLogC)) * pw;
   const sy = y => padT + (1 - (Math.max(minY, Math.min(maxY, y)) - minY) / (maxY - minY)) * ph;
@@ -1598,7 +1681,7 @@ function renderPareto() {
     svg += `<line x1="${padL}" y1="${yy}" x2="${W-padR}" y2="${yy}" stroke="${isGood ? 'var(--bad)' : 'var(--border)'}" stroke-width="${isGood ? 1.8 : 1}" stroke-dasharray="${isGood ? '6,4' : '3,3'}" />`;
     svg += `<text x="${padL-10}" y="${yy+4}" text-anchor="end" fill="${isGood ? 'var(--bad)' : 'var(--subtle)'}" font-size="11" font-weight="${isGood ? 700 : 400}" font-family="var(--mono)">${yv.toFixed(2)}</text>`;
     if (isGood) {
-      svg += `<text x="${W-padR-6}" y="${yy-6}" text-anchor="end" fill="var(--bad)" font-size="11" font-weight="700">0.70 Good Scientific Consensus Threshold (0 / 51 arms above)</text>`;
+      svg += `<text x="${W-padR-6}" y="${yy-6}" text-anchor="end" fill="var(--bad)" font-size="11" font-weight="700">0.70 Good Scientific Consensus Threshold (${nGoodP} / ${nJudgedP} judged trials above)</text>`;
     }
   });
   xTicks.forEach(cv => {
@@ -1617,7 +1700,8 @@ function renderPareto() {
   }
 
   // Secondary non-primary points first (hollow context dots), then primary points on top
-  const ordered = pts.slice().sort((a, b) => Number(a.primary) - Number(b.primary));
+  const ordered = pts.slice().sort((a, b) => Number(a.primary) - Number(b.primary) || Number(a.isPareto) - Number(b.isPareto));
+  const placedLabels = [];
   ordered.forEach(a => {
     const cx = sx(a.cost), cy = sy(a.score);
     const col = MODEL_COLORS[a.family] || "#64748b";
@@ -1629,14 +1713,21 @@ function renderPareto() {
     const tip = `<strong>${a.arm}</strong><br/>Harness: ${a.harness} · Model: ${a.family}<br/>Coverage: ${a.nLabel}<br/>Score: <code>${fmtScore(a.score)}</code> · Mean Cost/Task: <code>${fmtCost(a.cost)}</code><br/>${a.extra}<br/>Matched-Set Pareto: <strong>${a.isPareto ? 'YES' : 'No'}</strong>`;
     svg += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" opacity="${op}" style="cursor:pointer;"
       onmousemove="showTip(event, '${tip.replace(/'/g, "\\'")}')" onmouseleave="hideTip()" />`;
-    const shouldLabel = a.isPareto || (!isLegacy && a.primary) || (paretoMode === "post26") || a.arm === "bare-sonnet-5-5" || a.arm === "openscience-opus-5-5";
+    const shouldLabel = a.isPareto || (!isLegacy && a.primary) || (paretoMode === "post26");
     if (shouldLabel) {
-      const flipLeft = cx > W - padR - 140;
+      const flipLeft = cx > W - padR - 165;
       const dx = flipLeft ? -11 : 11;
       const anchor = flipLeft ? "end" : "start";
-      const dy = (a.arm === "prompted-gpt-6.2-sol-healthcare" || a.arm === "bare-gpt-6.2-sol") ? 15 : -8;
       const suffix = !a.primary && !isLegacy ? ` (n=${a.nLabel.match(/\d+/)?.[0] || 1})` : "";
-      svg += `<text x="${cx + dx}" y="${cy + dy}" text-anchor="${anchor}" fill="var(--text)" font-size="11" font-weight="${a.isPareto ? 700 : 500}" opacity="${a.primary ? 1 : 0.78}">${a.arm}${suffix}</text>`;
+      const lx = cx + dx;
+      let ly = cy - 7;
+      for (const dyTry of [-7, 15, -21, 29, -35, 43]) {
+        const candY = cy + dyTry;
+        const clash = placedLabels.some(p => Math.abs(p.y - candY) < 13 && Math.abs(p.x - lx) < 135);
+        if (!clash) { ly = candY; break; }
+      }
+      placedLabels.push({ x: lx, y: ly });
+      svg += `<text x="${lx}" y="${ly}" text-anchor="${anchor}" fill="var(--text)" font-size="10.5" font-weight="${a.isPareto ? 700 : 500}" opacity="${a.primary ? 1 : 0.78}">${a.arm}${suffix}</text>`;
     }
   });
 

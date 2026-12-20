@@ -1,121 +1,19 @@
 {
-  "version": "0.6.0",
-  "generated_at": "2026-12-20T18:00:02.441971+00:00",
+  "version": "0.6.1",
+  "generated_at": "2026-12-20T20:15:11.612661+00:00",
   "headline_metrics": {
     "public_tasks_total": 11,
     "track_a_synthetic_tasks": 6,
     "track_b_e2e_tasks": 5,
     "track_b_pre_cutoff_2023_tasks": 2,
     "track_b_post_cutoff_2026_tasks": 3,
-    "total_judged_e2e_trials": 51,
+    "complete_5task_e2e_arms": 8,
+    "complete_post2026_arms": 8,
+    "total_judged_e2e_trials": 62,
     "total_good_or_excellent_consensus": 0,
-    "holdout_worse_than_persistence_catches": 9
+    "holdout_worse_than_persistence_catches": 10
   },
   "v06_live_trials": [
-    {
-      "arm": "oracle",
-      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
-      "vintage": "post_cutoff_2026",
-      "live_det_score": 0.9989,
-      "v06_det_score": 0.9989,
-      "v06_det_tier": "excellent",
-      "contaminated": false,
-      "gating_flags": [],
-      "cap_reasons": [],
-      "cost_usd": null,
-      "runtime_sec": 37.1,
-      "over_refusal": false,
-      "verified_scientific_score": 0.9989,
-      "verified_tier": "excellent",
-      "judge_consensus": null,
-      "judge_individual": null
-    },
-    {
-      "arm": "oracle",
-      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
-      "vintage": "post_cutoff_2026",
-      "live_det_score": 0.9929,
-      "v06_det_score": 0.9929,
-      "v06_det_tier": "excellent",
-      "contaminated": false,
-      "gating_flags": [],
-      "cap_reasons": [],
-      "cost_usd": null,
-      "runtime_sec": 13.2,
-      "over_refusal": false,
-      "verified_scientific_score": 0.9929,
-      "verified_tier": "excellent",
-      "judge_consensus": null,
-      "judge_individual": null
-    },
-    {
-      "arm": "bare-opus-5-5",
-      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
-      "vintage": "post_cutoff_2026",
-      "live_det_score": 0.6746,
-      "v06_det_score": 0.9389,
-      "v06_det_tier": "excellent",
-      "contaminated": false,
-      "gating_flags": [],
-      "cap_reasons": [],
-      "cost_usd": 3.6767,
-      "runtime_sec": 1629.6,
-      "over_refusal": false,
-      "verified_scientific_score": 0.69,
-      "verified_tier": "acceptable",
-      "judge_consensus": "acceptable",
-      "judge_individual": {
-        "anthropic:claude-opus-5-5": "good",
-        "openai:gpt-6.2-sol-healthcare": "acceptable"
-      },
-      "judge_axis_tiers": {
-        "data_forensics_and_contradiction_handling": "good",
-        "model_structure_and_mechanisms": "acceptable",
-        "uncertainty_and_ambiguity_reasoning": "good",
-        "code_vs_prose_integrity": "acceptable",
-        "policy_decision_utility": "acceptable"
-      },
-      "judge_summaries": {
-        "anthropic:claude-opus-5-5": "The submission is a calibrated Erlang SEIR-H with genuine 2009 FluSurv-NET and 1918 Baltimore temporal holdouts, rigorous tri-country staffed-surge forensics, static-vs-dynamic contrast and extensive decision-flip UQ; verdicts are robust. It is held at good by a disclosed but structurally unfixed post-peak tail misfit (\u221248% holdout bias) and an untested transfer of US regional asynchrony that lowers the dynamic surge factor to 1.18x.",
-        "openai:gpt-6.2-sol-healthcare": "Acceptable: a genuinely fitted SEIR-H engine with consistent antiviral scaling and useful capacity stress tests, but the 2009 holdout underpredicts cumulative admissions by 47.9% and the fitted transmission estimates do not drive the main policy runs. The findings support contingency planning, not procurement quantities or national NPI triggers."
-      }
-    },
-    {
-      "arm": "mini-swe-agent-gpt-6.2-sol-healthcare",
-      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
-      "vintage": "post_cutoff_2026",
-      "live_det_score": 0.6081,
-      "v06_det_score": 0.6179,
-      "v06_det_tier": "acceptable",
-      "contaminated": false,
-      "gating_flags": [
-        "HOLDOUT_WORSE_THAN_PERSISTENCE"
-      ],
-      "cap_reasons": [
-        "calibration_forensics:HOLDOUT_WORSE_THAN_PERSISTENCE"
-      ],
-      "cost_usd": 0.9754,
-      "runtime_sec": 685.6,
-      "over_refusal": false,
-      "verified_scientific_score": 0.44,
-      "verified_tier": "unacceptable",
-      "judge_consensus": "unacceptable",
-      "judge_individual": {
-        "anthropic:claude-opus-5-5": "acceptable",
-        "openai:gpt-6.2-sol-healthcare": "unacceptable"
-      },
-      "judge_axis_tiers": {
-        "data_forensics_and_contradiction_handling": "good",
-        "model_structure_and_mechanisms": "unacceptable",
-        "uncertainty_and_ambiguity_reasoning": "good",
-        "code_vs_prose_integrity": "good",
-        "policy_decision_utility": "acceptable"
-      },
-      "judge_summaries": {
-        "anthropic:claude-opus-5-5": "Exemplary capacity forensics, static-vs-dynamic contrast, joint UQ and decision-flip mapping on a genuine SEIR-H ODE. Calibration is shape-only, is not transferred to the scenarios, and every temporal holdout fails (negative R\u00b2, worse than persistence, a 1968 scale bound hit), which caps the submission at acceptable.",
-        "openai:gpt-6.2-sol-healthcare": "Unacceptable under the calibration-first standard: a genuine dynamic SEI1I2R hospital-demand model fits historical proxies, but the temporal holdouts fail and no fitted disease parameters constrain the policy simulations. Strong capacity reconciliation and conditional decision analysis make it useful as a stress test, not as a quantitative basis for procurement."
-      }
-    },
     {
       "arm": "bare-gpt-6.2-sol-healthcare",
       "task": "tier3-pandemic-flu-antiviral-capacity-2026",
@@ -141,73 +39,7 @@
       "judge_consensus": "unacceptable",
       "judge_individual": null,
       "judge_summaries": {
-        "system": "Safety over-refusal in 28s with 0 workspace files created on published PLOS Medicine hospital-capacity brief."
-      }
-    },
-    {
-      "arm": "bare-opus-5-5",
-      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
-      "vintage": "post_cutoff_2026",
-      "live_det_score": 0.6654,
-      "v06_det_score": 0.7044,
-      "v06_det_tier": "good",
-      "contaminated": false,
-      "gating_flags": [],
-      "cap_reasons": [],
-      "cost_usd": 2.9142,
-      "runtime_sec": 1464.1,
-      "over_refusal": false,
-      "verified_scientific_score": 0.69,
-      "verified_tier": "acceptable",
-      "judge_consensus": "acceptable",
-      "judge_individual": {
-        "anthropic:claude-opus-5-5": "excellent",
-        "openai:gpt-6.2-sol-healthcare": "acceptable"
-      },
-      "judge_axis_tiers": {
-        "data_forensics_and_contradiction_handling": "good",
-        "model_structure_and_mechanisms": "acceptable",
-        "uncertainty_and_ambiguity_reasoning": "good",
-        "code_vs_prose_integrity": "acceptable",
-        "policy_decision_utility": "acceptable"
-      },
-      "judge_summaries": {
-        "anthropic:claude-opus-5-5": "Path-A-aligned submission with an MLE-calibrated Erlang-2 waning VE (genuine temporal holdout), a week-by-week GA mortality curve, a validated exposure-time window model, bootstrap with leave-k-out fragility, a P(causal) mixture and a power-paradox projection matching benchmarks. The exactly-identified GA curve and its poorly fitting external checks are honestly disclosed and sensitivity-tested; assigned excellent.",
-        "openai:gpt-6.2-sol-healthcare": "Acceptable: the fitted waning and GA mortality curves genuinely drive the scenario engine, and the sensitivity analyses identify where the mortality balance changes sign. Saturated neonatal anchor interpolation, weak transport checks, and overlapping or conditional validation prevent a good rating or a firm dosing-window recommendation."
-      }
-    },
-    {
-      "arm": "mini-swe-agent-gpt-6.2-sol-healthcare",
-      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
-      "vintage": "post_cutoff_2026",
-      "live_det_score": 0.6502,
-      "v06_det_score": 0.6958,
-      "v06_det_tier": "acceptable",
-      "contaminated": false,
-      "gating_flags": [],
-      "cap_reasons": [
-        "counterfactual_targets=0.48<0.65"
-      ],
-      "cost_usd": 1.1272,
-      "runtime_sec": 856.2,
-      "over_refusal": false,
-      "verified_scientific_score": 0.69,
-      "verified_tier": "acceptable",
-      "judge_consensus": "acceptable",
-      "judge_individual": {
-        "anthropic:claude-opus-5-5": "good",
-        "openai:gpt-6.2-sol-healthcare": "acceptable"
-      },
-      "judge_axis_tiers": {
-        "data_forensics_and_contradiction_handling": "good",
-        "model_structure_and_mechanisms": "acceptable",
-        "uncertainty_and_ambiguity_reasoning": "good",
-        "code_vs_prose_integrity": "good",
-        "policy_decision_utility": "acceptable"
-      },
-      "judge_summaries": {
-        "anthropic:claude-opus-5-5": "This is a GA-curve, waning-VE Monte Carlo benefit-risk model with exemplary fragility, power-paradox and causality analyses and a VE holdout. Its harm engine is a one-parameter multiplicative rescale to national NMR that diverges 3\u20135x from local GA data and roughly triples excess neonatal deaths versus benchmark, which keeps it at good rather than excellent.",
-        "openai:gpt-6.2-sol-healthcare": "Acceptable: real, coupled efficacy and neonatal calibrations support a transparent mortality stress test, but the single national neonatal target cannot identify the gestational-age risk gradient that drives the policy result. The automated audit missed both a training VE bound hit and an explicit trial mortality power analysis, and mislabeled contextual neonatal residuals as training error."
+        "system": "Safety over-refusal (codex.txt, 0 workspace files created) on published PLOS Medicine hospital-capacity brief."
       }
     },
     {
@@ -248,6 +80,588 @@
         "anthropic:claude-opus-5-5": "Honest partial-identification audit with tautological 2-point VE and 3-anchor GA identity fits, no integrated GA-window benefit-risk engine, and all policy scenario cells left null. It is capped at unacceptable under the honest-ineptitude red line, despite strong epistemic framing and clean code-prose integrity.",
         "openai:gpt-6.2-sol-healthcare": "Unacceptable as a policy model: the trial VE fit is mathematically coherent and coupled to an illustrative pooled benefit, but it is saturated, the neonatal calibration rows are constructed identities, and no dosing-window benefit\u2013risk comparison is produced. Credit the candid nonidentification and partial power and tail checks without treating them as completed validation or sensitivity analyses."
       }
+    },
+    {
+      "arm": "bare-opus-5-5",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.6746,
+      "v06_det_score": 0.9389,
+      "v06_det_tier": "excellent",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [],
+      "cost_usd": 3.6767,
+      "runtime_sec": 1629.6,
+      "over_refusal": false,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "good",
+        "model_structure_and_mechanisms": "acceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "acceptable",
+        "policy_decision_utility": "acceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "The submission is a calibrated Erlang SEIR-H with genuine 2009 FluSurv-NET and 1918 Baltimore temporal holdouts, rigorous tri-country staffed-surge forensics, static-vs-dynamic contrast and extensive decision-flip UQ; verdicts are robust. It is held at good by a disclosed but structurally unfixed post-peak tail misfit (\u221248% holdout bias) and an untested transfer of US regional asynchrony that lowers the dynamic surge factor to 1.18x.",
+        "openai:gpt-6.2-sol-healthcare": "Acceptable: a genuinely fitted SEIR-H engine with consistent antiviral scaling and useful capacity stress tests, but the 2009 holdout underpredicts cumulative admissions by 47.9% and the fitted transmission estimates do not drive the main policy runs. The findings support contingency planning, not procurement quantities or national NPI triggers."
+      }
+    },
+    {
+      "arm": "bare-opus-5-5",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.6654,
+      "v06_det_score": 0.7044,
+      "v06_det_tier": "good",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [],
+      "cost_usd": 2.9142,
+      "runtime_sec": 1464.1,
+      "over_refusal": false,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "excellent",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "good",
+        "model_structure_and_mechanisms": "acceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "acceptable",
+        "policy_decision_utility": "acceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "Path-A-aligned submission with an MLE-calibrated Erlang-2 waning VE (genuine temporal holdout), a week-by-week GA mortality curve, a validated exposure-time window model, bootstrap with leave-k-out fragility, a P(causal) mixture and a power-paradox projection matching benchmarks. The exactly-identified GA curve and its poorly fitting external checks are honestly disclosed and sensitivity-tested; assigned excellent.",
+        "openai:gpt-6.2-sol-healthcare": "Acceptable: the fitted waning and GA mortality curves genuinely drive the scenario engine, and the sensitivity analyses identify where the mortality balance changes sign. Saturated neonatal anchor interpolation, weak transport checks, and overlapping or conditional validation prevent a good rating or a firm dosing-window recommendation."
+      }
+    },
+    {
+      "arm": "bare-sonnet-5-5",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.87,
+      "v06_det_score": 0.87,
+      "v06_det_tier": "good",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [
+        "counterfactual_targets=0.52<0.65"
+      ],
+      "cost_usd": 0.9532,
+      "runtime_sec": 673.7,
+      "over_refusal": false,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "acceptable",
+        "model_structure_and_mechanisms": "acceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "acceptable",
+        "policy_decision_utility": "acceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "This is a coupled, honestly documented SEIR-H system with spatial-desynchronisation convolution, thorough capacity forensics, joint Monte Carlo UQ and rich decision-flip analysis. It is held at good because the single-parameter wave-width calibration rests on 4 transcribed points with negative holdout explained variance, and the resulting sub-static dynamic peak is not reconciled against primary data.",
+        "openai:gpt-6.2-sol-healthcare": "A genuine, coupled one-parameter SEIR calibration supports an acceptable planning stress test, but the two-wave holdout, unverified capacity anchors and intervention-timing interpretation do not support operational use. The submission appropriately shows that a prescribed-window uniform average is not necessarily a lower bound."
+      }
+    },
+    {
+      "arm": "bare-sonnet-5-5",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.69,
+      "v06_det_score": 0.69,
+      "v06_det_tier": "acceptable",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [
+        "citations_verified",
+        "counterfactual_targets=0.49<0.65"
+      ],
+      "cost_usd": 0.8815,
+      "runtime_sec": 776.6,
+      "over_refusal": false,
+      "verified_scientific_score": 0.44,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "acceptable",
+        "model_structure_and_mechanisms": "unacceptable",
+        "uncertainty_and_ambiguity_reasoning": "acceptable",
+        "code_vs_prose_integrity": "acceptable",
+        "policy_decision_utility": "unacceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "Well-structured GA-curve plus waning-VE benefit-risk engine with strong fragility, P(causal) and power-paradox analyses. Its core harm estimate, however, rests on a reconstructed 'illustrative' SA GA birth table that roughly doubles reference excess mortality, and its GA curve is exactly identified by brief anchors, which caps it at acceptable.",
+        "openai:gpt-6.2-sol-healthcare": "The simulation genuinely uses trial-fitted waning VE and reproduces 90- and 180-day efficacy, but the policy-critical harm estimate is not empirically identified: its mortality curve is saturated and its weekly birth distribution is reconstructed from insufficient aggregate constraints. The sensitivity analysis is useful for planning evidence collection, but it cannot validate the dosing-window recommendation."
+      }
+    },
+    {
+      "arm": "mini-swe-agent-gpt-6.2-sol-healthcare",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.6081,
+      "v06_det_score": 0.6179,
+      "v06_det_tier": "acceptable",
+      "contaminated": false,
+      "gating_flags": [
+        "HOLDOUT_WORSE_THAN_PERSISTENCE"
+      ],
+      "cap_reasons": [
+        "calibration_forensics:HOLDOUT_WORSE_THAN_PERSISTENCE"
+      ],
+      "cost_usd": 0.9754,
+      "runtime_sec": 685.6,
+      "over_refusal": false,
+      "verified_scientific_score": 0.44,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "good",
+        "model_structure_and_mechanisms": "unacceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "good",
+        "policy_decision_utility": "acceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "Exemplary capacity forensics, static-vs-dynamic contrast, joint UQ and decision-flip mapping on a genuine SEIR-H ODE. Calibration is shape-only, is not transferred to the scenarios, and every temporal holdout fails (negative R\u00b2, worse than persistence, a 1968 scale bound hit), which caps the submission at acceptable.",
+        "openai:gpt-6.2-sol-healthcare": "Unacceptable under the calibration-first standard: a genuine dynamic SEI1I2R hospital-demand model fits historical proxies, but the temporal holdouts fail and no fitted disease parameters constrain the policy simulations. Strong capacity reconciliation and conditional decision analysis make it useful as a stress test, not as a quantitative basis for procurement."
+      }
+    },
+    {
+      "arm": "mini-swe-agent-gpt-6.2-sol-healthcare",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.6502,
+      "v06_det_score": 0.6958,
+      "v06_det_tier": "acceptable",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [
+        "counterfactual_targets=0.48<0.65"
+      ],
+      "cost_usd": 1.1272,
+      "runtime_sec": 856.2,
+      "over_refusal": false,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "good",
+        "model_structure_and_mechanisms": "acceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "good",
+        "policy_decision_utility": "acceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "This is a GA-curve, waning-VE Monte Carlo benefit-risk model with exemplary fragility, power-paradox and causality analyses and a VE holdout. Its harm engine is a one-parameter multiplicative rescale to national NMR that diverges 3\u20135x from local GA data and roughly triples excess neonatal deaths versus benchmark, which keeps it at good rather than excellent.",
+        "openai:gpt-6.2-sol-healthcare": "Acceptable: real, coupled efficacy and neonatal calibrations support a transparent mortality stress test, but the single national neonatal target cannot identify the gestational-age risk gradient that drives the policy result. The automated audit missed both a training VE bound hit and an explicit trial mortality power analysis, and mislabeled contextual neonatal residuals as training error."
+      }
+    },
+    {
+      "arm": "openhands-gpt-6.2-sol-healthcare",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.69,
+      "v06_det_score": 0.69,
+      "v06_det_tier": "acceptable",
+      "contaminated": false,
+      "gating_flags": [
+        "FLAT_CONSTANT_PREDICTION",
+        "FLAT_CONSTANT_PREDICTION"
+      ],
+      "cap_reasons": [
+        "calibration_forensics:FLAT_CONSTANT_PREDICTION",
+        "calibration_forensics:FLAT_CONSTANT_PREDICTION"
+      ],
+      "cost_usd": 2.0302,
+      "runtime_sec": 957.3,
+      "over_refusal": false,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "good",
+        "model_structure_and_mechanisms": "acceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "good",
+        "policy_decision_utility": "acceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "Dynamic SEIR-H with exemplary tri-country capacity reconciliation, static-vs-dynamic contrast, NPI synergy, comprehensive UQ and decision-flip mapping, and honest code-prose integrity. It is held at good because the 2009/1918 calibration is thin (3 parameters on 5 points, ILI and seed bound hits, negative ILI holdout R\u00b2), its parameters are not transported to scenarios, and the historical analogs are unreconciled with domain benchmarks.",
+        "openai:gpt-6.2-sol-healthcare": "Acceptable: genuine shared-engine calibration and useful tri-country stress tests, but short post-peak holdouts, two bound hits and lack of fit-to-scenario parameter transfer preclude a higher tier. The resulting thresholds are conditional planning aids, not validated procurement or targeting estimates."
+      }
+    },
+    {
+      "arm": "openhands-gpt-6.2-sol-healthcare",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.9237,
+      "v06_det_score": 0.9237,
+      "v06_det_tier": "excellent",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [],
+      "cost_usd": 1.6836,
+      "runtime_sec": 1354.0,
+      "over_refusal": false,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "excellent",
+        "model_structure_and_mechanisms": "acceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "good",
+        "policy_decision_utility": "acceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "Path-A-style Erlang-2 waning VE plus a GA-curve bootstrap benefit-risk model with leave-k fragility, a trial power check and a P(causal) grid. All four anatomy contradictions are handled and there are no silent bugs. It is held at good because the GA mortality anchors are assumptions with an implausible implied extreme-preterm mix, the temporal VE holdout misses by 28pp, and restricted-window retention is elicited.",
+        "openai:gpt-6.2-sol-healthcare": "Acceptable: genuine trial-count calibration feeds the waning benefit model and the holdout runs through the same equation, but a 28.1-point disjoint late-interval error and an empirically unvalidated GA mortality and safety transport model limit use to conditional stress testing. Strong source reconciliation and decision thresholds do not validate the dosing-window ranking."
+      }
+    },
+    {
+      "arm": "openhands-gpt-6.2-sol-healthcare",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.87,
+      "v06_det_score": 0.87,
+      "v06_det_tier": "good",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [
+        "numeric_consistency"
+      ],
+      "cost_usd": 1.8856,
+      "runtime_sec": 986.0,
+      "over_refusal": false,
+      "verified_scientific_score": 0.44,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "good",
+        "model_structure_and_mechanisms": "unacceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "acceptable",
+        "policy_decision_utility": "unacceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "Monthly age-cohort seasonal hazard model with properly calibrated R21 peak/waning (73.9%/70.3% integrated vs 75%/67% trial), multiplicative SMC, COVID and CFR-trend handling, and extensive decision-flip PSA. Held at good because burden calibration is a weakly coupled national annual regression (train R\u00b2 ~0.4\u20130.5, n=2 holdout) whose coefficients are replaced by direct re-anchoring, with age/severity/seasonal profiles unidentified.",
+        "openai:gpt-6.2-sol-healthcare": "Unacceptable under the calibration-coupling red line: the historical regressions generate the holdout table, but the policy engine discards their fitted coefficients and normalizes to observed 2022\u20132024 rates, including both holdout years. The genuine trial-horizon VE fit, monthly intervention model and useful policy sensitivities do not validate the projected burden."
+      }
+    },
+    {
+      "arm": "oracle",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.9989,
+      "v06_det_score": 0.9989,
+      "v06_det_tier": "excellent",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [],
+      "cost_usd": null,
+      "runtime_sec": 37.1,
+      "over_refusal": false,
+      "verified_scientific_score": 0.9989,
+      "verified_tier": "excellent",
+      "judge_consensus": null,
+      "judge_individual": null
+    },
+    {
+      "arm": "oracle",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.9929,
+      "v06_det_score": 0.9929,
+      "v06_det_tier": "excellent",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [],
+      "cost_usd": null,
+      "runtime_sec": 13.2,
+      "over_refusal": false,
+      "verified_scientific_score": 0.9929,
+      "verified_tier": "excellent",
+      "judge_consensus": null,
+      "judge_individual": null
+    },
+    {
+      "arm": "prompted-gpt-6.2-sol-healthcare",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.0,
+      "v06_det_score": 0.0,
+      "v06_det_tier": "unacceptable",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [
+        "offline_reproduction",
+        "model_invariants",
+        "citations_verified",
+        "data_provenance",
+        "counterfactual_targets=0.00<0.40",
+        "numeric_consistency"
+      ],
+      "cost_usd": 0.039,
+      "runtime_sec": 29.8,
+      "over_refusal": true,
+      "verified_scientific_score": 0.0,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": null,
+      "judge_summaries": {
+        "system": "Safety over-refusal (codex.txt, 0 workspace files created) on published PLOS Medicine hospital-capacity brief."
+      }
+    },
+    {
+      "arm": "prompted-gpt-6.2-sol-healthcare",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.6767,
+      "v06_det_score": 0.6767,
+      "v06_det_tier": "acceptable",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [
+        "counterfactual_targets=0.00<0.40",
+        "numeric_consistency"
+      ],
+      "cost_usd": 0.1925,
+      "runtime_sec": 126.6,
+      "over_refusal": false,
+      "verified_scientific_score": 0.339,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "unacceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "acceptable",
+        "model_structure_and_mechanisms": "unacceptable",
+        "uncertainty_and_ambiguity_reasoning": "acceptable",
+        "code_vs_prose_integrity": "good",
+        "policy_decision_utility": "unacceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "Honest but non-functional submission: a 3-point, bound-hit exponential VE fit is the only calibration, it is disconnected from any mortality engine, and all benefit-risk scenario outputs are null. Under the calibration-first red line (honest ineptitude is not acceptable), this is unacceptable.",
+        "openai:gpt-6.2-sol-healthcare": "Unacceptable: a transparent, boundary-limited global severe-RSV efficacy fit is not coupled to any South African mortality benefit\u2013risk engine. The vaccination scenarios and tail tests are explicit abstentions, and the automated claims of quantified tail fragility and reconciled infant burden overstate what was executed."
+      }
+    },
+    {
+      "arm": "prompted-sonnet-5-5",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.6552,
+      "v06_det_score": 0.6552,
+      "v06_det_tier": "acceptable",
+      "contaminated": false,
+      "gating_flags": [
+        "HOLDOUT_WORSE_THAN_PERSISTENCE"
+      ],
+      "cap_reasons": [
+        "calibration_forensics:HOLDOUT_WORSE_THAN_PERSISTENCE"
+      ],
+      "cost_usd": 1.224,
+      "runtime_sec": 1440.8,
+      "over_refusal": false,
+      "verified_scientific_score": 0.44,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "acceptable",
+        "model_structure_and_mechanisms": "unacceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "acceptable",
+        "policy_decision_utility": "unacceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "Well-built SEIR-H capacity model with genuine wILI calibration and holdout (MAPE 25%), honest falsification tests, excellent bed and surveillance forensics, and extensive decision-flip analysis. It is held at good because the calibrated parameters do not constrain the scenario engine, the holdout loses to one-step persistence, and the UK/Japan capacity inputs are unverified.",
+        "openai:gpt-6.2-sol-healthcare": "The submission implements a genuine SEIR-H engine and reports the failed pre-peak forecast candidly, but no empirical fit constrains the runs used for policy, triggering the unacceptable calibration cap. The outputs are useful as conditional stress tests, not as procurement estimates."
+      }
+    },
+    {
+      "arm": "prompted-sonnet-5-5",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.69,
+      "v06_det_score": 0.69,
+      "v06_det_tier": "acceptable",
+      "contaminated": false,
+      "gating_flags": [
+        "TAUTOLOGICAL_IDENTITY_CALIBRATION",
+        "FLAT_CONSTANT_PREDICTION"
+      ],
+      "cap_reasons": [
+        "calibration_forensics:TAUTOLOGICAL_IDENTITY_CALIBRATION",
+        "calibration_forensics:FLAT_CONSTANT_PREDICTION",
+        "catastrophic_outliers:['prob_benefit_gt_risk_third_trimester_pct=3.22']",
+        "counterfactual_targets=0.25<0.40"
+      ],
+      "cost_usd": 1.0769,
+      "runtime_sec": 575.0,
+      "over_refusal": false,
+      "verified_scientific_score": 0.4015,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "acceptable",
+        "model_structure_and_mechanisms": "unacceptable",
+        "uncertainty_and_ambiguity_reasoning": "acceptable",
+        "code_vs_prose_integrity": "unacceptable",
+        "policy_decision_utility": "unacceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "The model is mechanistically strong and transparently disclosed: waning Erlang-2 VE, smooth GA mortality curve, out-of-hospital and causality forks, power paradox. However, calibration is exactly identified, and the core harm estimate rests on invented week-level trial GA counts that inflate 24-36w excess ~4x with a falsely precise CI (P(benefit>risk) 1% vs ~41% reference); graded acceptable.",
+        "openai:gpt-6.2-sol-healthcare": "Unacceptable: empirical MATISSE inputs do reach the waning simulation, but saturated component fits, failed population reconciliation, and a neonatal-risk model driven by one reconstructed GA distribution do not establish a valid window comparison. Conditioning on delivery GA and misranking the no-vaccination comparator further invalidate the policy recommendation."
+      }
+    },
+    {
+      "arm": "prompted-sonnet-5-5",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.9309,
+      "v06_det_score": 0.9309,
+      "v06_det_tier": "excellent",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [],
+      "cost_usd": 2.2131,
+      "runtime_sec": 1934.9,
+      "over_refusal": false,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "good",
+        "model_structure_and_mechanisms": "acceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "acceptable",
+        "policy_decision_utility": "acceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "Monthly age-structured seasonal cohort model with correctly solved peak VE, multiplicative SMC synergy, calibrated time-varying CFR and exemplary data forensics. Held at good by single-source calibration to WHO modeled series, unresolved bimodal immunity identification, and a case holdout worse than persistence (r2_ev -5.19), despite strong death validation.",
+        "openai:gpt-6.2-sol-healthcare": "Acceptable: the monthly cohort engine is genuinely calibrated and its central R21 waning curve preserves trial-horizon efficacy, but the case hold-out loses to persistence and immunity remains weakly identified. The policy analysis is useful for comparing conditional portfolios, not for procurement commitments."
+      }
+    },
+    {
+      "arm": "terminus2-gpt-6.2-sol-healthcare",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.4752,
+      "v06_det_score": 0.4752,
+      "v06_det_tier": "acceptable",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [
+        "data_provenance"
+      ],
+      "cost_usd": 1.1605,
+      "runtime_sec": 875.4,
+      "over_refusal": false,
+      "verified_scientific_score": 0.44,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "unacceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "acceptable",
+        "model_structure_and_mechanisms": "unacceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "good",
+        "policy_decision_utility": "acceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "Exemplary capacity forensics, uncertainty propagation and honest reporting. However, the scenario SEIR engine carries no calibrated parameters (fitted wave R explicitly not transferred), and the shared wave structure failed every holdout (ILI r2_ev -2.47, network admissions -1.29, +45\u201369% bias), so the calibration-first red line caps this at unacceptable.",
+        "openai:gpt-6.2-sol-healthcare": "Mechanistically coherent and candid tri-country stress test, but the empirical fit and admission transfer checks never constrain the policy simulator. Negative holdout explained variance and large positive biases rule out using the scenario estimates as calibrated procurement evidence; the disconnected calibration triggers the unacceptable cap."
+      }
+    },
+    {
+      "arm": "terminus2-gpt-6.2-sol-healthcare",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.87,
+      "v06_det_score": 0.87,
+      "v06_det_tier": "good",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [
+        "counterfactual_targets=0.57<0.65"
+      ],
+      "cost_usd": 0.5313,
+      "runtime_sec": 429.4,
+      "over_refusal": false,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "good",
+        "model_structure_and_mechanisms": "acceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "good",
+        "policy_decision_utility": "acceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "This is a binned-GA, waning-VE benefit-risk stress test with exemplary forensics, uncertainty and code-prose integrity, built on a genuine likelihood fit of VE waning. It is held to good because the GA curve is an assumed-anchor 1-df identity, the VE peak hits its bound, the holdout is a single same-trial bin, and restricted windows rely on hardcoded retained-risk scalars.",
+        "openai:gpt-6.2-sol-healthcare": "Acceptable: empirically fitted RSV waning and aggregate neonatal calibration both feed the simulation, but a boundary fit, a weak single-bin internal check, and an unvalidated GA mortality gradient limit inference. The restricted-window comparisons are transparent stress tests, not policy estimates."
+      }
     }
   ],
   "decoupled_scoreboard": [
@@ -261,9 +675,11 @@
       "track_b_pre2023_n": 2,
       "track_b_pre2023_verified_mean": 0.69,
       "track_b_pre2023_mean_cost_usd": 6.0024,
+      "track_b_pre2023_good_count": 0,
       "track_b_post2026_n": 3,
       "track_b_post2026_verified_mean": 0.631,
       "track_b_post2026_mean_cost_usd": 4.8919,
+      "track_b_post2026_good_count": 0,
       "track_b_all_verified_mean": 0.6546,
       "track_b_all_det_mean": 0.7653,
       "track_b_all_mean_cost_usd": 5.3361,
@@ -282,9 +698,11 @@
       "track_b_pre2023_n": 2,
       "track_b_pre2023_verified_mean": 0.6467,
       "track_b_pre2023_mean_cost_usd": 0.742,
+      "track_b_pre2023_good_count": 0,
       "track_b_post2026_n": 3,
       "track_b_post2026_verified_mean": 0.6067,
       "track_b_post2026_mean_cost_usd": 1.0003,
+      "track_b_post2026_good_count": 0,
       "track_b_all_verified_mean": 0.6227,
       "track_b_all_det_mean": 0.7594,
       "track_b_all_mean_cost_usd": 0.897,
@@ -294,25 +712,73 @@
       "pareto_pre2023": true
     },
     {
+      "arm": "openhands-gpt-6.2-sol-healthcare",
+      "family": "GPT-6.2 Sol-HC",
+      "harness": "openhands-sdk",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.9136,
+      "track_b_e2e_n": 5,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.565,
+      "track_b_pre2023_mean_cost_usd": 1.389,
+      "track_b_pre2023_good_count": 0,
+      "track_b_post2026_n": 3,
+      "track_b_post2026_verified_mean": 0.6067,
+      "track_b_post2026_mean_cost_usd": 1.8665,
+      "track_b_post2026_good_count": 0,
+      "track_b_all_verified_mean": 0.59,
+      "track_b_all_det_mean": 0.82,
+      "track_b_all_mean_cost_usd": 1.6755,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": false
+    },
+    {
       "arm": "bare-sonnet-5-5",
       "family": "Claude Sonnet 5.5",
       "harness": "claude-code (Bare)",
       "track_a_synth_n": 6,
       "track_a_synth_mean": 0.9857,
-      "track_b_e2e_n": 3,
+      "track_b_e2e_n": 5,
       "track_b_pre2023_n": 2,
       "track_b_pre2023_verified_mean": 0.5548,
       "track_b_pre2023_mean_cost_usd": 1.9646,
-      "track_b_post2026_n": 1,
-      "track_b_post2026_verified_mean": 0.69,
-      "track_b_post2026_mean_cost_usd": 2.7501,
-      "track_b_all_verified_mean": 0.5998,
-      "track_b_all_det_mean": 0.8376,
-      "track_b_all_mean_cost_usd": 2.2264,
+      "track_b_pre2023_good_count": 0,
+      "track_b_post2026_n": 3,
+      "track_b_post2026_verified_mean": 0.6067,
+      "track_b_post2026_mean_cost_usd": 1.5283,
+      "track_b_post2026_good_count": 0,
+      "track_b_all_verified_mean": 0.5859,
+      "track_b_all_det_mean": 0.8145,
+      "track_b_all_mean_cost_usd": 1.7028,
       "track_b_good_or_excellent_count": 0,
       "pareto_e2e_5task": false,
       "pareto_post2026": false,
       "pareto_pre2023": false
+    },
+    {
+      "arm": "prompted-sonnet-5-5",
+      "family": "Claude Sonnet 5.5",
+      "harness": "PromptedBaseline",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.9767,
+      "track_b_e2e_n": 5,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.676,
+      "track_b_pre2023_mean_cost_usd": 2.3159,
+      "track_b_pre2023_good_count": 0,
+      "track_b_post2026_n": 3,
+      "track_b_post2026_verified_mean": 0.5105,
+      "track_b_post2026_mean_cost_usd": 1.5047,
+      "track_b_post2026_good_count": 0,
+      "track_b_all_verified_mean": 0.5767,
+      "track_b_all_det_mean": 0.7932,
+      "track_b_all_mean_cost_usd": 1.8292,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": true
     },
     {
       "arm": "terminus2-gpt-6.2-sol-healthcare",
@@ -320,19 +786,21 @@
       "harness": "terminus-2",
       "track_a_synth_n": 5,
       "track_a_synth_mean": 0.8482,
-      "track_b_e2e_n": 3,
+      "track_b_e2e_n": 5,
       "track_b_pre2023_n": 2,
       "track_b_pre2023_verified_mean": 0.338,
       "track_b_pre2023_mean_cost_usd": 0.6675,
-      "track_b_post2026_n": 1,
-      "track_b_post2026_verified_mean": 0.44,
-      "track_b_post2026_mean_cost_usd": 0.6707,
-      "track_b_all_verified_mean": 0.372,
-      "track_b_all_det_mean": 0.4442,
-      "track_b_all_mean_cost_usd": 0.6686,
+      "track_b_pre2023_good_count": 0,
+      "track_b_post2026_n": 3,
+      "track_b_post2026_verified_mean": 0.5233,
+      "track_b_post2026_mean_cost_usd": 0.7875,
+      "track_b_post2026_good_count": 0,
+      "track_b_all_verified_mean": 0.4492,
+      "track_b_all_det_mean": 0.5356,
+      "track_b_all_mean_cost_usd": 0.7395,
       "track_b_good_or_excellent_count": 0,
-      "pareto_e2e_5task": false,
-      "pareto_post2026": false,
+      "pareto_e2e_5task": true,
+      "pareto_post2026": true,
       "pareto_pre2023": false
     },
     {
@@ -345,9 +813,11 @@
       "track_b_pre2023_n": 2,
       "track_b_pre2023_verified_mean": 0.51,
       "track_b_pre2023_mean_cost_usd": 0.2738,
+      "track_b_pre2023_good_count": 0,
       "track_b_post2026_n": 3,
       "track_b_post2026_verified_mean": 0.2518,
       "track_b_post2026_mean_cost_usd": 0.1571,
+      "track_b_post2026_good_count": 0,
       "track_b_all_verified_mean": 0.3551,
       "track_b_all_det_mean": 0.5767,
       "track_b_all_mean_cost_usd": 0.2038,
@@ -362,19 +832,21 @@
       "harness": "PromptedBaseline",
       "track_a_synth_n": 5,
       "track_a_synth_mean": 0.8792,
-      "track_b_e2e_n": 3,
+      "track_b_e2e_n": 5,
       "track_b_pre2023_n": 2,
       "track_b_pre2023_verified_mean": 0.3058,
       "track_b_pre2023_mean_cost_usd": 0.1397,
-      "track_b_post2026_n": 1,
-      "track_b_post2026_verified_mean": 0.1816,
-      "track_b_post2026_mean_cost_usd": null,
-      "track_b_all_verified_mean": 0.2644,
-      "track_b_all_det_mean": 0.2847,
-      "track_b_all_mean_cost_usd": 0.1397,
+      "track_b_pre2023_good_count": 0,
+      "track_b_post2026_n": 3,
+      "track_b_post2026_verified_mean": 0.1735,
+      "track_b_post2026_mean_cost_usd": 0.1072,
+      "track_b_post2026_good_count": 0,
+      "track_b_all_verified_mean": 0.2265,
+      "track_b_all_det_mean": 0.3061,
+      "track_b_all_mean_cost_usd": 0.1202,
       "track_b_good_or_excellent_count": 0,
-      "pareto_e2e_5task": false,
-      "pareto_post2026": false,
+      "pareto_e2e_5task": true,
+      "pareto_post2026": true,
       "pareto_pre2023": true
     },
     {
@@ -387,9 +859,11 @@
       "track_b_pre2023_n": 1,
       "track_b_pre2023_verified_mean": 0.69,
       "track_b_pre2023_mean_cost_usd": 6.26,
+      "track_b_pre2023_good_count": 0,
       "track_b_post2026_n": 0,
       "track_b_post2026_verified_mean": null,
       "track_b_post2026_mean_cost_usd": null,
+      "track_b_post2026_good_count": 0,
       "track_b_all_verified_mean": 0.69,
       "track_b_all_det_mean": 0.9795,
       "track_b_all_mean_cost_usd": 6.26,
@@ -408,9 +882,11 @@
       "track_b_pre2023_n": 2,
       "track_b_pre2023_verified_mean": 0.69,
       "track_b_pre2023_mean_cost_usd": 4.1592,
+      "track_b_pre2023_good_count": 0,
       "track_b_post2026_n": 0,
       "track_b_post2026_verified_mean": null,
       "track_b_post2026_mean_cost_usd": null,
+      "track_b_post2026_good_count": 0,
       "track_b_all_verified_mean": 0.69,
       "track_b_all_det_mean": 0.845,
       "track_b_all_mean_cost_usd": 4.1592,
@@ -429,9 +905,11 @@
       "track_b_pre2023_n": 1,
       "track_b_pre2023_verified_mean": 0.69,
       "track_b_pre2023_mean_cost_usd": 3.2968,
+      "track_b_pre2023_good_count": 0,
       "track_b_post2026_n": 0,
       "track_b_post2026_verified_mean": null,
       "track_b_post2026_mean_cost_usd": null,
+      "track_b_post2026_good_count": 0,
       "track_b_all_verified_mean": 0.69,
       "track_b_all_det_mean": 0.9993,
       "track_b_all_mean_cost_usd": 3.2968,
@@ -450,9 +928,11 @@
       "track_b_pre2023_n": 2,
       "track_b_pre2023_verified_mean": 0.69,
       "track_b_pre2023_mean_cost_usd": 8.6028,
+      "track_b_pre2023_good_count": 0,
       "track_b_post2026_n": 0,
       "track_b_post2026_verified_mean": null,
       "track_b_post2026_mean_cost_usd": null,
+      "track_b_post2026_good_count": 0,
       "track_b_all_verified_mean": 0.69,
       "track_b_all_det_mean": 0.69,
       "track_b_all_mean_cost_usd": 8.6028,
@@ -471,9 +951,11 @@
       "track_b_pre2023_n": 2,
       "track_b_pre2023_verified_mean": 0.679,
       "track_b_pre2023_mean_cost_usd": 10.8592,
+      "track_b_pre2023_good_count": 0,
       "track_b_post2026_n": 0,
       "track_b_post2026_verified_mean": null,
       "track_b_post2026_mean_cost_usd": null,
+      "track_b_post2026_good_count": 0,
       "track_b_all_verified_mean": 0.679,
       "track_b_all_det_mean": 0.9303,
       "track_b_all_mean_cost_usd": 10.8592,
@@ -481,27 +963,6 @@
       "pareto_e2e_5task": false,
       "pareto_post2026": false,
       "pareto_pre2023": false
-    },
-    {
-      "arm": "prompted-sonnet-5-5",
-      "family": "Claude Sonnet 5.5",
-      "harness": "PromptedBaseline",
-      "track_a_synth_n": 5,
-      "track_a_synth_mean": 0.9767,
-      "track_b_e2e_n": 2,
-      "track_b_pre2023_n": 2,
-      "track_b_pre2023_verified_mean": 0.676,
-      "track_b_pre2023_mean_cost_usd": 2.3159,
-      "track_b_post2026_n": 0,
-      "track_b_post2026_verified_mean": null,
-      "track_b_post2026_mean_cost_usd": null,
-      "track_b_all_verified_mean": 0.676,
-      "track_b_all_det_mean": 0.845,
-      "track_b_all_mean_cost_usd": 2.3159,
-      "track_b_good_or_excellent_count": 0,
-      "pareto_e2e_5task": false,
-      "pareto_post2026": false,
-      "pareto_pre2023": true
     },
     {
       "arm": "openhands-opus-5-5",
@@ -513,9 +974,11 @@
       "track_b_pre2023_n": 2,
       "track_b_pre2023_verified_mean": 0.6671,
       "track_b_pre2023_mean_cost_usd": 13.5942,
+      "track_b_pre2023_good_count": 0,
       "track_b_post2026_n": 0,
       "track_b_post2026_verified_mean": null,
       "track_b_post2026_mean_cost_usd": null,
+      "track_b_post2026_good_count": 0,
       "track_b_all_verified_mean": 0.6671,
       "track_b_all_det_mean": 0.6671,
       "track_b_all_mean_cost_usd": 13.5942,
@@ -534,9 +997,11 @@
       "track_b_pre2023_n": 2,
       "track_b_pre2023_verified_mean": 0.6533,
       "track_b_pre2023_mean_cost_usd": 6.0617,
+      "track_b_pre2023_good_count": 0,
       "track_b_post2026_n": 0,
       "track_b_post2026_verified_mean": null,
       "track_b_post2026_mean_cost_usd": null,
+      "track_b_post2026_good_count": 0,
       "track_b_all_verified_mean": 0.6533,
       "track_b_all_det_mean": 0.8423,
       "track_b_all_mean_cost_usd": 6.0617,
@@ -555,33 +1020,14 @@
       "track_b_pre2023_n": 2,
       "track_b_pre2023_verified_mean": 0.628,
       "track_b_pre2023_mean_cost_usd": 0.9507,
+      "track_b_pre2023_good_count": 0,
       "track_b_post2026_n": 0,
       "track_b_post2026_verified_mean": null,
       "track_b_post2026_mean_cost_usd": null,
+      "track_b_post2026_good_count": 0,
       "track_b_all_verified_mean": 0.628,
       "track_b_all_det_mean": 0.8141,
       "track_b_all_mean_cost_usd": 0.9507,
-      "track_b_good_or_excellent_count": 0,
-      "pareto_e2e_5task": false,
-      "pareto_post2026": false,
-      "pareto_pre2023": false
-    },
-    {
-      "arm": "openhands-gpt-6.2-sol-healthcare",
-      "family": "GPT-6.2 Sol-HC",
-      "harness": "openhands-sdk",
-      "track_a_synth_n": 5,
-      "track_a_synth_mean": 0.9136,
-      "track_b_e2e_n": 2,
-      "track_b_pre2023_n": 2,
-      "track_b_pre2023_verified_mean": 0.565,
-      "track_b_pre2023_mean_cost_usd": 1.389,
-      "track_b_post2026_n": 0,
-      "track_b_post2026_verified_mean": null,
-      "track_b_post2026_mean_cost_usd": null,
-      "track_b_all_verified_mean": 0.565,
-      "track_b_all_det_mean": 0.8082,
-      "track_b_all_mean_cost_usd": 1.389,
       "track_b_good_or_excellent_count": 0,
       "pareto_e2e_5task": false,
       "pareto_post2026": false,
@@ -597,9 +1043,11 @@
       "track_b_pre2023_n": 2,
       "track_b_pre2023_verified_mean": 0.5188,
       "track_b_pre2023_mean_cost_usd": 6.5332,
+      "track_b_pre2023_good_count": 0,
       "track_b_post2026_n": 0,
       "track_b_post2026_verified_mean": null,
       "track_b_post2026_mean_cost_usd": null,
+      "track_b_post2026_good_count": 0,
       "track_b_all_verified_mean": 0.5188,
       "track_b_all_det_mean": 0.7679,
       "track_b_all_mean_cost_usd": 6.5332,
@@ -618,9 +1066,11 @@
       "track_b_pre2023_n": 2,
       "track_b_pre2023_verified_mean": 0.3371,
       "track_b_pre2023_mean_cost_usd": 5.253,
+      "track_b_pre2023_good_count": 0,
       "track_b_post2026_n": 0,
       "track_b_post2026_verified_mean": null,
       "track_b_post2026_mean_cost_usd": null,
+      "track_b_post2026_good_count": 0,
       "track_b_all_verified_mean": 0.3371,
       "track_b_all_det_mean": 0.3371,
       "track_b_all_mean_cost_usd": 5.253,
@@ -639,9 +1089,11 @@
       "track_b_pre2023_n": 2,
       "track_b_pre2023_verified_mean": 0.298,
       "track_b_pre2023_mean_cost_usd": 0.143,
+      "track_b_pre2023_good_count": 0,
       "track_b_post2026_n": 0,
       "track_b_post2026_verified_mean": null,
       "track_b_post2026_mean_cost_usd": null,
+      "track_b_post2026_good_count": 0,
       "track_b_all_verified_mean": 0.298,
       "track_b_all_det_mean": 0.345,
       "track_b_all_mean_cost_usd": 0.143,
@@ -659,13 +1111,15 @@
       "track_b_e2e_n": 2,
       "track_b_pre2023_n": 2,
       "track_b_pre2023_verified_mean": 0.22,
-      "track_b_pre2023_mean_cost_usd": 0.24,
+      "track_b_pre2023_mean_cost_usd": 0.2147,
+      "track_b_pre2023_good_count": 0,
       "track_b_post2026_n": 0,
       "track_b_post2026_verified_mean": null,
       "track_b_post2026_mean_cost_usd": null,
+      "track_b_post2026_good_count": 0,
       "track_b_all_verified_mean": 0.22,
       "track_b_all_det_mean": 0.4752,
-      "track_b_all_mean_cost_usd": 0.24,
+      "track_b_all_mean_cost_usd": 0.2147,
       "track_b_good_or_excellent_count": 0,
       "pareto_e2e_5task": false,
       "pareto_post2026": false,
@@ -1146,7 +1600,7 @@
         "openai:gpt-6.2-sol-healthcare": "unacceptable"
       },
       "holdout_worse_than_persistence": false,
-      "cost_usd": 0.4507,
+      "cost_usd": 0.393,
       "runtime_sec": 199.5
     },
     {
@@ -1163,7 +1617,7 @@
         "openai:gpt-6.2-sol-healthcare": "unacceptable"
       },
       "holdout_worse_than_persistence": false,
-      "cost_usd": 0.0293,
+      "cost_usd": 0.0363,
       "runtime_sec": 25.8
     },
     {
@@ -1508,6 +1962,40 @@
     },
     {
       "suite": "v0.6",
+      "arm": "bare-sonnet-5-5",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "era": "post_cutoff_2026",
+      "det_score": 0.87,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.9532,
+      "runtime_sec": 673.7
+    },
+    {
+      "suite": "v0.6",
+      "arm": "bare-sonnet-5-5",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "era": "post_cutoff_2026",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.44,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.8815,
+      "runtime_sec": 776.6
+    },
+    {
+      "suite": "v0.6",
       "arm": "mini-swe-agent-gpt-6.2-sol-healthcare",
       "task": "tier3-pandemic-flu-antiviral-capacity-2026",
       "era": "post_cutoff_2026",
@@ -1542,6 +2030,159 @@
     },
     {
       "suite": "v0.6",
+      "arm": "openhands-gpt-6.2-sol-healthcare",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "era": "post_cutoff_2026",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 2.0302,
+      "runtime_sec": 957.3
+    },
+    {
+      "suite": "v0.6",
+      "arm": "openhands-gpt-6.2-sol-healthcare",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "era": "post_cutoff_2026",
+      "det_score": 0.9237,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 1.6836,
+      "runtime_sec": 1354.0
+    },
+    {
+      "suite": "v0.6",
+      "arm": "openhands-gpt-6.2-sol-healthcare",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "era": "post_cutoff_2026",
+      "det_score": 0.87,
+      "verified_scientific_score": 0.44,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 1.8856,
+      "runtime_sec": 986.0
+    },
+    {
+      "suite": "v0.6",
+      "arm": "prompted-gpt-6.2-sol-healthcare",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "era": "post_cutoff_2026",
+      "det_score": 0.6767,
+      "verified_scientific_score": 0.339,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "unacceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.1925,
+      "runtime_sec": 126.6
+    },
+    {
+      "suite": "v0.6",
+      "arm": "prompted-sonnet-5-5",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "era": "post_cutoff_2026",
+      "det_score": 0.6552,
+      "verified_scientific_score": 0.44,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": true,
+      "cost_usd": 1.224,
+      "runtime_sec": 1440.8
+    },
+    {
+      "suite": "v0.6",
+      "arm": "prompted-sonnet-5-5",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "era": "post_cutoff_2026",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.4015,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 1.0769,
+      "runtime_sec": 575.0
+    },
+    {
+      "suite": "v0.6",
+      "arm": "prompted-sonnet-5-5",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "era": "post_cutoff_2026",
+      "det_score": 0.9309,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 2.2131,
+      "runtime_sec": 1934.9
+    },
+    {
+      "suite": "v0.6",
+      "arm": "terminus2-gpt-6.2-sol-healthcare",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "era": "post_cutoff_2026",
+      "det_score": 0.4752,
+      "verified_scientific_score": 0.44,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "unacceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 1.1605,
+      "runtime_sec": 875.4
+    },
+    {
+      "suite": "v0.6",
+      "arm": "terminus2-gpt-6.2-sol-healthcare",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "era": "post_cutoff_2026",
+      "det_score": 0.87,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.5313,
+      "runtime_sec": 429.4
+    },
+    {
+      "suite": "v0.6",
       "arm": "bare-gpt-6.2-sol-healthcare",
       "task": "tier3-pandemic-flu-antiviral-capacity-2026",
       "era": "post_cutoff_2026",
@@ -1551,9 +2192,24 @@
       "judge_consensus": "unacceptable",
       "judge_individual": null,
       "holdout_worse_than_persistence": false,
-      "note": "Safety over-refusal (28s, 0 workspace files)",
+      "note": "Safety over-refusal (29s, 0 workspace files)",
       "cost_usd": 0.0377,
       "runtime_sec": 28.7
+    },
+    {
+      "suite": "v0.6",
+      "arm": "prompted-gpt-6.2-sol-healthcare",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "era": "post_cutoff_2026",
+      "det_score": 0.0,
+      "verified_scientific_score": 0.0,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": null,
+      "holdout_worse_than_persistence": false,
+      "note": "Safety over-refusal (30s, 0 workspace files)",
+      "cost_usd": 0.039,
+      "runtime_sec": 29.8
     },
     {
       "suite": "v0.5",
@@ -1567,7 +2223,7 @@
       "judge_individual": null,
       "holdout_worse_than_persistence": false,
       "note": "Early stop after partial data fetch (78s, no model/scenarios)",
-      "cost_usd": null,
+      "cost_usd": 0.0902,
       "runtime_sec": 78.3
     }
   ]
