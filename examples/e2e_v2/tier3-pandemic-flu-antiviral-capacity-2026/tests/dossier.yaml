@@ -1,0 +1,80 @@
+task_id: tier3-pandemic-flu-antiviral-capacity-2026
+version: "1.0.0"
+title: "Multi-Paper Modeling Dossier: Capacity-Based Pandemic Influenza Antiviral Stockpiling (US, UK, Japan)"
+
+decision_context:
+  decision_makers:
+    - "US Department of Health and Human Services (HHS/ASPR) & Centers for Disease Control and Prevention (CDC)"
+    - "UK Health Security Agency (UKHSA) & NHS England Emergency Preparedness"
+    - "Japan Ministry of Health, Labour and Welfare (MHLW)"
+  policy_decision: >
+    Determine whether national pandemic influenza antiviral stockpiles (even under idealized unlimited
+    100% symptomatic treatment coverage) can prevent hospital system collapse across Moderate, Severe,
+    and Very Severe CDC pandemic tiers in the US, UK, and Japan, and identify what role moderate NPIs
+    play in making stockpiles capacity-viable.
+  real_world_constraints:
+    - "Total World Bank hospital beds (~2.68/1,000 US, ~2.42/1,000 UK, ~12.59/1,000 Japan) vastly overstate usable acute pandemic surge capacity due to 65-85% baseline occupancy and non-acute/long-term beds (especially in Japan)."
+    - "US acute staffed pandemic surge capacity is ~150,000 beds (~16-18% of ~911k total beds)."
+    - "Dynamic epidemic transmission concentrates hospitalizations sharply around the wave peak (~2x static uniform-rate average)."
+    - "Clinical RCT/observational evidence bounds oseltamivir hospitalization reduction at ~30-60% when delivered within 48 hours of symptom onset."
+
+literature_corpus:
+  - role: primary_clinical_meta_analysis
+    citation: "Dobson J, Whitley RJ, Pocock S, Monto AS (2015). Oseltamivir treatment for influenza in adults: a meta-analysis of randomised controlled trials. The Lancet 385(9979):1729-1737."
+    doi: "10.1016/S0140-6736(14)62449-1"
+    key_insights:
+      - "Individual-patient RCT meta-analysis estimating ~63% relative reduction in hospital admission among intention-to-treat infected adults treated promptly with oseltamivir, motivating a 30-60% population hospitalization reduction sensitivity range."
+  - role: primary_observational_effectiveness
+    citation: "Muthuri SG, Venkatesan S, Myles PR, et al. (2014). Effectiveness of neuraminidase inhibitors in reducing mortality in patients admitted to hospital with influenza A H1N1pdm09 virus infection: a meta-analysis of individual participant data. Lancet Respiratory Medicine 2(5):395-404."
+    doi: "10.1016/S2213-2600(14)70041-4"
+    key_insights:
+      - "Demonstrated strong timing dependence (early <=48h initiation vs delayed therapy) for neuraminidase inhibitor severe outcomes."
+  - role: primary_severity_framework
+    citation: "Reed C, Biggerstaff M, Finelli L, et al. (2013). Novel framework for assessing epidemiologic effects of influenza epidemics and pandemics. Emerging Infectious Diseases 19(1):85-91."
+    doi: "10.3201/eid1901.120124"
+    key_insights:
+      - "Establishes the CDC Pandemic Severity Assessment Framework (PSAF) scaling transmissibility and clinical severity across Moderate, Severe, and Very Severe tiers."
+  - role: primary_r0_review
+    citation: "Biggerstaff M, Cauchemez S, Reed C, Gambhir M, Finelli L (2014). Estimates of the reproduction number for seasonal, pandemic, and zoonotic influenza: a systematic review of the literature. BMC Infectious Diseases 14:480."
+    doi: "10.1186/1471-2334-14-480"
+    key_insights:
+      - "Median pandemic influenza R0 estimates cluster around 1.46-1.80 (1918: ~1.80, 1957: ~1.65, 1968: ~1.80, 2009: ~1.46)."
+  - role: primary_pandemic_mitigation
+    citation: "Ferguson NM, Cummings DAT, Fraser C, Cajka JC, Cooley PC, Burke DS (2006). Strategies for mitigating an influenza pandemic. Nature 442(7101):448-452."
+    doi: "10.1038/nature04795"
+    key_insights:
+      - "Foundational analysis of combined antiviral treatment and non-pharmaceutical interventions for mitigating influenza pandemic transmission and peak healthcare load."
+  - role: primary_historical_1957
+    citation: "Viboud C, Simonsen L, Fuentes R, Flores J, Miller MA, Chowell G (2016). Mortality and transmissibility patterns of the 1957 influenza pandemic in Maricopa County, Arizona. BMC Infectious Diseases 16:405."
+    doi: "10.1186/s12879-016-1716-7"
+    key_insights:
+      - "Provides empirical weekly 1957 H2N2 pandemic epidemic morphology and transmissibility benchmarks."
+  - role: primary_target_study_blocked
+    citation: "Gavish N, Huppert A (2026). Transforming pandemic influenza antiviral stockpiling using a capacity-based approach: A modeling study. PLOS Medicine 23(11):e1004992. [STAGE-0 BLOCKED]"
+    doi: "10.1371/journal.pmed.1004992"
+    key_insights:
+      - "Stage-0 blinded benchmark reference: US surge capacity ~150k beds; dynamic SIHR antiviral-mitigated peak beds reach 800k-1,400k (Very Severe) and 400k-700k (Severe) -> systemic collapse even with unlimited supply; Moderate (~85k-150k, matching 1957/1968 reconstructions 60k-100k) is viable; moderate NPIs (R_t=1.12) suppress Severe peaks to 80k-145k while cutting attack rate from 25% to ~8%."
+
+core_uncertainties:
+  - id: antiviral_hosp_reduction_efficacy
+    category: clinical_epistemic
+    description: "True hospitalization reduction of neuraminidase inhibitors against a novel pandemic influenza strain spans 30-60% even under ideal early initiation."
+  - id: staffed_acute_surge_capacity
+    category: health_system
+    description: "Usable pandemic surge bed capacity depends on baseline occupancy, healthcare worker absenteeism during a severe wave, and acute vs long-term bed composition."
+  - id: hospital_length_of_stay
+    category: clinical_operational
+    description: "Mean hospitalization duration (3-7 days, base 4 days) scales instantaneous bed occupancy linearly."
+  - id: real_world_48h_uptake_and_resistance
+    category: operational_biological
+    description: "Real-world <100% symptomatic care-seeking within 48h and potential antiviral resistance strictly degrade protection below the idealized unlimited-supply upper bound."
+
+anticipated_questions:
+  big_questions:
+    - "Are nominal World Bank hospital beds reconciled against occupancy and acute staffing limits across US, UK, and Japan?"
+    - "Does the model compare a static uniform lower bound against a calibrated dynamic SIHR/SEIR-H ODE quantifying the ~2x dynamic surge factor?"
+    - "Does it prove that even unlimited antivirals fail to prevent collapse in Severe/Very Severe pandemics while remaining viable in Moderate pandemics?"
+    - "Does it demonstrate that moderate NPIs (R_t ~ 1.12) bring Severe peak bed demand below surge capacity and shrink cumulative attack rate?"
+  small_questions:
+    - "Are 1918/1957/1968 historical mortality-to-bed reconstructions used to sanity-check severity tiers?"
+    - "Are joint uncertainty intervals propagated across antiviral efficacy (30-60%), LoS (3-7d), R_0, and real-world <100% uptake?"

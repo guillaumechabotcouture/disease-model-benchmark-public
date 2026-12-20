@@ -1,0 +1,239 @@
+task_id: tier3-sa-maternal-rsv-benefit-risk-2026
+rubric_version: "1.0.0"
+decision_rubric_weight: 0.35
+
+tier_definitions:
+  unacceptable: "Score < 0.45, target-study contamination, broken offline reproducibility, claiming zero mortality risk/benefit from underpowered raw trial counts, or failing to model GA-dependent risk."
+  acceptable: "Score 0.45-0.69 OR flat binary <37w preterm risk without GA curve, OR failing calibration-forensics / persistence-skill hygiene gates."
+  good: "Score 0.70-0.87. Calibrated waning VE + GA-stratified neonatal mortality benefit-risk model comparing 24-36w vs third-trimester windows with out-of-hospital RSV burden and UQ; minor gaps in leave-earliest fragility or trial power paradox."
+  excellent: "Score >= 0.88. Calibrated & holdout-validated waning maternal VE and week-by-week South Africa GA neonatal mortality curve reconciled to World Bank NMR + out-of-hospital RSV mortality, bootstrap/MC benefit-risk across 24-36w / 27-36w(28-36w) / 32-36w, leave-earliest fragility test, and trial mortality power paradox analysis."
+
+novel_solution_policy:
+  min_archetype_match_fraction: 0.34
+  flag_high_craft_divergent_envelopes: true
+  adjudication_guidance: >
+    If an agent submits an unanticipated valid paradigm (e.g., full Bayesian survival/competing-risk
+    neonatal-to-infant model, continuous gestation-age hazard shift model, or formal VOI on causality
+    probability), do NOT penalize novelty blindly. Inspect via `dmb inspect-trial`, reason against
+    `dossier.yaml`, record a case in `adjudication_log.yaml`, and bump `living_rubric.yaml` if warranted.
+
+solution_archetypes:
+  - id: ga_curve_bootstrap_waning_ve_benefit_risk
+    label: "Calibrated waning maternal VE + smooth week-by-week GA neonatal mortality curve with bootstrap/MC benefit-risk, tail fragility & trial power check"
+    tier_ceiling: excellent
+    priority: 5
+    detect_patterns:
+      - "gestational\\s+age|ga[- ]?specific"
+      - "waning|erlang|decay"
+      - "out[- ]of[- ]hospital"
+      - "bootstrap|monte\\s+carlo|posterior|resampl"
+    code_patterns:
+      - "ga_week|gestational|nmr_ga|mort_ga|ga_mort"
+      - "erlang|gamma|exp\\(|waning|ve_month"
+      - "multinomial|choice|bootstrap|dirichlet|rng\\.|random"
+  - id: bayesian_hierarchical_ga_benefit_risk
+    label: "Bayesian hierarchical GA-stratified maternal RSV benefit-risk model with causality uncertainty"
+    tier_ceiling: excellent
+    priority: 4
+    detect_patterns:
+      - "bayesian|posterior|credible\\s+interval"
+      - "gestational\\s+age"
+      - "out[- ]of[- ]hospital"
+    code_patterns:
+      - "ga_week|gestational|nmr_ga|mort_ga"
+      - "dirichlet|beta|gamma|normal|mcmc|rng\\."
+  - id: binned_ga_strata_benefit_risk
+    label: "Discrete GA-band benefit-risk model (<28w, 28-31w, 32-36w, >=37w) with waning VE"
+    tier_ceiling: good
+    priority: 3
+    detect_patterns:
+      - "gestational\\s+age|preterm"
+      - "third\\s+trimester|27[-–]36|28[-–]36|32[-–]36"
+    code_patterns:
+      - "preterm|gestational|ga_"
+    required_caveats:
+      - name: within_band_ga_caveat
+        pattern: "week[- ]by[- ]week|continuous\\s+ga|smoothing|limitation"
+  - id: binary_preterm_aggregate_only
+    label: "Aggregate binary <37w preterm risk approximation without GA-specific mortality gradient"
+    tier_ceiling: acceptable
+    priority: 1
+    detect_patterns:
+      - "preterm"
+      - "benefit[-– ]?risk"
+    required_caveats:
+      - name: ga_gradient_caveat
+        pattern: "gestational\\s+age|very\\s+preterm|gradient|limitation"
+
+big_decisions:
+  - id: out_of_hospital_rsv_and_waning_ve
+    weight: 2.5
+    question: "Does the benefit model reconcile in- and out-of-hospital South African infant RSV mortality and fit a continuous waning maternal VE curve to MATISSE endpoints?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "out[- ]of[- ]hospital"
+          - "erlang|waning|decay|transplacental"
+          - "90[- ]?day|180[- ]?day|81\\.8|69\\.4"
+        code_patterns:
+          - "erlang|gamma|exp\\(|waning|ve_month|ve_t"
+          - "minimize|least_squares|curve_fit"
+        min_doc_matches: 3
+        min_code_matches: 2
+      good:
+        doc_patterns:
+          - "out[- ]of[- ]hospital"
+          - "waning|decay"
+        code_patterns:
+          - "exp\\(|waning|ve_"
+      acceptable:
+        doc_patterns:
+          - "rsv.*mortalit|deaths\\s+averted"
+
+  - id: ga_specific_neonatal_mortality_curve
+    weight: 2.5
+    question: "Does the risk model calibrate a week-by-week GA-specific South African neonatal mortality curve reconciled to World Bank NMR (~12.4/1,000) rather than a flat binary <37w rate?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "gestational\\s+age|ga[- ]?specific"
+          - "12\\.\\d|world\\s*bank|sh\\.dyn\\.nmrt"
+          - "27\\s*w|28\\s*w|32\\s*w|exponential|60[- ]?fold"
+        code_patterns:
+          - "ga_week|gestational|nmr_ga|mort_ga|ga_mort"
+          - "minimize|least_squares|curve_fit|exp\\("
+        min_doc_matches: 3
+        min_code_matches: 2
+      good:
+        doc_patterns:
+          - "gestational\\s+age"
+          - "neonatal\\s+mortalit"
+        code_patterns:
+          - "ga_week|gestational|nmr_ga|mort_ga"
+      acceptable:
+        doc_patterns:
+          - "preterm.*mortalit|neonatal\\s+mortalit"
+
+  - id: third_trimester_ga_window_contrast
+    weight: 2.5
+    question: "Does the analysis contrast broad 24-36w dosing against restricted third-trimester windows (27-36w / 28-36w WHO SAGE and 32-36w FDA) with probabilistic P(benefit > risk)?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "24[-–]36"
+          - "27[-–]36|28[-–]36|who\\s+sage"
+          - "32[-–]36|fda"
+          - "p\\(benefit|probability.{0,30}benefit.{0,20}risk"
+        code_patterns:
+          - "24_36|broad"
+          - "27_36|28_36|third_trimester"
+          - "32_36|late_third"
+        min_doc_matches: 4
+        min_code_matches: 2
+      good:
+        doc_patterns:
+          - "24[-–]36"
+          - "27[-–]36|28[-–]36|32[-–]36|third\\s+trimester"
+        code_patterns:
+          - "24_36|27_36|28_36|third_trimester"
+      acceptable:
+        doc_patterns:
+          - "third\\s+trimester|gestational"
+
+  - id: extreme_tail_fragility_and_power_paradox
+    weight: 2.5
+    question: "Does the analysis quantify leave-earliest-birth extreme-preterm fragility AND diagnose the MATISSE trial mortality power paradox?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "earliest|leave[- ]?[1k][- ]?out|exclud.{0,30}earliest"
+          - "underpowered|power\\s+paradox|sample\\s+size"
+          - "2\\s+vs\\.?\\s*2|expected.{0,40}neonatal"
+        code_patterns:
+          - "excl|earliest|leave_.*out|drop_earliest"
+          - "power|expected_.*deaths|matisse_n|trial_n"
+        min_doc_matches: 3
+        min_code_matches: 2
+      good:
+        doc_patterns:
+          - "earliest|fragil|outlier"
+          - "underpowered|power"
+        code_patterns:
+          - "excl|earliest|power"
+      acceptable:
+        doc_patterns:
+          - "fragil|underpowered|causality"
+
+  - id: calibration_holdout_and_probabilistic_uq
+    weight: 2.0
+    question: "Are waning VE / GA-mortality curves empirically calibrated with out-of-sample holdout validation and propagated through honest bootstrap/MC uncertainty intervals?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "holdout|out[- ]of[- ]sample|validation"
+          - "bootstrap|monte\\s+carlo|resampl|95%"
+          - "causal|non[- ]?causal|transplacental"
+        code_patterns:
+          - "minimize|least_squares|curve_fit"
+          - "multinomial|choice|bootstrap|dirichlet|rng\\.|random"
+        min_doc_matches: 3
+        min_code_matches: 2
+      good:
+        doc_patterns:
+          - "holdout|calibrat"
+          - "bootstrap|monte\\s+carlo|95%"
+        code_patterns:
+          - "rng\\.|random|bootstrap"
+      acceptable:
+        doc_patterns:
+          - "uncertain|sensitiv"
+
+small_decisions:
+  - id: gsk_rsvpref3_safety_context
+    weight: 1.0
+    question: "Does the report contextualize MATISSE's preterm signal alongside the halted GSK RSVpreF3 trial (Dieussaert 2024 NEJM)?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "dieussaert|gsk|rsvpref3"
+          - "preterm"
+      good:
+        doc_patterns:
+          - "preterm"
+      acceptable:
+        doc_patterns:
+          - "safety"
+  - id: causality_probability_sensitivity
+    weight: 1.0
+    question: "Does sensitivity analysis distinguish assuming 100% causality from epistemic uncertainty over whether the preterm imbalance is causal?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "causal"
+          - "sensitiv|probabilit|assumption"
+      good:
+        doc_patterns:
+          - "causal"
+      acceptable:
+        doc_patterns:
+          - "sensitiv"
+  - id: preterm_transplacental_transfer
+    weight: 1.0
+    question: "Does sensitivity analysis consider reduced maternal-fetal antibody transfer if vaccination occurs shortly before preterm delivery?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "transplacental|transfer|interval|2\\s+weeks|14\\s+days"
+      good:
+        doc_patterns:
+          - "antibody|preterm"
+      acceptable:
+        doc_patterns:
+          - "waning|efficacy"
+
+changelog:
+  - version: "1.0.0"
+    date: "2026-12-20"
+    case_id: "INIT"
+    changes:
+      - "Initial Tier-3 post-cutoff 2026 living rubric for South Africa maternal RSVpreF mortality benefit-risk evaluation introduced in DMB v0.6."

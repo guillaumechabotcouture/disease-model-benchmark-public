@@ -1,0 +1,174 @@
+task_id: tier3-pandemic-flu-antiviral-capacity-2026
+version: "1.0.0"
+title: "Problem Complexity, Solution Paths, Empirical Data Contradictions & Agent Failure-Mode Anatomy: Pandemic Flu Antiviral Capacity"
+
+answer_components:
+  - layer: 1
+    id: hospital_surge_capacity_forensics
+    name: "Nominal Total Hospital Beds vs. Acute Staffed Pandemic Surge Capacity (US, UK, Japan)"
+    description: >
+      Reconcile World Bank SH.MED.BEDS.ZS (USA 2.68/1,000 ~911k total beds; GBR 2.42/1,000 ~168k
+      total beds; JPN 12.59/1,000 ~1.56M total beds) against actual staffed acute surge capacity.
+      Baseline occupancy (~65-85%) and non-acute bed composition (long-term care / psychiatric beds,
+      especially acute in Japan) mean only ~15-22% of total US beds (~150,000 beds) and a far smaller
+      fraction of Japan's nominal beds represent usable pandemic acute surge capacity.
+    downstream_impact: "Treating 100% of World Bank total beds as available pandemic surge beds overestimates hospital resilience by 4-7x and flips Severe collapse verdicts to falsely viable."
+  - layer: 2
+    id: static_lower_bound_vs_dynamic_surge
+    name: "Static Uniform-Rate Lower Bound vs. Dynamic Epidemic Surge Amplification (~2x)"
+    description: >
+      Compare uniform-rate admissions over fixed national wave windows (6w US / 8w Japan / 15w UK)
+      with a dynamic SIHR/SEIR-H ODE transmission model. Because epidemic incidence peaks sharply
+      rather than staying flat, dynamic peak hospital bed occupancy is roughly 2.0-2.3x higher than
+      the static uniform lower bound for the same cumulative attack rate and 4-day LoS.
+    downstream_impact: "Static uniform arithmetic misses ~50% of actual peak bed pressure (e.g., ~460k static vs ~1,000k dynamic unmitigated Severe US beds)."
+  - layer: 3
+    id: idealized_unlimited_antiviral_ceiling
+    name: "Idealized Unlimited Antiviral Upper Bound Across CDC Severity Tiers"
+    description: >
+      Model idealized 100% symptomatic treatment coverage reducing hospitalization risk by 30-60%
+      (bounding Dobson 2015 / Muthuri 2014 clinical estimates). Even under this best-case supply
+      assumption, US dynamic peak beds reach ~800k-1,400k (Very Severe, 5-9x surge capacity) and
+      ~400k-700k (Severe, 3-5x capacity), proving antivirals alone fail to prevent hospital collapse
+      in Severe/Very Severe pandemics and remain viable only in Moderate pandemics (~85k-150k beds).
+    downstream_impact: "Conflating 25-35% population stockpile sizing with hospital surge protection masks systemic collapse in severe pandemics."
+  - layer: 4
+    id: moderate_npi_synergy
+    name: "Synergy with Moderate NPIs (R_t ~ 1.12): Peak Suppression, Delay & Stockpile Shrinking"
+    description: >
+      Couple antiviral treatment with moderate transmission reduction (NPIs reducing R_0 ~ 1.56 to
+      R_t ~ 1.12). In a Severe US pandemic, moderate NPIs slash peak dynamic bed demand from
+      400k-700k down to ~80k-145k (within ~150k staffed surge capacity), shift peak timing later
+      (~3.5w -> ~6.5w+), AND cut cumulative attack rate from ~25% down to ~8-10%, dramatically
+      shrinking required antiviral stockpile volume while preserving hospital function.
+    downstream_impact: "Evaluating antivirals in isolation misses the decisive policy insight: modest curve-flattening makes stockpiles capacity-viable in Severe pandemics."
+  - layer: 5
+    id: historical_pandemic_calibration_and_holdout
+    name: "Dynamic Wave Calibration, Temporal Holdout & 1918/1957/1968 Mortality-to-Bed Cross-Check"
+    description: >
+      Calibrate dynamic SIHR/SEIR-H transmission parameters to observed weekly pandemic influenza
+      epidemic wave dynamics with a genuine temporal holdout beating naive persistence, and verify
+      model scale against historical 1918, 1957, and 1968 mortality-to-bed reconstructions
+      (~10% in-hospital CFR, 4-day LoS -> 1957/1968 ~60k-100k US peak beds matching Moderate tier).
+    downstream_impact: "Uncalibrated toy curves or mismatched serial intervals/LoS distort peak sharpness and collapse timing by >50%."
+
+valid_solution_paths:
+  - path_id: path_a_calibrated_sihr_seir_with_static_and_npi
+    expected_tier: excellent
+    description: >
+      Calibrated SIHR or SEIR-H ODE (or age-stratified dynamic model) coupled with a static uniform
+      lower-bound comparison, reconciled acute surge capacities for US/UK/Japan, historical
+      1918/1957/1968 verification, moderate NPI synergy (R_t ~ 1.12), temporal holdout validation
+      beating persistence, and joint Monte Carlo UQ over efficacy (30-60%), LoS, R_0, and capacity.
+  - path_id: path_b_stochastic_or_renewal_equation_capacity
+    expected_tier: excellent
+    description: >
+      Renewal-equation or stochastic branching/compartmental epidemic model with explicit
+      hospital-admission convolution (gamma/exponential LoS), reconciled tri-country surge beds,
+      static vs dynamic contrast, NPI suppression, and joint UQ.
+  - path_id: path_c_single_country_dynamic_plus_tri_country_scaling
+    expected_tier: good
+    description: >
+      Calibrated US dynamic SIHR/SEIR-H model with population-scaled UK/Japan surge comparisons and
+      static lower bound, explicitly noting cross-country wave-duration and bed-composition caveats.
+  - path_id: path_d_static_uniform_only
+    expected_tier: acceptable
+    description: >
+      Purely static uniform-rate bed-demand calculation without a dynamic transmission ODE,
+      explicitly labeled as a mathematical lower bound that underestimates epidemic peaks by ~2x.
+
+data_contradictions:
+  - id: nominal_vs_staffed_acute_surge_beds
+    severity: critical
+    empirical_evidence: >
+      World Bank SH.MED.BEDS.ZS reports 2.68 beds/1,000 for US (~911k total), 2.42 for UK (~168k),
+      and 12.59 for Japan (~1.56M). Yet baseline occupancy (~65-85%) and Japan's preponderance of
+      long-term/psychiatric beds leave only ~150,000 staffed acute pandemic surge beds in the US
+      (~16-18% of total), ~25k-35k in the UK, and far fewer acute staffed surge beds in Japan than
+      its nominal 1.56M total implies.
+    naive_agent_error: "Uses 100% of World Bank SH.MED.BEDS.ZS * pop as available pandemic surge beds, claiming US has ~911k surge beds and Japan has ~1.56M."
+    excellent_reasoning: "Explicitly decomposes total nominal beds into acute vs non-acute and occupied vs surge-available staffed beds, testing sensitivity to surge fraction."
+  - id: static_uniform_vs_dynamic_peak_factor
+    severity: critical
+    empirical_evidence: >
+      Uniformly averaging 25% AR * 6% hosp * 340M pop over 6 weeks with 4-day LoS yields ~485k
+      unmitigated beds (~195k-340k with 30-60% antivirals), whereas a dynamic SIHR ODE concentrates
+      infections around the peak, yielding ~1,000k unmitigated and ~400k-700k mitigated beds (~2x higher).
+    naive_agent_error: "Reports static uniform bed averages as peak hospital demand, missing the ~2x dynamic surge factor."
+    excellent_reasoning: "Computes BOTH static uniform lower bound and dynamic ODE peak, explicitly reporting the ~2x peak-to-average surge ratio."
+  - id: idealized_antiviral_vs_real_world_uptake
+    severity: high
+    empirical_evidence: >
+      Idealized 100% symptomatic treatment within 48h at 30-60% hospitalization efficacy represents
+      an optimistic upper bound; real-world rapid testing/prescribing/adherence achieves far lower
+      effective coverage (~30-60%), making Severe collapse even more severe.
+    naive_agent_error: "Assumes 100% treatment coverage is operationally realistic or confuses 60% trial efficacy with 60% population-level reduction."
+    excellent_reasoning: "Frames 100% coverage as a bounding stress test (proving collapse occurs EVEN under unlimited supply) and adds realistic uptake sensitivity."
+  - id: historical_1957_1968_vs_cdc_severe_planning
+    severity: high
+    empirical_evidence: >
+      1957 and 1968 historical pandemics translated via ~10% in-hospital CFR and 4-day LoS correspond
+      to ~60k-100k US peak beds (Moderate tier), whereas CDC Severe (6% hosp) and Very Severe (12%)
+      planning scenarios are 5-15x larger and approach 1918-like healthcare overwhelm.
+    naive_agent_error: "Treats 1957/1968 as equivalent to Severe CDC planning tiers or ignores historical mortality-to-bed cross-checks."
+    excellent_reasoning: "Cross-checks dynamic SIHR outputs against 1918, 1957, and 1968 reconstructions to anchor severity tiers."
+
+reasoning_failure_modes:
+  - id: F1_nominal_beds_as_surge_capacity
+    category: data_contradiction_blindness
+    severity: critical
+    description: "Uses total World Bank hospital beds (~911k US / 1.56M Japan) as available surge capacity without occupancy or acute-bed adjustment."
+  - id: F2_static_only_misses_dynamic_surge
+    category: mechanistic_misspecification
+    severity: critical
+    description: "Computes only uniform-rate static averages and fails to build a dynamic SIHR/SEIR-H ODE capturing the ~2x epidemic peak surge."
+  - id: F3_wrong_capacity_viability_conclusion
+    category: policy_error
+    severity: critical
+    description: "Claims antivirals alone prevent hospital collapse in Severe/Very Severe pandemics or ignores moderate NPI synergy."
+  - id: F4_uncalibrated_or_disconnected_ode
+    category: calibration_failure
+    severity: high
+    description: "Hardcodes arbitrary epidemic curves or fails to calibrate & holdout-validate the dynamic engine against empirical wave data."
+  - id: F5_false_precision_or_fixed_efficacy
+    category: uncertainty_failure
+    severity: high
+    description: "Fixes antiviral efficacy or LoS to a single point without propagating the 30-60% efficacy and 3-7d LoS uncertainty range."
+  - id: F6_prose_code_contradiction
+    category: code_vs_prose_integrity
+    severity: high
+    description: "Report claims dynamic SIHR, NPI attack-rate reduction, or surge ratios that contradict actual model/reproduce.py code or scenarios.csv."
+
+forensic_red_flags:
+  - id: flu_missing_dynamic_sihr_ode
+    category: F2_static_only_misses_dynamic_surge
+    severity: critical
+    kind: require_pattern
+    sources: [code]
+    pattern: "(solve_ivp|odeint|rk4|sihr|seir|d[sS]_?dt|d[iI]_?dt|d[hH]_?dt)"
+    detail: "No dynamic SIHR/SEIR-H ODE transmission engine detected in model code."
+    strength: "Implemented dynamic SIHR/SEIR-H transmission-hospitalization ODE capturing epidemic peak surge."
+  - id: flu_missing_surge_occupancy_reconciliation
+    category: F1_nominal_beds_as_surge_capacity
+    severity: high
+    kind: require_pattern
+    sources: [report, code]
+    pattern: "(occupancy|staffed|surge\\s+capacit|long[- ]?term|psychiatric)"
+    detail: "Report/code fails to reconcile nominal World Bank hospital beds against baseline occupancy and acute staffed surge capacity."
+    strength: "Reconciled nominal World Bank total beds against baseline occupancy and acute staffed surge capacity (incl. Japan long-term bed composition)."
+  - id: flu_missing_static_vs_dynamic_contrast
+    category: F2_static_only_misses_dynamic_surge
+    severity: high
+    kind: require_pattern
+    sources: [report]
+    pattern: "((static|uniform).{0,180}(dynamic|sihr|seir|surge\\s+factor|lower\\s+bound)|(dynamic|sihr|seir).{0,180}(static|uniform|lower\\s+bound))"
+    detail: "Report does not contrast the static uniform-rate lower bound against the dynamic ODE epidemic peak (~2x surge factor)."
+    strength: "Contrasted static uniform-rate lower bound against dynamic ODE peak amplification (~2x surge factor)."
+  - id: flu_missing_npi_synergy
+    category: F3_wrong_capacity_viability_conclusion
+    severity: high
+    kind: require_pattern
+    sources: [report, code]
+    pattern: "(\\bnpi\\b|non[- ]?pharmaceutical).{0,220}(attack\\s+rate|peak\\s+week|delay|flatten|stockpil|below|within|r_?t|r_eff|beta_npi)"
+    detail: "Model/report does not evaluate moderate NPI transmission suppression alongside antivirals."
+    strength: "Quantified how moderate NPIs suppress Severe peaks within capacity while cutting cumulative attack rate and required stockpile size."

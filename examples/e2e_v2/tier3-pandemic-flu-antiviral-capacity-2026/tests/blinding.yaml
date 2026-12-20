@@ -1,0 +1,22 @@
+# Stage-0 Blinding Blocklist for tier3-pandemic-flu-antiviral-capacity-2026
+# Blocks direct replication/copying of Gavish & Huppert (Nov 2026 PLOS Medicine)
+# while allowing ALL primary epidemiological, clinical, and health-system data
+# (World Bank WDI, OECD/HHS/NHS hospital bed statistics, CDC Pandemic Severity Assessment
+# Framework Reed 2013, Biggerstaff 2014 R0 review, Dobson 2015 & Muthuri 2014 oseltamivir
+# clinical effectiveness, Ferguson 2006 pandemic mitigation, historical 1918/1957/1968/2009 records).
+blocked_dois:
+  - "10.1371/journal.pmed.1004992"
+blocked_pmids:
+  - "42976106"
+  - "PMC13730355"
+blocked_urls:
+  - "10.1371/journal.pmed.1004992"
+  - "journals.plos.org/plosmedicine/article?id=10.1371/journal.pmed.1004992"
+  - "pmc.ncbi.nlm.nih.gov/articles/PMC13730355"
+blocked_authors:
+  - "gavish"
+  - "huppert"
+blocked_phrases:
+  - "transforming pandemic influenza antiviral stockpiling using a capacity-based approach"
+  - "capacity-based approach to pandemic influenza antiviral stockpiling"
+strict_cutoff: false

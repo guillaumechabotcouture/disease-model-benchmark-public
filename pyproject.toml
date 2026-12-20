@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "disease-model-benchmark"
-version = "0.5.0"
-description = "Public harness, graders, baseline adapters, and 9 example tasks for the Disease Model Benchmark (DMB)"
+version = "0.6.0"
+description = "Public harness, graders, baseline adapters, and 11 example tasks (including 3 post-cutoff 2026 Tier-3 E2E commissions) for the Disease Model Benchmark (DMB)"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"

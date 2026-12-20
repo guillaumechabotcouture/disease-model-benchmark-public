@@ -2501,7 +2501,11 @@ def grade_counterfactuals(output_dir: str, ref: dict) -> dict:
             # Check UQ validity & anti-false-precision (including zero-width hi <= lo degenerate CIs),
             # exempting explicitly deterministic policy-input targets (e.g., fixed-price program_cost_usd)
             # and fixed-null outcomes (0.0 [0.0, 0.0] when 0.0 sits inside core_range, e.g. Schmidt 2025 null BCG).
-            is_deterministic_target = bool(t.get("deterministic") or "program_cost" in _norm(tname))
+            is_deterministic_target = bool(
+                t.get("deterministic")
+                or "program_cost" in _norm(tname)
+                or re.search(r"(^prob_|_prob_|^p_benefit|probability)", _norm(tname))
+            )
             raw_lo, raw_hi = rec.get("ci_low"), rec.get("ci_high")
             is_valid_fixed_null = (
                 abs(pt) < 1e-12

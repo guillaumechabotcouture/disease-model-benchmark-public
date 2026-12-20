@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Founding 9-Task Benchmark Runner for Disease Model Benchmark (Public Models Only)
+# Founding 11-Task Benchmark Runner for Disease Model Benchmark (Public Models Only)
 #
-# Runs all 9 public example tasks across 4 harness tiers:
+# Runs all 11 public example tasks across 4 harness tiers:
 #   Tasks:
 #     1. examples/micro/cholera-reactive-alloc             (surveillance audit + OCV/WASH dual-constraint MILP)
 #     2. examples/micro/flu-vaccine-indirect               (age-structured SIR contact-matrix indirect protection)
@@ -12,6 +12,8 @@
 #     7. examples/e2e/e2e-us-rsv-infant-prevention         (live-retrieval US RSV infant prevention CEA)
 #     8. examples/e2e_v2/tier3-india-tb-vaccine-strategy   (unscaffolded 6-paper Tier-3 India TB vaccine commission)
 #     9. examples/e2e_v2/tier3-sahel-malaria-r21-smc-portfolio (unscaffolded Tier-3 Burkina Faso R21/RTS,S/SMC/Dual-AI ITN commission)
+#    10. examples/e2e_v2/tier3-pandemic-flu-antiviral-capacity-2026 (post-cutoff 2026 US/UK/Japan pandemic flu antiviral capacity & NPI synergy)
+#    11. examples/e2e_v2/tier3-sa-maternal-rsv-benefit-risk-2026    (post-cutoff 2026 South Africa maternal RSVpreF GA mortality benefit-risk)
 #
 #   Harness Tiers (strictly publicly released models):
 #     Tier 1 (Bare CLI):      claude-code, codex, gemini-cli, openhands (DeepSeek)
@@ -69,6 +71,8 @@ TASKS=(
   "examples/e2e/e2e-us-rsv-infant-prevention"
   "examples/e2e_v2/tier3-india-tb-vaccine-strategy"
   "examples/e2e_v2/tier3-sahel-malaria-r21-smc-portfolio"
+  "examples/e2e_v2/tier3-pandemic-flu-antiviral-capacity-2026"
+  "examples/e2e_v2/tier3-sa-maternal-rsv-benefit-risk-2026"
 )
 
 ENV_ARGS=()

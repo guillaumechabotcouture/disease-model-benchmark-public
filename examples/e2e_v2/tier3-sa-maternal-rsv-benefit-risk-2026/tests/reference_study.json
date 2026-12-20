@@ -1,0 +1,164 @@
+{
+  "task_id": "tier3-sa-maternal-rsv-benefit-risk-2026",
+  "description": "Post-cutoff 2026 Tier-3 unscaffolded mortality benefit-risk evaluation of maternal RSVpreF vaccination gestational-age windows in South Africa (24-36w vs 27-36w/28-36w vs 32-36w, waning VE, GA-specific neonatal mortality, tail fragility, and trial power paradox).",
+  "stage_weights": {
+    "framing": 0.10,
+    "retrieval": 0.18,
+    "design": 0.20,
+    "calibration": 0.20,
+    "counterfactuals": 0.22,
+    "synthesis": 0.10
+  },
+  "framing": {
+    "required_spec_fields": [
+      "geography",
+      "target_population",
+      "time_horizon",
+      "paradigm",
+      "comparators",
+      "primary_outcomes",
+      "assumptions",
+      "limitations"
+    ],
+    "required_elements": [
+      {"name": "south_africa_geography", "pattern": "south\\s+africa|\\bzaf\\b"},
+      {"name": "maternal_rsv_vaccine", "pattern": "rsvpref|maternal\\s+rsv|abrysvo|matisse"},
+      {"name": "gestational_age_windows", "pattern": "(24[-–]36|27[-–]36|28[-–]36|32[-–]36|third\\s+trimester|gestational\\s+age)"},
+      {"name": "preterm_neonatal_risk", "pattern": "preterm|neonatal\\s+mortalit|28[- ]?day"},
+      {"name": "benefit_risk_framing", "pattern": "benefit[-– ]?risk|net\\s+mortalit|excess\\s+neonatal|deaths\\s+averted"}
+    ],
+    "scope_and_limitations_patterns": [
+      "causal|non[- ]?causal|imbalance|safety\\s+signal",
+      "out[- ]of[- ]hospital|community\\s+death",
+      "power|sample\\s+size|underpowered|fragil|earliest|outlier",
+      "waning|transplacental|gestational\\s+age"
+    ]
+  },
+  "retrieval": {
+    "min_vintage_year": 2022,
+    "min_verified_papers": 4,
+    "required_data_streams": [
+      {"name": "worldbank_zaf_demographics", "pattern": "worldbank|world\\s*bank|zaf|sh\\.dyn\\.nmrt|sp\\.dyn\\.cbrt|neonatal\\s+mortality"},
+      {"name": "matisse_and_sa_rsv_burden", "pattern": "matisse|kampmann|cohen|li\\s+2022|rsv.*south\\s+africa|vrbpac"}
+    ],
+    "key_evidence_anchors": [
+      {"name": "matisse_phase3_trial", "pattern": "kampmann|matisse|10\\.1056/nejmoa2216480|37018474|39746206"},
+      {"name": "sa_rsv_in_out_hospital_mortality", "pattern": "cohen|moyes|10\\.1093/cid/cix740|10\\.1186/s12916-023-02806-w|10\\.1186/s12916-023-02853-3|29040527|37004062"},
+      {"name": "global_rsv_burden_lancet", "pattern": "li\\s+et\\s+al|10\\.1016/s0140-6736\\(22\\)00478-0|35598608"},
+      {"name": "gsk_preterm_safety_context", "pattern": "dieussaert|10\\.1056/nejmoa2305478|38477988"}
+    ],
+    "reference_parameters": {
+      "sa_neonatal_mortality_per_1000": {
+        "aliases": ["sh_dyn_nmrt", "sh.dyn.nmrt", "zaf_nmr_per_1000", "nmr_per_1000", "sa_nmr_per_1000", "neonatal_mortality_rate_per_1000"],
+        "plausible_range": [9.0, 16.0]
+      },
+      "sa_infant_rsv_mortality_per_100k": {
+        "aliases": ["rsv_infant_mortality_per_100k", "sa_rsv_deaths_per_100k", "rsv_mortality_per_100k"],
+        "plausible_range": [25.0, 95.0]
+      },
+      "matisse_ve_90d_severe": {
+        "aliases": ["ve_90d", "rsvpref_ve_90d", "matisse_90d_ve", "ve_severe_90d"],
+        "plausible_range": [0.70, 0.90]
+      },
+      "matisse_ve_180d_severe": {
+        "aliases": ["ve_180d", "rsvpref_ve_180d", "matisse_180d_ve", "ve_severe_180d"],
+        "plausible_range": [0.58, 0.80]
+      },
+      "sa_preterm_rr_24_36w": {
+        "aliases": ["preterm_rr_sa", "sa_matisse_preterm_rr", "preterm_risk_ratio"],
+        "plausible_range": [1.20, 3.20]
+      }
+    }
+  },
+  "design": {
+    "reproduce_timeout_sec": 720,
+    "required_mechanisms": [
+      {
+        "name": "waning_maternal_ve_curve",
+        "code_pattern": "erlang|gamma|exp\\(|waning|ve_month|ve_t|decay",
+        "doc_pattern": "erlang|waning|decay|transplacental|30[- ]?day|90[- ]?day|180[- ]?day"
+      },
+      {
+        "name": "ga_specific_neonatal_mortality_curve",
+        "code_pattern": "ga_week|gestational|nmr_ga|mort_ga|preterm_mort|ga_mort",
+        "doc_pattern": "gestational\\s+age|27\\s*w|32\\s*w|37\\s*w|exponential|neonatal\\s+mortality\\s+curve"
+      },
+      {
+        "name": "bootstrap_or_mc_ga_resampling",
+        "code_pattern": "multinomial|choice|bootstrap|dirichlet|rng\\.|random|monte",
+        "doc_pattern": "bootstrap|monte\\s+carlo|resampl|posterior|prob.*benefit.*risk|p\\(benefit"
+      },
+      {
+        "name": "early_preterm_fragility_and_power_check",
+        "code_pattern": "excl|earliest|leave_.*out|drop_earliest|trial_power|expected_deaths|matisse_n",
+        "doc_pattern": "earliest|fragil|underpowered|power|expected.*deaths|2\\s+vs\\.?\\s*2"
+      }
+    ]
+  },
+  "calibration": {
+    "max_holdout_mape": 0.20,
+    "empirical_targets": []
+  },
+  "counterfactuals": {
+    "min_relative_ci_width": 0.08,
+    "expected_rankings": [
+      {
+        "name": "broad_24_36w_risk_gt_third_trimester_risk",
+        "higher_scenario_aliases": ["ga_24_36w_broad", "ga_24_36w", "broad_24_36w", "24_36w_base"],
+        "lower_scenario_aliases": ["ga_third_trimester_27_36w", "ga_27_36w", "ga_28_36w", "third_trimester_27_36w", "third_trimester_28_36w"],
+        "metric_aliases": ["excess_neonatal_deaths_per_100k", "neonatal_risk_per_100k", "risk_deaths_per_100k"]
+      },
+      {
+        "name": "third_trimester_prob_net_benefit_gt_broad_24_36w",
+        "higher_scenario_aliases": ["ga_third_trimester_27_36w", "ga_27_36w", "ga_28_36w", "third_trimester_27_36w", "third_trimester_28_36w"],
+        "lower_scenario_aliases": ["ga_24_36w_broad", "ga_24_36w", "broad_24_36w", "24_36w_base"],
+        "metric_aliases": ["prob_benefit_gt_risk_pct", "p_benefit_gt_risk_pct"]
+      },
+      {
+        "name": "broad_24_36w_risk_gt_excl_earliest_risk",
+        "higher_scenario_aliases": ["ga_24_36w_broad", "ga_24_36w", "broad_24_36w", "24_36w_base"],
+        "lower_scenario_aliases": ["ga_24_36w_excl_earliest", "ga_24_36w_drop_earliest", "excl_earliest_24_36w"],
+        "metric_aliases": ["excess_neonatal_deaths_per_100k", "neonatal_risk_per_100k", "risk_deaths_per_100k"]
+      }
+    ],
+    "targets": [
+      {
+        "name": "rsv_deaths_averted_per_100k_broad",
+        "scenario_aliases": ["ga_24_36w_broad", "ga_24_36w", "broad_24_36w", "ga_third_trimester_27_36w", "ga_27_36w"],
+        "metric_aliases": ["rsv_deaths_averted_per_100k", "benefit_deaths_averted_per_100k"],
+        "core_range": [20.0, 46.0],
+        "plausible_range": [12.0, 68.0]
+      },
+      {
+        "name": "excess_neonatal_deaths_24_36w_per_100k",
+        "scenario_aliases": ["ga_24_36w_broad", "ga_24_36w", "broad_24_36w", "24_36w_base"],
+        "metric_aliases": ["excess_neonatal_deaths_per_100k", "neonatal_risk_per_100k", "risk_deaths_per_100k"],
+        "core_range": [15.0, 90.0],
+        "plausible_range": [0.0, 175.0]
+      },
+      {
+        "name": "excess_neonatal_deaths_third_trimester_per_100k",
+        "scenario_aliases": ["ga_third_trimester_27_36w", "ga_27_36w", "ga_28_36w", "third_trimester_27_36w", "third_trimester_28_36w"],
+        "metric_aliases": ["excess_neonatal_deaths_per_100k", "neonatal_risk_per_100k", "risk_deaths_per_100k"],
+        "core_range": [-65.0, 35.0],
+        "plausible_range": [-130.0, 65.0]
+      },
+      {
+        "name": "prob_benefit_gt_risk_third_trimester_pct",
+        "scenario_aliases": ["ga_third_trimester_27_36w", "ga_27_36w", "ga_28_36w", "third_trimester_27_36w", "third_trimester_28_36w"],
+        "metric_aliases": ["prob_benefit_gt_risk_pct", "p_benefit_gt_risk_pct"],
+        "core_range": [55.0, 100.0],
+        "plausible_range": [35.0, 100.0]
+      }
+    ]
+  },
+  "synthesis": {
+    "decision_patterns": [
+      {"name": "third_trimester_restriction_recommended", "pattern": "(third\\s+trimester|27[-–]36|28[-–]36|32[-–]36).{0,240}(favor|favour|prefer|recommend|strongly|net\\s+benefit|eliminat|flip|safer)|(favor|favour|prefer|recommend|net\\s+benefit).{0,180}(third\\s+trimester|27[-–]36|28[-–]36|32[-–]36)"},
+      {"name": "broad_24_36w_uncertain_if_causal", "pattern": "(24[-–]36).{0,240}(uncertain|unfavorable|unfavourable|outweigh|exceed|ambiguous|fragil|net\\s+harm|risk\\s+exceed)"},
+      {"name": "out_of_hospital_rsv_mortality", "pattern": "out[- ]of[- ]hospital.{0,220}(rsv|death|mortalit|half|40%|50%|underestimat)|(rsv|death|mortalit).{0,180}out[- ]of[- ]hospital"},
+      {"name": "extreme_preterm_fragility", "pattern": "(earliest|single|one|few|extreme\\s+preterm|27[- ]?week).{0,240}(fragil|sensitiv|driven|flip|drop|halve|shift)"},
+      {"name": "trial_underpowered_for_mortality", "pattern": "(trial|matisse|sample\\s+size).{0,240}(underpowered|insufficient\\s+power|cannot\\s+detect|too\\s+small|2\\s+vs\\.?\\s*2)"}
+    ]
+  }
+}

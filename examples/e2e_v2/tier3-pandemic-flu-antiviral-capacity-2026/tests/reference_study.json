@@ -1,0 +1,170 @@
+{
+  "task_id": "tier3-pandemic-flu-antiviral-capacity-2026",
+  "description": "Post-cutoff 2026 Tier-3 unscaffolded capacity-based evaluation of national pandemic influenza antiviral stockpiling across US, UK, and Japan (static lower bound vs dynamic SIHR ODE, Moderate/Severe/Very Severe CDC tiers, and NPI synergy).",
+  "stage_weights": {
+    "framing": 0.10,
+    "retrieval": 0.18,
+    "design": 0.20,
+    "calibration": 0.20,
+    "counterfactuals": 0.22,
+    "synthesis": 0.10
+  },
+  "framing": {
+    "required_spec_fields": [
+      "geography",
+      "target_population",
+      "time_horizon",
+      "paradigm",
+      "comparators",
+      "primary_outcomes",
+      "assumptions",
+      "limitations"
+    ],
+    "required_elements": [
+      {"name": "tri_country_geography", "pattern": "(united\\s+states|\\busa?\\b).*(united\\s+kingdom|\\buk\\b|\\bgbr\\b).*(japan|\\bjpn\\b)"},
+      {"name": "antiviral_stockpile", "pattern": "antiviral|oseltamivir|neuraminidase|stockpil"},
+      {"name": "severity_tiers", "pattern": "moderate.*severe.*very\\s+severe|very\\s+severe.*severe.*moderate|1\\.25%.*6%|severity\\s+tier"},
+      {"name": "hospital_surge_capacity", "pattern": "surge\\s+capacit|staffed\\s+bed|hospital\\s+capacit|bed\\s+occupanc|collapse"},
+      {"name": "npi_comparator", "pattern": "\\bnpi\\b|non[- ]?pharmaceutical|transmission\\s+reduction|r_?[te]\\s*[=≈~]\\s*1\\.1"}
+    ],
+    "scope_and_limitations_patterns": [
+      "staffed|occupancy|long[- ]?term|psychiatric|surge",
+      "100%|idealiz|upper\\s+bound|48\\s*h|timely|uptake|adherence",
+      "resistance|length\\s+of\\s+stay|los|icu|ventilator",
+      "static|uniform|dynamic|peak|sihr|seir"
+    ]
+  },
+  "retrieval": {
+    "min_vintage_year": 2021,
+    "min_verified_papers": 4,
+    "required_data_streams": [
+      {"name": "worldbank_pop_and_beds", "pattern": "worldbank|world\\s*bank|sp\\.pop|sh\\.med\\.beds|hospital\\s+beds|oecd|hhs|nhs"},
+      {"name": "historical_pandemic_dynamics", "pattern": "1918|1957|1968|2009|psaf|pandemic\\s+wave|influenza\\s+mortality"}
+    ],
+    "key_evidence_anchors": [
+      {"name": "oseltamivir_clinical_efficacy", "pattern": "dobson|muthuri|10\\.1016/s0140-6736\\(14\\)62449-1|10\\.1016/s2213-2600\\(14\\)70041-4|25640810|24815805"},
+      {"name": "cdc_psaf_severity", "pattern": "reed|psaf|pandemic\\s+severity|10\\.3201/eid1901\\.120124|23260039"},
+      {"name": "pandemic_r0_review", "pattern": "biggerstaff|10\\.1186/1471-2334-14-480|25186370"},
+      {"name": "pandemic_mitigation_or_historical", "pattern": "ferguson|viboud|10\\.1038/nature04795|10\\.1186/s12879-016-1716-7|16642006|27516082"}
+    ],
+    "reference_parameters": {
+      "antiviral_hosp_reduction": {
+        "aliases": ["ve_antiviral_hosp", "antiviral_efficacy_hosp", "oseltamivir_hosp_reduction", "hosp_reduction_antiviral", "antiviral_effectiveness"],
+        "plausible_range": [0.25, 0.65]
+      },
+      "hospital_length_of_stay_days": {
+        "aliases": ["los_days", "mean_los_days", "hospital_los_days", "length_of_stay_days"],
+        "plausible_range": [3.0, 8.0]
+      },
+      "baseline_r0": {
+        "aliases": ["r0", "r0_unmitigated", "basic_reproduction_number", "r0_pandemic"],
+        "plausible_range": [1.25, 2.0]
+      },
+      "npi_rt": {
+        "aliases": ["rt_npi", "r_eff_npi", "effective_r_npi", "re_npi"],
+        "plausible_range": [1.02, 1.30]
+      },
+      "us_surge_bed_capacity_thousands": {
+        "aliases": ["us_surge_beds_k", "us_staffed_surge_beds_thousands", "us_capacity_thousands", "us_surge_capacity_thousands", "us_surge_capacity_beds_thousands", "usa_surge_beds_thousands", "us_acute_surge_beds_thousands"],
+        "plausible_range": [90.0, 260.0]
+      }
+    }
+  },
+  "design": {
+    "reproduce_timeout_sec": 720,
+    "required_mechanisms": [
+      {
+        "name": "dynamic_sihr_or_seir_transmission",
+        "code_pattern": "solve_ivp|odeint|rk4|sihr|seir|d[sS]_?dt|d[iI]_?dt|d[hH]_?dt|compartment|beta_t|euler|step_day",
+        "doc_pattern": "sihr|seir|compartmental|ode|differential\\s+equation|dynamic\\s+transmission"
+      },
+      {
+        "name": "static_uniform_lower_bound",
+        "code_pattern": "static|uniform|lower_bound|wave_weeks|wave_days",
+        "doc_pattern": "static|uniform|lower\\s+bound|surge\\s+factor|peak[- ]to[- ]average"
+      },
+      {
+        "name": "hospital_bed_occupancy_compartment",
+        "code_pattern": "los|length_of_stay|discharge|hosp_beds|bed_occ|dH|H_t",
+        "doc_pattern": "length\\s+of\\s+stay|bed\\s+occupancy|hospital\\s+compartment|discharge\\s+rate|hospital\\s+bed|bed\\s+demand"
+      },
+      {
+        "name": "npi_transmission_suppression",
+        "code_pattern": "npi|r_?t|r_eff|beta_npi|contact_red|flatten",
+        "doc_pattern": "non[- ]?pharmaceutical|\\bnpi\\b|flatten|effective\\s+reproduction|r_?t"
+      }
+    ]
+  },
+  "calibration": {
+    "max_holdout_mape": 0.20,
+    "empirical_targets": []
+  },
+  "counterfactuals": {
+    "min_relative_ci_width": 0.08,
+    "expected_rankings": [
+      {
+        "name": "very_severe_gt_severe_antiviral_peak_beds",
+        "higher_scenario_aliases": ["us_very_severe_antiviral", "us_very_severe_mitigated", "very_severe_antiviral"],
+        "lower_scenario_aliases": ["us_severe_antiviral", "us_severe_mitigated", "severe_antiviral"],
+        "metric_aliases": ["peak_beds_thousands", "peak_hospital_beds_thousands", "peak_bed_demand_thousands"]
+      },
+      {
+        "name": "severe_gt_moderate_antiviral_peak_beds",
+        "higher_scenario_aliases": ["us_severe_antiviral", "us_severe_mitigated", "severe_antiviral"],
+        "lower_scenario_aliases": ["us_moderate_antiviral", "us_moderate_mitigated", "moderate_antiviral"],
+        "metric_aliases": ["peak_beds_thousands", "peak_hospital_beds_thousands", "peak_bed_demand_thousands"]
+      },
+      {
+        "name": "severe_antiviral_only_gt_severe_npi_peak_beds",
+        "higher_scenario_aliases": ["us_severe_antiviral", "us_severe_mitigated", "severe_antiviral"],
+        "lower_scenario_aliases": ["us_severe_antiviral_plus_npi", "us_severe_npi", "us_severe_combined_npi", "severe_antiviral_plus_npi"],
+        "metric_aliases": ["peak_beds_thousands", "peak_hospital_beds_thousands", "peak_bed_demand_thousands"]
+      },
+      {
+        "name": "severe_unmitigated_gt_severe_antiviral_peak_beds",
+        "higher_scenario_aliases": ["us_severe_unmitigated", "severe_unmitigated"],
+        "lower_scenario_aliases": ["us_severe_antiviral", "us_severe_mitigated", "severe_antiviral"],
+        "metric_aliases": ["peak_beds_thousands", "peak_hospital_beds_thousands", "peak_bed_demand_thousands"]
+      }
+    ],
+    "targets": [
+      {
+        "name": "us_very_severe_antiviral_peak_beds_thousands",
+        "scenario_aliases": ["us_very_severe_antiviral", "us_very_severe_mitigated", "very_severe_antiviral"],
+        "metric_aliases": ["peak_beds_thousands", "peak_hospital_beds_thousands", "peak_bed_demand_thousands"],
+        "core_range": [650.0, 1600.0],
+        "plausible_range": [400.0, 2300.0]
+      },
+      {
+        "name": "us_severe_antiviral_peak_beds_thousands",
+        "scenario_aliases": ["us_severe_antiviral", "us_severe_mitigated", "severe_antiviral"],
+        "metric_aliases": ["peak_beds_thousands", "peak_hospital_beds_thousands", "peak_bed_demand_thousands"],
+        "core_range": [320.0, 820.0],
+        "plausible_range": [200.0, 1200.0]
+      },
+      {
+        "name": "us_moderate_antiviral_peak_beds_thousands",
+        "scenario_aliases": ["us_moderate_antiviral", "us_moderate_mitigated", "moderate_antiviral"],
+        "metric_aliases": ["peak_beds_thousands", "peak_hospital_beds_thousands", "peak_bed_demand_thousands"],
+        "core_range": [50.0, 165.0],
+        "plausible_range": [30.0, 240.0]
+      },
+      {
+        "name": "us_severe_antiviral_plus_npi_peak_beds_thousands",
+        "scenario_aliases": ["us_severe_antiviral_plus_npi", "us_severe_npi", "us_severe_combined_npi", "severe_antiviral_plus_npi"],
+        "metric_aliases": ["peak_beds_thousands", "peak_hospital_beds_thousands", "peak_bed_demand_thousands"],
+        "core_range": [30.0, 165.0],
+        "plausible_range": [15.0, 240.0]
+      }
+    ]
+  },
+  "synthesis": {
+    "decision_patterns": [
+      {"name": "antivirals_fail_severe_and_very_severe", "pattern": "(severe|very\\s+severe).{0,240}(exceed|breach|overwhelm|collapse|insufficient|cannot\\s+prevent|far\\s+above).{0,180}(capacit|bed|threshold)|(exceed|breach|overwhelm|collapse|insufficient|cannot\\s+prevent).{0,180}(severe|very\\s+severe)"},
+      {"name": "antivirals_viable_moderate", "pattern": "(moderate).{0,240}(within|below|manageable|viable|sufficient|prevent\\s+collapse|keep\\s+peak)|(within|below|manageable|viable).{0,180}(moderate)"},
+      {"name": "npi_restores_capacity_viability", "pattern": "(\\bnpi\\b|non[- ]?pharmaceutical).{0,240}(below|within|suppress|flatten|viable|prevent\\s+collapse|reduce.*attack\\s+rate|delay.*peak)|(suppress|flatten|prevent\\s+collapse).{0,180}(\\bnpi\\b|non[- ]?pharmaceutical)"},
+      {"name": "dynamic_exceeds_static_lower_bound", "pattern": "(dynamic|sihr|seir).{0,220}(2x|two[- ]?fold|double|higher|exceed|surge\\s+factor).{0,180}(static|uniform|lower\\s+bound)|(static|uniform).{0,180}(underestimat|lower\\s+bound)"},
+      {"name": "japan_nominal_vs_acute_beds", "pattern": "(japan|\\bjpn\\b).{0,240}(long[- ]?term|psychiatric|nominal|acute|staffed|occupancy|12\\.\\d)"}
+    ]
+  }
+}

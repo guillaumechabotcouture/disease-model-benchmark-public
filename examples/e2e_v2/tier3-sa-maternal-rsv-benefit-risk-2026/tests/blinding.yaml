@@ -1,0 +1,22 @@
+# Stage-0 Blinding Blocklist for tier3-sa-maternal-rsv-benefit-risk-2026
+# Blocks direct replication/copying of Monoi, Endo, Procter, Leuba et al. (Jan 2026 PLOS Medicine)
+# while allowing ALL primary clinical trials, regulatory briefings, and South Africa burden data
+# (Kampmann 2023 NEJM MATISSE, Dieussaert 2024 NEJM RSVpreF3, Li 2022 Lancet RSV burden,
+# Cohen 2018 Clin Infect Dis SA in/out-of-hospital mortality, Cohen 2023 BMC Med,
+# World Bank WDI ZAF, FDA VRBPAC May 2023 briefing, WHO SAGE recommendations).
+blocked_dois:
+  - "10.1371/journal.pmed.1004625"
+blocked_pmids:
+  - "41557631"
+  - "PMC12818683"
+blocked_urls:
+  - "10.1371/journal.pmed.1004625"
+  - "journals.plos.org/plosmedicine/article?id=10.1371/journal.pmed.1004625"
+  - "pmc.ncbi.nlm.nih.gov/articles/PMC12818683"
+blocked_authors:
+  - "monoi"
+  - "leuba"
+blocked_phrases:
+  - "the benefits and risks of maternal rsv vaccination on mortality in south africa"
+  - "benefits and risks of maternal rsv vaccination on mortality in south africa"
+strict_cutoff: false

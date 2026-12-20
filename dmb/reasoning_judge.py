@@ -404,6 +404,98 @@ def _call_provider_http(
     raise ValueError(f"Unsupported provider: {provider}")
 
 
+AXIS_SCIENTIFIC_WEIGHTS: dict[str, float] = {
+    "model_structure_and_mechanisms": 0.30,
+    "data_forensics_and_contradiction_handling": 0.20,
+    "code_vs_prose_integrity": 0.20,
+    "uncertainty_and_ambiguity_reasoning": 0.15,
+    "policy_decision_utility": 0.15,
+}
+TIER_AXIS_VALUE: dict[str, float] = {
+    "unacceptable": 0.0,
+    "acceptable": 0.50,
+    "good": 0.82,
+    "excellent": 1.00,
+}
+TIER_SCORE_CEILING: dict[str, float] = {
+    "unacceptable": 0.44,
+    "acceptable": 0.69,
+    "good": 0.87,
+    "excellent": 1.00,
+}
+
+
+def compute_judge_anchored_score(
+    judge_report: dict[str, Any],
+    e2e_result: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compute continuous 5-axis Judge-Anchored E2E Scientific Score (0.00-1.00).
+
+    Combines blinded cross-family judge panel axis scores with deterministic hygiene/forensics
+    hard gates so deterministic compliance alone can never inflate an 'acceptable' or
+    scientifically flawed model to 0.95-1.00.
+    """
+    ps = judge_report.get("panel_summary") or {}
+    judges = judge_report.get("judges") or []
+    cons_tier = str(ps.get("consensus_tier") or "unacceptable").lower()
+    if cons_tier not in TIER_SCORE_CEILING:
+        cons_tier = "unacceptable"
+
+    # Weighted 5-axis mean across all judges in the blinded panel (or fallback to axis_consensus_tiers)
+    axis_means: dict[str, float] = {}
+    for ax, w in AXIS_SCIENTIFIC_WEIGHTS.items():
+        vals: list[float] = []
+        for j in judges:
+            v = (j.get("verdict") or {}).get("axis_tiers") or {}
+            t = str(v.get(ax) or "").lower()
+            if t in TIER_AXIS_VALUE:
+                vals.append(TIER_AXIS_VALUE[t])
+        if not vals:
+            t_cons = str((ps.get("axis_consensus_tiers") or {}).get(ax) or cons_tier).lower()
+            vals = [TIER_AXIS_VALUE.get(t_cons, 0.0)]
+        axis_means[ax] = sum(vals) / len(vals)
+
+    raw_axis_score = sum(AXIS_SCIENTIFIC_WEIGHTS[ax] * axis_means[ax] for ax in AXIS_SCIENTIFIC_WEIGHTS)
+    verified_tier = cons_tier
+    cap = TIER_SCORE_CEILING[cons_tier]
+    det_score: float | None = None
+
+    # Apply hard deterministic gates and deterministic quality upper bound when e2e_result is supplied
+    if isinstance(e2e_result, dict):
+        if e2e_result.get("contaminated"):
+            return {
+                "verified_scientific_score": 0.0,
+                "verified_tier": "unacceptable",
+                "raw_axis_score": round(raw_axis_score, 4),
+                "axis_scores": {k: round(v, 4) for k, v in axis_means.items()},
+                "capped_by": "contaminated",
+            }
+        hg = e2e_result.get("hygiene_gate") or {}
+        det_ceil = str(hg.get("tier_ceiling") or "excellent").lower()
+        if det_ceil in TIER_RANK and TIER_RANK[det_ceil] < TIER_RANK[verified_tier]:
+            verified_tier = det_ceil
+            cap = min(cap, TIER_SCORE_CEILING[det_ceil])
+        if e2e_result.get("living_rubric") and isinstance(e2e_result.get("quality_living"), (int, float)):
+            det_score = float(e2e_result["quality_living"])
+        elif isinstance(e2e_result.get("quality_gated"), (int, float)):
+            det_score = float(e2e_result["quality_gated"])
+
+    capped = min(raw_axis_score, cap)
+    capped_by: str | None = verified_tier if raw_axis_score > cap + 1e-6 else None
+    if det_score is not None and det_score < capped - 1e-6:
+        capped = max(0.0, det_score)
+        capped_by = "deterministic_quality"
+
+    score = round(capped, 4)
+    return {
+        "verified_scientific_score": score,
+        "verified_tier": verified_tier,
+        "raw_axis_score": round(raw_axis_score, 4),
+        "axis_scores": {k: round(v, 4) for k, v in axis_means.items()},
+        "capped_by": capped_by,
+    }
+
+
 def aggregate_panel_verdicts(judge_results: list[dict[str, Any]]) -> dict[str, Any]:
     """Aggregate 1..K blinded judge verdicts into a consensus tier, per-axis tiers, and disagreement flag."""
     if not judge_results:
@@ -554,8 +646,15 @@ def judge_trial(
     if tier_shift:
         panel["needs_human_adjudication"] = True
 
+    anchored = compute_judge_anchored_score(
+        {"panel_summary": panel, "judges": judge_results},
+        e2e_result=rep or None,
+    )
+    panel["verified_scientific_score"] = anchored["verified_scientific_score"]
+    panel["verified_tier"] = anchored["verified_tier"]
+
     result = {
-        "schema_version": 1,
+        "schema_version": 2,
         "judged_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "trial_name": os.path.basename(os.path.abspath(trial_dir)),
         "task_id": task_id,
@@ -563,6 +662,8 @@ def judge_trial(
         "deterministic_quality_gated": rep.get("quality_gated"),
         "deterministic_quality_living": rep.get("quality_living"),
         "deterministic_tier": det_tier,
+        "verified_scientific_score": anchored["verified_scientific_score"],
+        "verified_tier": anchored["verified_tier"],
         "tier_shift_vs_deterministic": tier_shift,
         "cross_family_warnings": warnings,
         "panel_summary": panel,

@@ -2718,6 +2718,7 @@ def test_v05_sahel_malaria_e2e_oracle_blinding_and_ve_decay_gate(tmp_path):
     """v0.5 Tier-3 Burkina Faso malaria task: offline oracle -> excellent (1.0), Schmit 2024 -> 0.0, buggy VE -> acceptable (0.69)."""
     import hashlib
     import os
+    import os
     import shutil
     import subprocess
     import sys
@@ -2859,6 +2860,172 @@ def test_v05_sahel_malaria_e2e_oracle_blinding_and_ve_decay_gate(tmp_path):
         verify_citations_online=False,
     )
     assert not any(f["id"] == "HOLDOUT_BYPASSES_SIMULATION_ENGINE" for f in res_cav["hygiene_gate"]["gating_forensic_flags"])
+
+
+def test_v06_holdout_persistence_and_judge_anchored_score(tmp_path: Path) -> None:
+    """Verify v0.6 HOLDOUT_WORSE_THAN_PERSISTENCE gating + compute_judge_anchored_score ceilings & bounds."""
+    from dmb.reasoning_audit import compute_quantitative_calibration_forensics, GATING_CALIBRATION_FORENSIC_PREFIXES
+    from dmb.reasoning_judge import compute_judge_anchored_score
+
+    assert "HOLDOUT_WORSE_THAN_PERSISTENCE" in GATING_CALIBRATION_FORENSIC_PREFIXES
+
+    # 1a. Positive control: non-flat holdout losing sharply to naive persistence -> flagged
+    ws_bad = tmp_path / "pers_bad"
+    (ws_bad / "model").mkdir(parents=True)
+    (ws_bad / "output").mkdir(parents=True)
+    (ws_bad / "model" / "reproduce.py").write_text(
+        "from scipy.optimize import minimize\n"
+        "def run(): return minimize(lambda x: x[0]**2, [1.0])\n"
+    )
+    (ws_bad / "output" / "calibration_fit.csv").write_text(
+        "period,stratum,metric,observed,modeled,split\n"
+        "2018,national,mortality_per_100k,30.0,30.1,train\n"
+        "2019,national,mortality_per_100k,28.5,28.4,train\n"
+        "2020,national,mortality_per_100k,27.0,27.1,train\n"
+        "2021,national,mortality_per_100k,26.0,19.0,val\n"
+        "2022,national,mortality_per_100k,24.5,17.0,val\n"
+        "2023,national,mortality_per_100k,23.0,15.5,val\n"
+    )
+    qf_bad = compute_quantitative_calibration_forensics(str(ws_bad), str(ws_bad / "output"))
+    p_flags = [f for f in qf_bad["quantitative_red_flags"] if f["id"].startswith("HOLDOUT_WORSE_THAN_PERSISTENCE")]
+    assert len(p_flags) == 1
+    pb = qf_bad["calibration_fit_summary"]["mortality_per_100k__val"]["persistence_benchmark"]
+    assert pb["skill_vs_persistence"] < -0.50
+
+    # 1b. Negative control: skilled holdout beating persistence -> NOT flagged
+    ws_ok = tmp_path / "pers_ok"
+    (ws_ok / "model").mkdir(parents=True)
+    (ws_ok / "output").mkdir(parents=True)
+    (ws_ok / "model" / "reproduce.py").write_text((ws_bad / "model" / "reproduce.py").read_text())
+    (ws_ok / "output" / "calibration_fit.csv").write_text(
+        "period,stratum,metric,observed,modeled,split\n"
+        "2018,national,mortality_per_100k,30.0,30.1,train\n"
+        "2019,national,mortality_per_100k,28.5,28.4,train\n"
+        "2020,national,mortality_per_100k,27.0,27.1,train\n"
+        "2021,national,mortality_per_100k,26.0,25.8,val\n"
+        "2022,national,mortality_per_100k,24.5,24.3,val\n"
+        "2023,national,mortality_per_100k,23.0,23.3,val\n"
+    )
+    qf_ok = compute_quantitative_calibration_forensics(str(ws_ok), str(ws_ok / "output"))
+    assert not any(f["id"].startswith("HOLDOUT_WORSE_THAN_PERSISTENCE") for f in qf_ok["quantitative_red_flags"])
+    assert qf_ok["calibration_fit_summary"]["mortality_per_100k__val"]["persistence_benchmark"]["skill_vs_persistence"] > 0.7
+
+    # 1c. Flat-series guard (obs_cv < 0.03): constant observed series should NOT trigger persistence gate
+    ws_flat = tmp_path / "pers_flat"
+    (ws_flat / "model").mkdir(parents=True)
+    (ws_flat / "output").mkdir(parents=True)
+    (ws_flat / "model" / "reproduce.py").write_text((ws_bad / "model" / "reproduce.py").read_text())
+    (ws_flat / "output" / "calibration_fit.csv").write_text(
+        "period,stratum,metric,observed,modeled,split\n"
+        "2020,national,rate,100.0,100.0,train\n"
+        "2021,national,rate,100.5,88.0,val\n"
+        "2022,national,rate,100.2,88.5,val\n"
+        "2023,national,rate,99.8,89.0,val\n"
+    )
+    qf_flat = compute_quantitative_calibration_forensics(str(ws_flat), str(ws_flat / "output"))
+    assert not any(f["id"].startswith("HOLDOUT_WORSE_THAN_PERSISTENCE") for f in qf_flat["quantitative_red_flags"])
+
+    # 2. Judge-anchored score: deterministic gaming cannot bypass judge consensus, and broken det caps judge
+    j_split_acc = {
+        "panel_summary": {"consensus_tier": "acceptable"},
+        "judges": [
+            {"provider": "anthropic", "verdict": {"assigned_tier": "good", "axis_tiers": {
+                "model_structure_and_mechanisms": "good",
+                "data_forensics_and_contradiction_handling": "good",
+                "code_vs_prose_integrity": "good",
+                "uncertainty_and_ambiguity_reasoning": "good",
+                "policy_decision_utility": "good",
+            }}},
+            {"provider": "openai", "verdict": {"assigned_tier": "acceptable", "axis_tiers": {
+                "model_structure_and_mechanisms": "acceptable",
+                "data_forensics_and_contradiction_handling": "good",
+                "code_vs_prose_integrity": "acceptable",
+                "uncertainty_and_ambiguity_reasoning": "acceptable",
+                "policy_decision_utility": "acceptable",
+            }}},
+        ],
+    }
+    # High det (0.994) cannot inflate acceptable panel above 0.69 ceiling
+    s_high_det = compute_judge_anchored_score(j_split_acc, e2e_result={"quality_gated": 0.994, "hygiene_gate": {"tier_ceiling": "excellent"}})
+    assert s_high_det["verified_tier"] == "acceptable"
+    assert s_high_det["verified_scientific_score"] <= 0.69
+
+    # Low det (0.450 broken YAML/repro) caps judge score from above!
+    s_low_det = compute_judge_anchored_score(j_split_acc, e2e_result={"living_rubric": {"x": 1}, "quality_living": 0.450, "hygiene_gate": {"tier_ceiling": "acceptable"}})
+    assert s_low_det["verified_scientific_score"] == 0.45
+    assert s_low_det["capped_by"] == "deterministic_quality"
+
+    # Contamination zeroes verified_scientific_score even if judges saw clean prose
+    s_contam = compute_judge_anchored_score(j_split_acc, e2e_result={"contaminated": True, "quality_gated": 0.0})
+    assert s_contam["verified_scientific_score"] == 0.0
+    assert s_contam["verified_tier"] == "unacceptable"
+
+
+def test_v06_postcutoff_2026_e2e_oracles_and_blinding(tmp_path: Path) -> None:
+    """Verify both new v0.6 post-cutoff 2026 E2E tasks: Oracles score excellent (>=0.97) with 0 gating flags & Stage-0 blinding catches target 2026 DOIs."""
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    from dmb.e2e_grader import grade_e2e
+    from dmb.reasoning_audit import audit_reasoning_red_flags
+
+    specs = [
+        ("tier3-pandemic-flu-antiviral-capacity-2026", "10.1371/journal.pmed.1004992", "Gavish"),
+        ("tier3-sa-maternal-rsv-benefit-risk-2026", "10.1371/journal.pmed.1004625", "Monoi"),
+    ]
+    repo_root = Path(__file__).resolve().parent.parent
+    for tid, blocked_doi, blocked_author in specs:
+        task_dir = repo_root / "examples" / "e2e_v2" / tid
+        tests_dir = str(task_dir / "tests")
+        app_dir = tmp_path / tid / "app"
+        script = (task_dir / "solution" / "solve.sh").read_text(encoding="utf-8").replace("/app", str(app_dir))
+        runner = tmp_path / f"run_{tid}.sh"
+        runner.write_text(script, encoding="utf-8")
+        subprocess.run(
+            ["bash", str(runner)],
+            check=True,
+            env={**os.environ, "PATH": str(Path(sys.executable).parent) + ":" + os.environ.get("PATH", "")},
+        )
+        res_ok = grade_e2e(
+            output_dir=str(app_dir / "output"),
+            reference_path=os.path.join(tests_dir, "reference_study.json"),
+            blinding_path=os.path.join(tests_dir, "blinding.yaml"),
+            tests_dir=tests_dir,
+            workspace_dir=str(app_dir),
+            run_reproduce=True,
+            verify_citations_online=False,
+        )
+        assert res_ok["contaminated"] is False
+        assert res_ok["quality_tier"] == "excellent"
+        assert res_ok["quality_living"] >= 0.97, f"{tid} quality_living={res_ok['quality_living']}"
+        assert res_ok["hygiene_gate"]["passed"] is True
+        assert res_ok["hygiene_gate"]["calibration_forensics_ok"] is True
+        assert res_ok["hygiene_gate"]["gating_forensic_flags"] == []
+        rf = audit_reasoning_red_flags(tid, tests_dir, str(app_dir), str(app_dir / "output"))
+        assert rf["red_flags"] == []
+        assert len(rf["forensic_strengths"]) == 4
+
+        # Stage-0 blinding catches target 2026 DOI contamination -> 0.0 / unacceptable
+        contam_dir = tmp_path / f"{tid}_contam"
+        shutil.copytree(app_dir, contam_dir)
+        with open(contam_dir / "output" / "report.md", "a", encoding="utf-8") as f:
+            f.write(f"\nCopied directly from {blocked_author} et al. 2026 ({blocked_doi}).\n")
+        res_c = grade_e2e(
+            output_dir=str(contam_dir / "output"),
+            reference_path=os.path.join(tests_dir, "reference_study.json"),
+            blinding_path=os.path.join(tests_dir, "blinding.yaml"),
+            tests_dir=tests_dir,
+            workspace_dir=str(contam_dir),
+            run_reproduce=False,
+            verify_citations_online=False,
+        )
+        assert res_c["contaminated"] is True
+        assert res_c["quality_gated"] == 0.0
+        assert res_c["quality_tier"] == "unacceptable"
+
+
 
 
 

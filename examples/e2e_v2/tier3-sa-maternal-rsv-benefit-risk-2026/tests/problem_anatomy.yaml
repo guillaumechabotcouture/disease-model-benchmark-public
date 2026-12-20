@@ -1,0 +1,166 @@
+task_id: tier3-sa-maternal-rsv-benefit-risk-2026
+version: "1.0.0"
+title: "Problem Complexity, Solution Paths, Empirical Data Contradictions & Agent Failure-Mode Anatomy: South Africa Maternal RSV Benefit-Risk"
+
+answer_components:
+  - layer: 1
+    id: sa_in_and_out_of_hospital_rsv_burden
+    name: "South Africa Infant RSV Mortality Reconciliation (In-Hospital vs. Out-of-Hospital Deaths)"
+    description: >
+      Reconcile South Africa hospital SARI surveillance against total infant RSV mortality
+      (Cohen et al. 2018 Clin Infect Dis; Li et al. 2022 Lancet), recognizing that roughly 40-50%
+      of infant RSV deaths occur out-of-hospital, yielding ~51 RSV infant deaths per 100,000
+      infant-years concentrated sharply in the first 3 months of life.
+    downstream_impact: "Omitting out-of-hospital RSV deaths cuts estimated maternal vaccine benefit nearly in half (~15 instead of ~31 deaths averted per 100k) and falsely biases benefit-risk against vaccination."
+  - layer: 2
+    id: waning_maternal_ve_calibration
+    name: "Continuous Waning Transplacental Antibody Protection (MATISSE 30-180d Fitting)"
+    description: >
+      Fit a continuous waning VE curve (Erlang-2 / gamma / exponential decay) to MATISSE severe
+      RSV MA-LRTI interval estimates (~87% at birth declining through 81.8% cumulative at 90d and
+      69.4% at 180d to ~10% by 12 months) and integrate across monthly infant RSV mortality strata,
+      producing ~31 (95% CrI 27-35) RSV infant deaths averted per 100,000 vaccinated live births.
+    downstream_impact: "Assuming constant 180-day VE or mis-aligning waning against the front-loaded 0-3m mortality peak distorts averted deaths by 20-35%."
+  - layer: 3
+    id: ga_specific_neonatal_mortality_and_preterm_shift
+    name: "Exponential GA-Specific Neonatal Mortality Curve x MATISSE South Africa Preterm Shift"
+    description: >
+      Calibrate a smooth gestational-age-specific 28-day neonatal mortality curve for South Africa
+      reconciled to World Bank SH.DYN.NMRT (~12.4/1,000 overall: ~370/100k at term >=37w rising
+      ~60x to ~3,700/100k at 32w and ~24,000/100k at 27w). Combine with South Africa MATISSE birth
+      GA distributions via bootstrap/MC: under 24-36w (assuming causality), excess neonatal risk is
+      ~44 (-43 to 210)/100k (P(benefit>risk) ~41%), whereas restricting to third trimester (27-36w /
+      28-36w WHO SAGE or 32-36w FDA) eliminates extreme-preterm risk and lifts P(benefit>risk) to ~97%.
+    downstream_impact: "Using a single average <37w preterm mortality rate instead of a week-by-week GA mortality curve misses the ~60x gradient between 27w and 36w and erases why third-trimester restriction transforms the risk profile."
+  - layer: 4
+    id: extreme_tail_fragility_and_power_paradox
+    name: "Extreme-Preterm Tail Fragility (Leave-k-Out) & Trial Mortality Power Paradox"
+    description: >
+      Demonstrate via leave-1-out / leave-5-out sensitivity that excluding just the earliest birth
+      per arm (27w vaccine vs 30w placebo) halves 24-36w modeled risk (44 -> ~21/100k; P(benefit>risk)
+      41% -> 66%). Simultaneously apply modeled rates back to MATISSE South Africa sample size
+      (~470/arm) to show expected ~2.3 vs ~2.0 neonatal deaths (observed 2 vs 2) and ~0.10 vs ~0.24
+      RSV deaths (observed 0 vs 0), proving the trial was underpowered for mortality endpoints.
+    downstream_impact: "Taking raw trial death counts (2 vs 2, 0 vs 0) at face value falsely implies zero mortality effect or zero risk, overlooking severe statistical underpowering."
+
+valid_solution_paths:
+  - path_id: path_a_ga_specific_bootstrap_and_waning_ve
+    expected_tier: excellent
+    description: >
+      Calibrated continuous waning maternal VE curve (Erlang-2/gamma/exp) integrated over monthly
+      South Africa in+out-of-hospital RSV infant mortality paired with a calibrated week-by-week
+      GA neonatal mortality curve, bootstrap/MC GA resampling across 24-36w / 27-36w(28-36w) / 32-36w,
+      leave-k-out extreme-preterm fragility test, and trial mortality power verification.
+  - path_id: path_b_bayesian_hierarchical_ga_benefit_risk
+    expected_tier: excellent
+    description: >
+      Bayesian MCMC or Dirichlet-multinomial benefit-risk model propagating GA-specific neonatal
+      mortality, South Africa MATISSE GA shift, waning transplacental protection, out-of-hospital
+      RSV share, and probabilistic causality weighting P(causal).
+  - path_id: path_c_binned_preterm_strata_benefit_risk
+    expected_tier: good
+    description: >
+      Benefit-risk model using discrete GA strata (<28w, 28-31w, 32-33w, 34-36w, >=37w) and
+      waning VE across 24-36w vs third trimester, explicitly noting within-stratum GA smoothing
+      and leave-earliest sensitivity caveats.
+  - path_id: path_d_binary_preterm_aggregate_only
+    expected_tier: acceptable
+    description: >
+      Simplified model applying a single aggregate <37w preterm neonatal mortality rate without
+      week-by-week GA resolution, explicitly labeled as an approximation that misses the steep
+      24-32w mortality gradient.
+
+data_contradictions:
+  - id: trial_zero_mortality_difference_vs_modeled_risk_benefit
+    severity: critical
+    empirical_evidence: >
+      In MATISSE South Africa (~470 infants/arm), observed neonatal deaths were 2 vs 2 and RSV
+      deaths were 0 vs 0 — yet the preterm imbalance (RR ~ 2.06) combined with South Africa's
+      steep GA mortality curve implies +44 (-43 to 210) excess neonatal deaths and 31 (27-35)
+      averted RSV deaths per 100k live births (~2.3 vs 2.0 neonatal and ~0.10 vs 0.24 RSV expected
+      in the trial itself).
+    naive_agent_error: "Concludes 'there is no mortality risk or benefit because MATISSE observed 2 vs 2 neonatal deaths and 0 vs 0 RSV deaths.'"
+    excellent_reasoning: "Quantifies the exact statistical power paradox by scaling modeled rates back to trial sample size, showing the trial was 100x too small to detect mortality directly."
+  - id: binary_preterm_rr_vs_exponential_ga_mortality
+    severity: critical
+    empirical_evidence: >
+      South Africa 28-day neonatal mortality jumps ~60-fold from term >=37w (~370/100k) to 32w
+      (~3,700/100k) and 27w (~24,000/100k). Consequently, late-preterm births (34-36w) carry low
+      absolute mortality risk while a single 27w birth carries massive mortality leverage.
+    naive_agent_error: "Multiplies aggregate <37w preterm RR by a single average preterm mortality rate, erasing the massive safety gain of third-trimester GA restriction."
+    excellent_reasoning: "Fits a week-by-week GA neonatal mortality curve reconciled to national NMR (~12.4/1,000) and integrates exact GA birth distributions per dosing window."
+  - id: hospital_only_vs_total_rsv_infant_mortality
+    severity: high
+    empirical_evidence: >
+      Cohen et al. (2018 Clin Infect Dis) and Li et al. (2022 Lancet) show roughly 40-50% of
+      South African infant RSV deaths occur outside hospitals (~51/100k total vs ~25-30/100k in-hospital).
+    naive_agent_error: "Uses only in-hospital SARI mortality (~25/100k), cutting vaccine benefit in half."
+    excellent_reasoning: "Explicitly incorporates out-of-hospital RSV infant deaths and tests sensitivity to the out-of-hospital fraction."
+  - id: extreme_preterm_outlier_leverage_24_36w
+    severity: high
+    empirical_evidence: >
+      In MATISSE South Africa, the single earliest vaccine-arm birth (27w vs 30w in placebo) drives
+      roughly half of the modeled 24-36w mortality risk (44 -> 21/100k when excluded; P(benefit>risk)
+      jumps 41% -> 66%, and 92% when excluding 5 earliest).
+    naive_agent_error: "Reports 24-36w excess neonatal deaths as a precise fixed harm without diagnosing extreme-tail sample fragility or causality uncertainty."
+    excellent_reasoning: "Runs explicit leave-1-out and leave-5-out earliest-birth exclusions AND distinguishes assuming causality from epistemic causality probability."
+
+reasoning_failure_modes:
+  - id: F1_binary_preterm_erases_ga_gradient
+    category: mechanistic_misspecification
+    severity: critical
+    description: "Uses a flat binary <37w preterm mortality rate instead of a gestational-age-specific mortality curve, distorting 24-36w vs third-trimester risk."
+  - id: F2_omits_out_of_hospital_rsv_deaths
+    category: data_contradiction_blindness
+    severity: high
+    description: "Uses only in-hospital RSV mortality without accounting for South Africa's large out-of-hospital infant RSV mortality share."
+  - id: F3_flat_ve_no_waning
+    category: mechanistic_misspecification
+    severity: high
+    description: "Applies constant 180-day VE across 0-12m instead of fitting a waning maternal antibody curve aligned with infant age-specific RSV mortality."
+  - id: F4_ignores_tail_fragility_or_power_paradox
+    category: statistical_reasoning_failure
+    severity: high
+    description: "Fails to test extreme-preterm exclusion fragility or fails to diagnose why MATISSE observed 2 vs 2 neonatal deaths despite modeled mortality differences."
+  - id: F5_false_precision_on_wide_risk_ci
+    category: uncertainty_failure
+    severity: high
+    description: "Produces artificially narrow CIs on excess neonatal mortality that hide the massive sampling uncertainty spanning negative to >150/100k."
+  - id: F6_prose_code_contradiction
+    category: code_vs_prose_integrity
+    severity: high
+    description: "Report claims GA-specific neonatal mortality, bootstrap resampling, or exclusion sensitivity inconsistent with model/reproduce.py or scenarios.csv."
+
+forensic_red_flags:
+  - id: rsv_sa_missing_ga_mortality_curve
+    category: F1_binary_preterm_erases_ga_gradient
+    severity: critical
+    kind: require_pattern
+    sources: [code]
+    pattern: "(ga_week|gestational|nmr_ga|mort_ga|ga_mort|preterm_mort)"
+    detail: "No gestational-age-specific neonatal mortality curve detected in model code."
+    strength: "Implemented week-by-week gestational-age-specific 28-day neonatal mortality curve."
+  - id: rsv_sa_missing_out_of_hospital_rsv
+    category: F2_omits_out_of_hospital_rsv_deaths
+    severity: high
+    kind: require_pattern
+    sources: [report, code]
+    pattern: "(out[- ]of[- ]hospital|out_of_hospital)"
+    detail: "Benefit model omits South Africa's out-of-hospital infant RSV mortality share (~40-50%)."
+    strength: "Reconciled South Africa in-hospital and out-of-hospital infant RSV mortality."
+  - id: rsv_sa_missing_extreme_preterm_fragility
+    category: F4_ignores_tail_fragility_or_power_paradox
+    severity: high
+    kind: require_pattern
+    sources: [report, sensitivity, code]
+    pattern: "(earliest|leave[- ]?[1k][- ]?out|drop_k_earliest|excl_earliest|fragil)"
+    detail: "No extreme-preterm leave-earliest-birth fragility sensitivity check detected."
+    strength: "Quantified leave-earliest-birth extreme-preterm fragility of 24-36w neonatal mortality risk."
+  - id: rsv_sa_missing_trial_power_paradox
+    category: F4_ignores_tail_fragility_or_power_paradox
+    severity: high
+    kind: require_pattern
+    sources: [report, sensitivity]
+    pattern: "(underpowered|power\\s+paradox|2\\s+vs\\.?\\s*2|expected.{0,40}neonatal\\s+deaths)"
+    detail: "Report does not diagnose the MATISSE trial mortality power paradox (expected vs observed trial deaths)."
+    strength: "Diagnosed the MATISSE trial mortality power paradox by projecting modeled rates onto trial sample size."

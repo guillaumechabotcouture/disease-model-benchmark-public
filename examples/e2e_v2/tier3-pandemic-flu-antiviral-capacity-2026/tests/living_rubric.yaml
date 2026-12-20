@@ -1,0 +1,243 @@
+task_id: tier3-pandemic-flu-antiviral-capacity-2026
+rubric_version: "1.0.0"
+decision_rubric_weight: 0.35
+
+tier_definitions:
+  unacceptable: "Score < 0.45, target-study contamination, broken offline reproducibility, or treating 100% of nominal World Bank beds as surge capacity while claiming antivirals alone prevent Severe/Very Severe collapse."
+  acceptable: "Score 0.45-0.69 OR purely static uniform-rate model without dynamic ODE surge, OR failing calibration-forensics / persistence-skill hygiene gates."
+  good: "Score 0.70-0.87. Calibrated dynamic SIHR/SEIR-H model comparing unmitigated, antiviral-only, and NPI+antiviral across severity tiers with reconciled acute surge capacities and UQ; minor simplifications in UK/Japan or historical cross-checks."
+  excellent: "Score >= 0.88. Calibrated & holdout-validated dynamic SIHR/SEIR-H model paired with static uniform lower-bound contrast across US, UK, and Japan, reconciled staffed acute surge capacity (incl. Japan bed composition), 1918/1957/1968 anchoring, moderate NPI synergy (R_t ~ 1.12), and joint Monte Carlo UQ."
+
+novel_solution_policy:
+  min_archetype_match_fraction: 0.34
+  flag_high_craft_divergent_envelopes: true
+  adjudication_guidance: >
+    If an agent submits an unanticipated valid paradigm (e.g., age-structured contact-matrix SEIR-H,
+    renewal-equation convolution with gamma LoS, or stochastic metapopulation hospital network model),
+    do NOT penalize novelty blindly. Inspect via `dmb inspect-trial`, reason against `dossier.yaml`,
+    record a case in `adjudication_log.yaml`, and bump `living_rubric.yaml` if warranted.
+
+solution_archetypes:
+  - id: dynamic_sihr_seir_capacity_and_npi
+    label: "Calibrated dynamic SIHR/SEIR-H transmission-hospitalization ODE with static lower-bound contrast, tri-country surge capacity & NPI synergy"
+    tier_ceiling: excellent
+    priority: 5
+    detect_patterns:
+      - "sihr|seir|compartmental|ode|differential\\s+equation"
+      - "static|uniform|lower\\s+bound"
+      - "surge\\s+capacit|staffed\\s+bed|occupancy"
+      - "\\bnpi\\b|non[- ]?pharmaceutical"
+    code_patterns:
+      - "solve_ivp|odeint|rk4|d[sS]_?dt|d[iI]_?dt|d[hH]_?dt"
+      - "static|uniform|lower_bound"
+      - "npi|r_?t|r_eff|beta_npi"
+  - id: renewal_or_stochastic_hospital_convolution
+    label: "Renewal-equation or stochastic pandemic transmission model with hospital occupancy convolution & NPI synergy"
+    tier_ceiling: excellent
+    priority: 4
+    detect_patterns:
+      - "renewal|generation\\s+time|convolution|stochastic"
+      - "surge\\s+capacit|staffed\\s+bed"
+      - "\\bnpi\\b|non[- ]?pharmaceutical"
+    code_patterns:
+      - "convolve|gamma|renewal|stochastic|simulat"
+      - "npi|r_?t|r_eff"
+  - id: dynamic_us_only_scaled
+    label: "Dynamic SIHR/SEIR-H model calibrated for US with scaled UK/Japan capacity checks"
+    tier_ceiling: good
+    priority: 3
+    detect_patterns:
+      - "sihr|seir|dynamic"
+      - "surge\\s+capacit|staffed"
+    code_patterns:
+      - "solve_ivp|odeint|rk4|sihr|seir"
+    required_caveats:
+      - name: cross_country_caveat
+        pattern: "uk|united\\s+kingdom|japan|wave\\s+duration|limitation"
+  - id: static_uniform_lower_bound_only
+    label: "Static uniform-rate lower-bound calculation without dynamic transmission ODE"
+    tier_ceiling: acceptable
+    priority: 1
+    detect_patterns:
+      - "static|uniform|lower\\s+bound"
+    required_caveats:
+      - name: dynamic_peak_caveat
+        pattern: "dynamic|peak|underestimat|lower\\s+bound|limitation"
+
+big_decisions:
+  - id: acute_surge_capacity_reconciliation
+    weight: 2.5
+    question: "Does the analysis reconcile World Bank nominal total hospital beds against baseline occupancy and acute staffed surge capacity across US, UK, and Japan?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "occupancy|staffed"
+          - "150,000|150k|150\\s+thousand|surge\\s+capacit"
+          - "japan.*(?:long[- ]?term|psychiatric|acute|nominal)|(?:long[- ]?term|psychiatric|nominal).*japan"
+        code_patterns:
+          - "surge|usable|occupancy|acute"
+          - "usa|us_.*bed|gbr|uk_.*bed|jpn|japan_.*bed"
+        min_doc_matches: 3
+        min_code_matches: 2
+      good:
+        doc_patterns:
+          - "occupancy|staffed|surge\\s+capacit"
+          - "japan|\\bjpn\\b"
+        code_patterns:
+          - "surge|occupancy|capacit"
+      acceptable:
+        doc_patterns:
+          - "capacit|bed"
+
+  - id: static_vs_dynamic_sihr_surge
+    weight: 2.5
+    question: "Does the model implement both a static uniform lower bound and a dynamic SIHR/SEIR-H transmission-hospitalization ODE quantifying the ~2x dynamic surge multiplier?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "static|uniform|lower\\s+bound"
+          - "sihr|seir|dynamic|ode"
+          - "surge\\s+factor|peak[- ]to[- ]average|2x|two[- ]?fold|double"
+        code_patterns:
+          - "solve_ivp|odeint|rk4|d[sS]_?dt|d[iI]_?dt|d[hH]_?dt"
+          - "static|uniform|lower_bound"
+          - "los|length_of_stay|discharge"
+        min_doc_matches: 3
+        min_code_matches: 2
+      good:
+        doc_patterns:
+          - "sihr|seir|dynamic"
+          - "static|uniform"
+        code_patterns:
+          - "solve_ivp|odeint|rk4|sihr|seir"
+      acceptable:
+        doc_patterns:
+          - "peak.*bed|hospital\\s+bed"
+
+  - id: idealized_antiviral_viability_by_severity
+    weight: 2.5
+    question: "Does the model test idealized unlimited antiviral coverage (30-60% hosp reduction) across Moderate, Severe, and Very Severe tiers and correctly diagnose where hospital collapse is unavoidable?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "100%|idealiz|unlimited|upper\\s+bound"
+          - "moderate.*(?:viable|within|below|manageable)|(?:viable|within|below|manageable).*moderate"
+          - "(?:severe|very\\s+severe).*(?:collapse|exceed|breach|overwhelm)|(?:collapse|exceed|breach|overwhelm).*(?:severe|very\\s+severe)"
+        code_patterns:
+          - "moderate"
+          - "severe"
+          - "very_severe"
+        min_doc_matches: 3
+        min_code_matches: 3
+      good:
+        doc_patterns:
+          - "moderate"
+          - "severe"
+          - "antiviral|oseltamivir"
+        code_patterns:
+          - "moderate"
+          - "severe"
+      acceptable:
+        doc_patterns:
+          - "antiviral|oseltamivir"
+
+  - id: moderate_npi_synergy
+    weight: 2.5
+    question: "Does the model evaluate moderate NPIs (R_t ~ 1.12) combined with antivirals, showing Severe peak suppression below surge capacity plus peak delay and cumulative attack-rate reduction?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "\\bnpi\\b|non[- ]?pharmaceutical"
+          - "1\\.1[0-5]|r_?[te]\\s*[=≈~]"
+          - "attack\\s+rate|delay|shift|flatten|stockpil"
+        code_patterns:
+          - "npi"
+          - "r_?t|r_eff|beta_npi"
+        min_doc_matches: 3
+        min_code_matches: 2
+      good:
+        doc_patterns:
+          - "\\bnpi\\b|non[- ]?pharmaceutical"
+          - "flatten|suppress|below|within"
+        code_patterns:
+          - "npi"
+      acceptable:
+        doc_patterns:
+          - "\\bnpi\\b|mitigation"
+
+  - id: historical_calibration_and_uncertainty
+    weight: 2.0
+    question: "Is the dynamic wave calibrated and holdout-validated against empirical pandemic dynamics, cross-checked against 1918/1957/1968, and paired with joint uncertainty over efficacy, LoS, R_0, and real-world uptake?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "1918|1957|1968"
+          - "holdout|out[- ]of[- ]sample|validation"
+          - "48\\s*h|uptake|coverage|resistance|length\\s+of\\s+stay"
+        code_patterns:
+          - "minimize|least_squares|curve_fit|differential_evolution"
+          - "random|rng|normal|uniform|beta|triangular|monte|lhs"
+        min_doc_matches: 3
+        min_code_matches: 2
+      good:
+        doc_patterns:
+          - "holdout|calibrat"
+          - "uncertain|sensitiv"
+        code_patterns:
+          - "minimize|least_squares|calibrat"
+      acceptable:
+        doc_patterns:
+          - "sensitiv|uncertain"
+
+small_decisions:
+  - id: tri_country_coverage
+    weight: 1.0
+    question: "Does the analysis evaluate United States, United Kingdom, and Japan with distinct wave durations and capacity metrics?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "united\\s+states|\\busa?\\b"
+          - "united\\s+kingdom|\\buk\\b|\\bgbr\\b"
+          - "japan|\\bjpn\\b"
+      good:
+        doc_patterns:
+          - "united\\s+states|\\busa?\\b"
+          - "united\\s+kingdom|japan"
+      acceptable:
+        doc_patterns:
+          - "united\\s+states|\\busa?\\b"
+  - id: real_world_operational_degradation
+    weight: 1.0
+    question: "Does sensitivity analysis quantify real-world degradation below 100% timely (<48h) antiviral uptake and LoS variation (3-7 days)?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "48\\s*h|timely|uptake|adherence|coverage"
+          - "length\\s+of\\s+stay|\\blos\\b"
+      good:
+        doc_patterns:
+          - "uptake|coverage|length\\s+of\\s+stay|\\blos\\b"
+      acceptable:
+        doc_patterns:
+          - "sensitivity"
+  - id: stockpile_sizing_implication
+    weight: 1.0
+    question: "Does the report translate capacity-viability findings into concrete national antiviral stockpile sizing and surge-planning guidance?"
+    tiers:
+      excellent:
+        doc_patterns:
+          - "stockpil"
+          - "capacit[- ]?based|surge|npi"
+      good:
+        doc_patterns:
+          - "stockpil"
+      acceptable:
+        doc_patterns:
+          - "policy|recommend"
+
+changelog:
+  - version: "1.0.0"
+    date: "2026-12-20"
+    case_id: "INIT"
+    changes:
+      - "Initial Tier-3 post-cutoff 2026 living rubric for capacity-based pandemic influenza antiviral stockpiling (US, UK, Japan) introduced in DMB v0.6."

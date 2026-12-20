@@ -800,6 +800,7 @@ GATING_CALIBRATION_FORENSIC_PREFIXES: tuple[str, ...] = (
     "EXOGENOUS_TREND_ONLY_CALIBRATION",
     "DISCONNECTED_CALIBRATION_SCRIPT",
     "HOLDOUT_BYPASSES_SIMULATION_ENGINE",
+    "HOLDOUT_WORSE_THAN_PERSISTENCE",
     "SILENT_VE_DECAY_MISCALIBRATION",
     "IMPLAUSIBLE_QALYS_PER_HOSP_RATIO",
     "IMPLAUSIBLE_DALYS_PER_DEATH_RATIO",
@@ -964,6 +965,87 @@ def compute_quantitative_calibration_forensics(
         # Sensitivity/excluded splits are informational only — never raise calibration red flags on them
         if sp == "sensitivity":
             continue
+
+        # v0.6: Out-of-sample holdout skill vs. naive persistence on non-flat temporal validation series
+        if sp == "val" and len(pts) >= 3:
+            def _period_sort_key(p_str: str) -> tuple[int, str] | None:
+                s = str(p_str or "").strip()
+                m_ym = re.match(r"^(\d{4})[-/_]?[Mm]?(\d{1,2})$", s)
+                if m_ym:
+                    return (int(m_ym.group(1)) * 100 + int(m_ym.group(2)), s)
+                m_y = re.match(r"^(\d{4})(?:[-/]\d{2,4})?$", s)
+                if m_y:
+                    return (int(m_y.group(1)) * 100, s)
+                return None
+
+            # Find last training observation per stratum for the same metric
+            last_train_by_strat: dict[str, tuple[int, float]] = {}
+            for p_tr, s_tr, o_tr, _ in grouped.get((metric, "train"), []):
+                pk = _period_sort_key(p_tr)
+                if pk is not None:
+                    prev = last_train_by_strat.get(s_tr)
+                    if prev is None or pk[0] >= prev[0]:
+                        last_train_by_strat[s_tr] = (pk[0], o_tr)
+
+            mod_errs_p: list[float] = []
+            pers_errs_p: list[float] = []
+            obs_pers_vals: list[float] = []
+            for sname, spts in by_strat.items():
+                ordered = []
+                for p_v, o_v, m_v in spts:
+                    pk = _period_sort_key(p_v)
+                    if pk is not None:
+                        ordered.append((pk[0], o_v, m_v))
+                if len(ordered) < 3:
+                    continue
+                ordered.sort(key=lambda x: x[0])
+                anchor = last_train_by_strat.get(sname)
+                if anchor is not None and anchor[0] < ordered[0][0]:
+                    base_val = anchor[1]
+                    for _, o_v, m_v in ordered:
+                        mod_errs_p.append(abs(m_v - o_v))
+                        pers_errs_p.append(abs(base_val - o_v))
+                        obs_pers_vals.append(o_v)
+                else:
+                    for idx_o in range(1, len(ordered)):
+                        _, o_v, m_v = ordered[idx_o]
+                        prev_o = ordered[idx_o - 1][1]
+                        mod_errs_p.append(abs(m_v - o_v))
+                        pers_errs_p.append(abs(prev_o - o_v))
+                        obs_pers_vals.append(o_v)
+
+            if len(mod_errs_p) >= 3:
+                mae_mod_p = sum(mod_errs_p) / len(mod_errs_p)
+                mae_pers_p = sum(pers_errs_p) / len(pers_errs_p)
+                mean_op = sum(obs_pers_vals) / len(obs_pers_vals)
+                std_op = math.sqrt(sum((v - mean_op) ** 2 for v in obs_pers_vals) / len(obs_pers_vals))
+                obs_cv = std_op / max(abs(mean_op), 1e-9)
+                skill_p = (1.0 - mae_mod_p / mae_pers_p) if mae_pers_p > 1e-9 else None
+                st["persistence_benchmark"] = {
+                    "n": len(mod_errs_p),
+                    "mae_model": round(mae_mod_p, 4),
+                    "mae_persistence": round(mae_pers_p, 4),
+                    "obs_cv": round(obs_cv, 4),
+                    "skill_vs_persistence": round(skill_p, 4) if skill_p is not None else None,
+                }
+                if (
+                    obs_cv >= 0.03
+                    and skill_p is not None
+                    and skill_p < -0.50
+                    and st.get("r2_explained_var") is not None
+                    and st["r2_explained_var"] < 0.0
+                    and st.get("rel_bias_pct") is not None
+                    and abs(st["rel_bias_pct"]) >= 8.0
+                ):
+                    quant_flags.append({
+                        "id": f"HOLDOUT_WORSE_THAN_PERSISTENCE__{key}",
+                        "severity": "high",
+                        "detail": (
+                            f"{key} (n={len(mod_errs_p)}, obs_cv={obs_cv:.3f}): out-of-sample holdout loses sharply to naive persistence "
+                            f"(model MAE={mae_mod_p:.2f} vs persistence MAE={mae_pers_p:.2f}, skill={skill_p:.2f}, "
+                            f"R2_ev={st['r2_explained_var']}, bias={st['rel_bias_pct']:+.1f}%)."
+                        ),
+                    })
 
         # Flag opposing trends, flat predictions, tautological tiny-N fits, negative EV R2, severe multi-point bias
         if st["n"] >= 4 and st["pearson_r"] is not None and st["pearson_r"] < -0.25:

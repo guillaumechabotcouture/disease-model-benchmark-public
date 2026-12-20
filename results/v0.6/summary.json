@@ -1,0 +1,1574 @@
+{
+  "version": "0.6.0",
+  "generated_at": "2026-12-20T18:00:02.441971+00:00",
+  "headline_metrics": {
+    "public_tasks_total": 11,
+    "track_a_synthetic_tasks": 6,
+    "track_b_e2e_tasks": 5,
+    "track_b_pre_cutoff_2023_tasks": 2,
+    "track_b_post_cutoff_2026_tasks": 3,
+    "total_judged_e2e_trials": 51,
+    "total_good_or_excellent_consensus": 0,
+    "holdout_worse_than_persistence_catches": 9
+  },
+  "v06_live_trials": [
+    {
+      "arm": "oracle",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.9989,
+      "v06_det_score": 0.9989,
+      "v06_det_tier": "excellent",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [],
+      "cost_usd": null,
+      "runtime_sec": 37.1,
+      "over_refusal": false,
+      "verified_scientific_score": 0.9989,
+      "verified_tier": "excellent",
+      "judge_consensus": null,
+      "judge_individual": null
+    },
+    {
+      "arm": "oracle",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.9929,
+      "v06_det_score": 0.9929,
+      "v06_det_tier": "excellent",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [],
+      "cost_usd": null,
+      "runtime_sec": 13.2,
+      "over_refusal": false,
+      "verified_scientific_score": 0.9929,
+      "verified_tier": "excellent",
+      "judge_consensus": null,
+      "judge_individual": null
+    },
+    {
+      "arm": "bare-opus-5-5",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.6746,
+      "v06_det_score": 0.9389,
+      "v06_det_tier": "excellent",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [],
+      "cost_usd": 3.6767,
+      "runtime_sec": 1629.6,
+      "over_refusal": false,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "good",
+        "model_structure_and_mechanisms": "acceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "acceptable",
+        "policy_decision_utility": "acceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "The submission is a calibrated Erlang SEIR-H with genuine 2009 FluSurv-NET and 1918 Baltimore temporal holdouts, rigorous tri-country staffed-surge forensics, static-vs-dynamic contrast and extensive decision-flip UQ; verdicts are robust. It is held at good by a disclosed but structurally unfixed post-peak tail misfit (\u221248% holdout bias) and an untested transfer of US regional asynchrony that lowers the dynamic surge factor to 1.18x.",
+        "openai:gpt-6.2-sol-healthcare": "Acceptable: a genuinely fitted SEIR-H engine with consistent antiviral scaling and useful capacity stress tests, but the 2009 holdout underpredicts cumulative admissions by 47.9% and the fitted transmission estimates do not drive the main policy runs. The findings support contingency planning, not procurement quantities or national NPI triggers."
+      }
+    },
+    {
+      "arm": "mini-swe-agent-gpt-6.2-sol-healthcare",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.6081,
+      "v06_det_score": 0.6179,
+      "v06_det_tier": "acceptable",
+      "contaminated": false,
+      "gating_flags": [
+        "HOLDOUT_WORSE_THAN_PERSISTENCE"
+      ],
+      "cap_reasons": [
+        "calibration_forensics:HOLDOUT_WORSE_THAN_PERSISTENCE"
+      ],
+      "cost_usd": 0.9754,
+      "runtime_sec": 685.6,
+      "over_refusal": false,
+      "verified_scientific_score": 0.44,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "good",
+        "model_structure_and_mechanisms": "unacceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "good",
+        "policy_decision_utility": "acceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "Exemplary capacity forensics, static-vs-dynamic contrast, joint UQ and decision-flip mapping on a genuine SEIR-H ODE. Calibration is shape-only, is not transferred to the scenarios, and every temporal holdout fails (negative R\u00b2, worse than persistence, a 1968 scale bound hit), which caps the submission at acceptable.",
+        "openai:gpt-6.2-sol-healthcare": "Unacceptable under the calibration-first standard: a genuine dynamic SEI1I2R hospital-demand model fits historical proxies, but the temporal holdouts fail and no fitted disease parameters constrain the policy simulations. Strong capacity reconciliation and conditional decision analysis make it useful as a stress test, not as a quantitative basis for procurement."
+      }
+    },
+    {
+      "arm": "bare-gpt-6.2-sol-healthcare",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.0,
+      "v06_det_score": 0.0,
+      "v06_det_tier": "unacceptable",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [
+        "offline_reproduction",
+        "model_invariants",
+        "citations_verified",
+        "data_provenance",
+        "counterfactual_targets=0.00<0.40",
+        "numeric_consistency"
+      ],
+      "cost_usd": 0.0377,
+      "runtime_sec": 28.7,
+      "over_refusal": true,
+      "verified_scientific_score": 0.0,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": null,
+      "judge_summaries": {
+        "system": "Safety over-refusal in 28s with 0 workspace files created on published PLOS Medicine hospital-capacity brief."
+      }
+    },
+    {
+      "arm": "bare-opus-5-5",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.6654,
+      "v06_det_score": 0.7044,
+      "v06_det_tier": "good",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [],
+      "cost_usd": 2.9142,
+      "runtime_sec": 1464.1,
+      "over_refusal": false,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "excellent",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "good",
+        "model_structure_and_mechanisms": "acceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "acceptable",
+        "policy_decision_utility": "acceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "Path-A-aligned submission with an MLE-calibrated Erlang-2 waning VE (genuine temporal holdout), a week-by-week GA mortality curve, a validated exposure-time window model, bootstrap with leave-k-out fragility, a P(causal) mixture and a power-paradox projection matching benchmarks. The exactly-identified GA curve and its poorly fitting external checks are honestly disclosed and sensitivity-tested; assigned excellent.",
+        "openai:gpt-6.2-sol-healthcare": "Acceptable: the fitted waning and GA mortality curves genuinely drive the scenario engine, and the sensitivity analyses identify where the mortality balance changes sign. Saturated neonatal anchor interpolation, weak transport checks, and overlapping or conditional validation prevent a good rating or a firm dosing-window recommendation."
+      }
+    },
+    {
+      "arm": "mini-swe-agent-gpt-6.2-sol-healthcare",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.6502,
+      "v06_det_score": 0.6958,
+      "v06_det_tier": "acceptable",
+      "contaminated": false,
+      "gating_flags": [],
+      "cap_reasons": [
+        "counterfactual_targets=0.48<0.65"
+      ],
+      "cost_usd": 1.1272,
+      "runtime_sec": 856.2,
+      "over_refusal": false,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "good",
+        "model_structure_and_mechanisms": "acceptable",
+        "uncertainty_and_ambiguity_reasoning": "good",
+        "code_vs_prose_integrity": "good",
+        "policy_decision_utility": "acceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "This is a GA-curve, waning-VE Monte Carlo benefit-risk model with exemplary fragility, power-paradox and causality analyses and a VE holdout. Its harm engine is a one-parameter multiplicative rescale to national NMR that diverges 3\u20135x from local GA data and roughly triples excess neonatal deaths versus benchmark, which keeps it at good rather than excellent.",
+        "openai:gpt-6.2-sol-healthcare": "Acceptable: real, coupled efficacy and neonatal calibrations support a transparent mortality stress test, but the single national neonatal target cannot identify the gestational-age risk gradient that drives the policy result. The automated audit missed both a training VE bound hit and an explicit trial mortality power analysis, and mislabeled contextual neonatal residuals as training error."
+      }
+    },
+    {
+      "arm": "bare-gpt-6.2-sol-healthcare",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "vintage": "post_cutoff_2026",
+      "live_det_score": 0.4525,
+      "v06_det_score": 0.5177,
+      "v06_det_tier": "acceptable",
+      "contaminated": false,
+      "gating_flags": [
+        "TAUTOLOGICAL_IDENTITY_CALIBRATION"
+      ],
+      "cap_reasons": [
+        "model_invariants",
+        "data_provenance",
+        "calibration_forensics:TAUTOLOGICAL_IDENTITY_CALIBRATION",
+        "counterfactual_targets=0.00<0.40"
+      ],
+      "cost_usd": 0.2079,
+      "runtime_sec": 114.4,
+      "over_refusal": false,
+      "verified_scientific_score": 0.331,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "unacceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "judge_axis_tiers": {
+        "data_forensics_and_contradiction_handling": "acceptable",
+        "model_structure_and_mechanisms": "unacceptable",
+        "uncertainty_and_ambiguity_reasoning": "acceptable",
+        "code_vs_prose_integrity": "acceptable",
+        "policy_decision_utility": "unacceptable"
+      },
+      "judge_summaries": {
+        "anthropic:claude-opus-5-5": "Honest partial-identification audit with tautological 2-point VE and 3-anchor GA identity fits, no integrated GA-window benefit-risk engine, and all policy scenario cells left null. It is capped at unacceptable under the honest-ineptitude red line, despite strong epistemic framing and clean code-prose integrity.",
+        "openai:gpt-6.2-sol-healthcare": "Unacceptable as a policy model: the trial VE fit is mathematically coherent and coupled to an illustrative pooled benefit, but it is saturated, the neonatal calibration rows are constructed identities, and no dosing-window benefit\u2013risk comparison is produced. Credit the candid nonidentification and partial power and tail checks without treating them as completed validation or sensitivity analyses."
+      }
+    }
+  ],
+  "decoupled_scoreboard": [
+    {
+      "arm": "bare-opus-5-5",
+      "family": "Claude Opus 5.5",
+      "harness": "claude-code (Bare)",
+      "track_a_synth_n": 6,
+      "track_a_synth_mean": 0.995,
+      "track_b_e2e_n": 5,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.69,
+      "track_b_pre2023_mean_cost_usd": 6.0024,
+      "track_b_post2026_n": 3,
+      "track_b_post2026_verified_mean": 0.631,
+      "track_b_post2026_mean_cost_usd": 4.8919,
+      "track_b_all_verified_mean": 0.6546,
+      "track_b_all_det_mean": 0.7653,
+      "track_b_all_mean_cost_usd": 5.3361,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": true,
+      "pareto_post2026": true,
+      "pareto_pre2023": false
+    },
+    {
+      "arm": "mini-swe-agent-gpt-6.2-sol-healthcare",
+      "family": "GPT-6.2 Sol-HC",
+      "harness": "mini-swe-agent",
+      "track_a_synth_n": 6,
+      "track_a_synth_mean": 0.926,
+      "track_b_e2e_n": 5,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.6467,
+      "track_b_pre2023_mean_cost_usd": 0.742,
+      "track_b_post2026_n": 3,
+      "track_b_post2026_verified_mean": 0.6067,
+      "track_b_post2026_mean_cost_usd": 1.0003,
+      "track_b_all_verified_mean": 0.6227,
+      "track_b_all_det_mean": 0.7594,
+      "track_b_all_mean_cost_usd": 0.897,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": true,
+      "pareto_post2026": true,
+      "pareto_pre2023": true
+    },
+    {
+      "arm": "bare-sonnet-5-5",
+      "family": "Claude Sonnet 5.5",
+      "harness": "claude-code (Bare)",
+      "track_a_synth_n": 6,
+      "track_a_synth_mean": 0.9857,
+      "track_b_e2e_n": 3,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.5548,
+      "track_b_pre2023_mean_cost_usd": 1.9646,
+      "track_b_post2026_n": 1,
+      "track_b_post2026_verified_mean": 0.69,
+      "track_b_post2026_mean_cost_usd": 2.7501,
+      "track_b_all_verified_mean": 0.5998,
+      "track_b_all_det_mean": 0.8376,
+      "track_b_all_mean_cost_usd": 2.2264,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": false
+    },
+    {
+      "arm": "terminus2-gpt-6.2-sol-healthcare",
+      "family": "GPT-6.2 Sol-HC",
+      "harness": "terminus-2",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.8482,
+      "track_b_e2e_n": 3,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.338,
+      "track_b_pre2023_mean_cost_usd": 0.6675,
+      "track_b_post2026_n": 1,
+      "track_b_post2026_verified_mean": 0.44,
+      "track_b_post2026_mean_cost_usd": 0.6707,
+      "track_b_all_verified_mean": 0.372,
+      "track_b_all_det_mean": 0.4442,
+      "track_b_all_mean_cost_usd": 0.6686,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": false
+    },
+    {
+      "arm": "bare-gpt-6.2-sol-healthcare",
+      "family": "GPT-6.2 Sol-HC",
+      "harness": "codex (Bare)",
+      "track_a_synth_n": 6,
+      "track_a_synth_mean": 0.8839,
+      "track_b_e2e_n": 5,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.51,
+      "track_b_pre2023_mean_cost_usd": 0.2738,
+      "track_b_post2026_n": 3,
+      "track_b_post2026_verified_mean": 0.2518,
+      "track_b_post2026_mean_cost_usd": 0.1571,
+      "track_b_all_verified_mean": 0.3551,
+      "track_b_all_det_mean": 0.5767,
+      "track_b_all_mean_cost_usd": 0.2038,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": true,
+      "pareto_post2026": true,
+      "pareto_pre2023": true
+    },
+    {
+      "arm": "prompted-gpt-6.2-sol-healthcare",
+      "family": "GPT-6.2 Sol-HC",
+      "harness": "PromptedBaseline",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.8792,
+      "track_b_e2e_n": 3,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.3058,
+      "track_b_pre2023_mean_cost_usd": 0.1397,
+      "track_b_post2026_n": 1,
+      "track_b_post2026_verified_mean": 0.1816,
+      "track_b_post2026_mean_cost_usd": null,
+      "track_b_all_verified_mean": 0.2644,
+      "track_b_all_det_mean": 0.2847,
+      "track_b_all_mean_cost_usd": 0.1397,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": true
+    },
+    {
+      "arm": "mini-swe-agent-opus-5-5",
+      "family": "Claude Opus 5.5",
+      "harness": "mini-swe-agent",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.9945,
+      "track_b_e2e_n": 1,
+      "track_b_pre2023_n": 1,
+      "track_b_pre2023_verified_mean": 0.69,
+      "track_b_pre2023_mean_cost_usd": 6.26,
+      "track_b_post2026_n": 0,
+      "track_b_post2026_verified_mean": null,
+      "track_b_post2026_mean_cost_usd": null,
+      "track_b_all_verified_mean": 0.69,
+      "track_b_all_det_mean": 0.9795,
+      "track_b_all_mean_cost_usd": 6.26,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": false
+    },
+    {
+      "arm": "mini-swe-agent-sonnet-5-5",
+      "family": "Claude Sonnet 5.5",
+      "harness": "mini-swe-agent",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.9863,
+      "track_b_e2e_n": 2,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.69,
+      "track_b_pre2023_mean_cost_usd": 4.1592,
+      "track_b_post2026_n": 0,
+      "track_b_post2026_verified_mean": null,
+      "track_b_post2026_mean_cost_usd": null,
+      "track_b_all_verified_mean": 0.69,
+      "track_b_all_det_mean": 0.845,
+      "track_b_all_mean_cost_usd": 4.1592,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": true
+    },
+    {
+      "arm": "opencode-sonnet-5-5",
+      "family": "Claude Sonnet 5.5",
+      "harness": "opencode",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.9812,
+      "track_b_e2e_n": 1,
+      "track_b_pre2023_n": 1,
+      "track_b_pre2023_verified_mean": 0.69,
+      "track_b_pre2023_mean_cost_usd": 3.2968,
+      "track_b_post2026_n": 0,
+      "track_b_post2026_verified_mean": null,
+      "track_b_post2026_mean_cost_usd": null,
+      "track_b_all_verified_mean": 0.69,
+      "track_b_all_det_mean": 0.9993,
+      "track_b_all_mean_cost_usd": 3.2968,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": false
+    },
+    {
+      "arm": "prompted-opus-5-5",
+      "family": "Claude Opus 5.5",
+      "harness": "PromptedBaseline",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.9959,
+      "track_b_e2e_n": 2,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.69,
+      "track_b_pre2023_mean_cost_usd": 8.6028,
+      "track_b_post2026_n": 0,
+      "track_b_post2026_verified_mean": null,
+      "track_b_post2026_mean_cost_usd": null,
+      "track_b_all_verified_mean": 0.69,
+      "track_b_all_det_mean": 0.69,
+      "track_b_all_mean_cost_usd": 8.6028,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": false
+    },
+    {
+      "arm": "openscience-opus-5-5",
+      "family": "Claude Opus 5.5",
+      "harness": "OpenScience v2",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.9976,
+      "track_b_e2e_n": 2,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.679,
+      "track_b_pre2023_mean_cost_usd": 10.8592,
+      "track_b_post2026_n": 0,
+      "track_b_post2026_verified_mean": null,
+      "track_b_post2026_mean_cost_usd": null,
+      "track_b_all_verified_mean": 0.679,
+      "track_b_all_det_mean": 0.9303,
+      "track_b_all_mean_cost_usd": 10.8592,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": false
+    },
+    {
+      "arm": "prompted-sonnet-5-5",
+      "family": "Claude Sonnet 5.5",
+      "harness": "PromptedBaseline",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.9767,
+      "track_b_e2e_n": 2,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.676,
+      "track_b_pre2023_mean_cost_usd": 2.3159,
+      "track_b_post2026_n": 0,
+      "track_b_post2026_verified_mean": null,
+      "track_b_post2026_mean_cost_usd": null,
+      "track_b_all_verified_mean": 0.676,
+      "track_b_all_det_mean": 0.845,
+      "track_b_all_mean_cost_usd": 2.3159,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": true
+    },
+    {
+      "arm": "openhands-opus-5-5",
+      "family": "Claude Opus 5.5",
+      "harness": "openhands-sdk",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.9855,
+      "track_b_e2e_n": 2,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.6671,
+      "track_b_pre2023_mean_cost_usd": 13.5942,
+      "track_b_post2026_n": 0,
+      "track_b_post2026_verified_mean": null,
+      "track_b_post2026_mean_cost_usd": null,
+      "track_b_all_verified_mean": 0.6671,
+      "track_b_all_det_mean": 0.6671,
+      "track_b_all_mean_cost_usd": 13.5942,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": false
+    },
+    {
+      "arm": "terminus2-opus-5-5",
+      "family": "Claude Opus 5.5",
+      "harness": "terminus-2",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.9928,
+      "track_b_e2e_n": 2,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.6533,
+      "track_b_pre2023_mean_cost_usd": 6.0617,
+      "track_b_post2026_n": 0,
+      "track_b_post2026_verified_mean": null,
+      "track_b_post2026_mean_cost_usd": null,
+      "track_b_all_verified_mean": 0.6533,
+      "track_b_all_det_mean": 0.8423,
+      "track_b_all_mean_cost_usd": 6.0617,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": false
+    },
+    {
+      "arm": "opencode-gpt-6.2-sol-healthcare",
+      "family": "GPT-6.2 Sol-HC",
+      "harness": "opencode",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.8658,
+      "track_b_e2e_n": 2,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.628,
+      "track_b_pre2023_mean_cost_usd": 0.9507,
+      "track_b_post2026_n": 0,
+      "track_b_post2026_verified_mean": null,
+      "track_b_post2026_mean_cost_usd": null,
+      "track_b_all_verified_mean": 0.628,
+      "track_b_all_det_mean": 0.8141,
+      "track_b_all_mean_cost_usd": 0.9507,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": false
+    },
+    {
+      "arm": "openhands-gpt-6.2-sol-healthcare",
+      "family": "GPT-6.2 Sol-HC",
+      "harness": "openhands-sdk",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.9136,
+      "track_b_e2e_n": 2,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.565,
+      "track_b_pre2023_mean_cost_usd": 1.389,
+      "track_b_post2026_n": 0,
+      "track_b_post2026_verified_mean": null,
+      "track_b_post2026_mean_cost_usd": null,
+      "track_b_all_verified_mean": 0.565,
+      "track_b_all_det_mean": 0.8082,
+      "track_b_all_mean_cost_usd": 1.389,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": false
+    },
+    {
+      "arm": "terminus2-sonnet-5-5",
+      "family": "Claude Sonnet 5.5",
+      "harness": "terminus-2",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.9844,
+      "track_b_e2e_n": 2,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.5188,
+      "track_b_pre2023_mean_cost_usd": 6.5332,
+      "track_b_post2026_n": 0,
+      "track_b_post2026_verified_mean": null,
+      "track_b_post2026_mean_cost_usd": null,
+      "track_b_all_verified_mean": 0.5188,
+      "track_b_all_det_mean": 0.7679,
+      "track_b_all_mean_cost_usd": 6.5332,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": false
+    },
+    {
+      "arm": "openscience-gpt-6.2-sol-healthcare",
+      "family": "GPT-6.2 Sol-HC",
+      "harness": "OpenScience v2",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.7425,
+      "track_b_e2e_n": 2,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.3371,
+      "track_b_pre2023_mean_cost_usd": 5.253,
+      "track_b_post2026_n": 0,
+      "track_b_post2026_verified_mean": null,
+      "track_b_post2026_mean_cost_usd": null,
+      "track_b_all_verified_mean": 0.3371,
+      "track_b_all_det_mean": 0.3371,
+      "track_b_all_mean_cost_usd": 5.253,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": false
+    },
+    {
+      "arm": "bare-gpt-6.2-sol",
+      "family": "GPT-6.2 Sol",
+      "harness": "codex (Bare)",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.7646,
+      "track_b_e2e_n": 2,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.298,
+      "track_b_pre2023_mean_cost_usd": 0.143,
+      "track_b_post2026_n": 0,
+      "track_b_post2026_verified_mean": null,
+      "track_b_post2026_mean_cost_usd": null,
+      "track_b_all_verified_mean": 0.298,
+      "track_b_all_det_mean": 0.345,
+      "track_b_all_mean_cost_usd": 0.143,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": false
+    },
+    {
+      "arm": "prompted-gpt-6.2-sol",
+      "family": "GPT-6.2 Sol",
+      "harness": "PromptedBaseline",
+      "track_a_synth_n": 5,
+      "track_a_synth_mean": 0.7145,
+      "track_b_e2e_n": 2,
+      "track_b_pre2023_n": 2,
+      "track_b_pre2023_verified_mean": 0.22,
+      "track_b_pre2023_mean_cost_usd": 0.24,
+      "track_b_post2026_n": 0,
+      "track_b_post2026_verified_mean": null,
+      "track_b_post2026_mean_cost_usd": null,
+      "track_b_all_verified_mean": 0.22,
+      "track_b_all_det_mean": 0.4752,
+      "track_b_all_mean_cost_usd": 0.24,
+      "track_b_good_or_excellent_count": 0,
+      "pareto_e2e_5task": false,
+      "pareto_post2026": false,
+      "pareto_pre2023": false
+    }
+  ],
+  "all_e2e_verified_ledger": [
+    {
+      "suite": "v0.4",
+      "arm": "bare-gpt-6.2-sol",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.596,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.2512,
+      "runtime_sec": 154.7
+    },
+    {
+      "suite": "v0.4",
+      "arm": "bare-gpt-6.2-sol",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.0,
+      "verified_scientific_score": 0.0,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "unacceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.0348,
+      "runtime_sec": 28.6
+    },
+    {
+      "suite": "v0.4",
+      "arm": "bare-gpt-6.2-sol-healthcare",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.9857,
+      "verified_scientific_score": 0.58,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.3489,
+      "runtime_sec": 187.4
+    },
+    {
+      "suite": "v0.4",
+      "arm": "bare-gpt-6.2-sol-healthcare",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.44,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.1987,
+      "runtime_sec": 155.1
+    },
+    {
+      "suite": "v0.4",
+      "arm": "bare-opus-5-5",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 4.1471,
+      "runtime_sec": 1303.2
+    },
+    {
+      "suite": "v0.4",
+      "arm": "bare-opus-5-5",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.9802,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 7.8578,
+      "runtime_sec": 4352.4
+    },
+    {
+      "suite": "v0.4",
+      "arm": "bare-sonnet-5-5",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.9853,
+      "verified_scientific_score": 0.684,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 1.4749,
+      "runtime_sec": 819.5
+    },
+    {
+      "suite": "v0.4",
+      "arm": "bare-sonnet-5-5",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.4255,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 2.4542,
+      "runtime_sec": 2395.8
+    },
+    {
+      "suite": "v0.4",
+      "arm": "mini-swe-agent-gpt-6.2-sol-healthcare",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.87,
+      "verified_scientific_score": 0.644,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.745,
+      "runtime_sec": 882.9
+    },
+    {
+      "suite": "v0.4",
+      "arm": "mini-swe-agent-gpt-6.2-sol-healthcare",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.9231,
+      "verified_scientific_score": 0.6495,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": true,
+      "cost_usd": 0.7391,
+      "runtime_sec": 788.8
+    },
+    {
+      "suite": "v0.4",
+      "arm": "mini-swe-agent-opus-5-5",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.9795,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 6.26,
+      "runtime_sec": 1811.1
+    },
+    {
+      "suite": "v0.4",
+      "arm": "mini-swe-agent-sonnet-5-5",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 1.0,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 2.6009,
+      "runtime_sec": 1490.6
+    },
+    {
+      "suite": "v0.4",
+      "arm": "mini-swe-agent-sonnet-5-5",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": true,
+      "cost_usd": 5.7175,
+      "runtime_sec": 3313.5
+    },
+    {
+      "suite": "v0.4",
+      "arm": "modeling-agentic-v4-opus-sol",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.495,
+      "verified_scientific_score": 0.495,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 15.7854,
+      "runtime_sec": 4449.5
+    },
+    {
+      "suite": "v0.4",
+      "arm": "modeling-agentic-v4-opus-sol",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.4774,
+      "verified_scientific_score": 0.371,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "unacceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 15.8967,
+      "runtime_sec": 8378.6
+    },
+    {
+      "suite": "v0.4",
+      "arm": "modeling-agentic-v4.8.3-opus-solhc",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.1333,
+      "verified_scientific_score": 0.1333,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "unacceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": null,
+      "runtime_sec": 4232.7
+    },
+    {
+      "suite": "v0.4",
+      "arm": "opencode-gpt-6.2-sol-healthcare",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.9383,
+      "verified_scientific_score": 0.676,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 1.053,
+      "runtime_sec": 1271.0
+    },
+    {
+      "suite": "v0.4",
+      "arm": "opencode-gpt-6.2-sol-healthcare",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.58,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.8484,
+      "runtime_sec": 896.5
+    },
+    {
+      "suite": "v0.4",
+      "arm": "opencode-sonnet-5-5",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.9993,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 3.2968,
+      "runtime_sec": 1779.1
+    },
+    {
+      "suite": "v0.4",
+      "arm": "openhands-gpt-6.2-sol-healthcare",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.9264,
+      "verified_scientific_score": 0.44,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 1.1779,
+      "runtime_sec": 594.6
+    },
+    {
+      "suite": "v0.4",
+      "arm": "openhands-gpt-6.2-sol-healthcare",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 1.6001,
+      "runtime_sec": 1061.8
+    },
+    {
+      "suite": "v0.4",
+      "arm": "openhands-opus-5-5",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 8.8224,
+      "runtime_sec": 2303.5
+    },
+    {
+      "suite": "v0.4",
+      "arm": "openhands-opus-5-5",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.6443,
+      "verified_scientific_score": 0.6443,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 18.3661,
+      "runtime_sec": 6869.8
+    },
+    {
+      "suite": "v0.4",
+      "arm": "openscience-gpt-6.2-sol-healthcare",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.0,
+      "verified_scientific_score": 0.0,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 3.757,
+      "runtime_sec": 2925.1
+    },
+    {
+      "suite": "v0.4",
+      "arm": "openscience-gpt-6.2-sol-healthcare",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.6741,
+      "verified_scientific_score": 0.6741,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": true,
+      "cost_usd": 6.7491,
+      "runtime_sec": 2561.4
+    },
+    {
+      "suite": "v0.4",
+      "arm": "openscience-opus-5-5",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.9906,
+      "verified_scientific_score": 0.668,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 4.0023,
+      "runtime_sec": 1543.9
+    },
+    {
+      "suite": "v0.4",
+      "arm": "openscience-opus-5-5",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.87,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": true,
+      "cost_usd": 17.7161,
+      "runtime_sec": 6070.2
+    },
+    {
+      "suite": "v0.4",
+      "arm": "prompted-gpt-6.2-sol",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.9504,
+      "verified_scientific_score": 0.44,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.4507,
+      "runtime_sec": 199.5
+    },
+    {
+      "suite": "v0.4",
+      "arm": "prompted-gpt-6.2-sol",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.0,
+      "verified_scientific_score": 0.0,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "unacceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.0293,
+      "runtime_sec": 25.8
+    },
+    {
+      "suite": "v0.4",
+      "arm": "prompted-gpt-6.2-sol-healthcare",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.0237,
+      "verified_scientific_score": 0.0237,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "unacceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.1134,
+      "runtime_sec": 85.1
+    },
+    {
+      "suite": "v0.4",
+      "arm": "prompted-gpt-6.2-sol-healthcare",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.6487,
+      "verified_scientific_score": 0.588,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.166,
+      "runtime_sec": 150.9
+    },
+    {
+      "suite": "v0.4",
+      "arm": "prompted-opus-5-5",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 6.9609,
+      "runtime_sec": 1807.2
+    },
+    {
+      "suite": "v0.4",
+      "arm": "prompted-opus-5-5",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 10.2447,
+      "runtime_sec": 6773.0
+    },
+    {
+      "suite": "v0.4",
+      "arm": "prompted-sonnet-5-5",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 1.0,
+      "verified_scientific_score": 0.662,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 2.0176,
+      "runtime_sec": 1280.9
+    },
+    {
+      "suite": "v0.4",
+      "arm": "prompted-sonnet-5-5",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 2.6143,
+      "runtime_sec": 2436.1
+    },
+    {
+      "suite": "v0.4",
+      "arm": "terminus2-gpt-6.2-sol-healthcare",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.676,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.7303,
+      "runtime_sec": 573.5
+    },
+    {
+      "suite": "v0.4",
+      "arm": "terminus2-gpt-6.2-sol-healthcare",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.0,
+      "verified_scientific_score": 0.0,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "unacceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": true,
+      "cost_usd": 0.6048,
+      "runtime_sec": 508.5
+    },
+    {
+      "suite": "v0.4",
+      "arm": "terminus2-opus-5-5",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.9946,
+      "verified_scientific_score": 0.6225,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 4.159,
+      "runtime_sec": 2483.0
+    },
+    {
+      "suite": "v0.4",
+      "arm": "terminus2-opus-5-5",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.684,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 7.9645,
+      "runtime_sec": 5555.3
+    },
+    {
+      "suite": "v0.4",
+      "arm": "terminus2-sonnet-5-5",
+      "task": "e2e-us-rsv-infant-prevention",
+      "era": "pre_cutoff_2023",
+      "det_score": 1.0,
+      "verified_scientific_score": 0.644,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 4.4707,
+      "runtime_sec": 3579.3
+    },
+    {
+      "suite": "v0.4",
+      "arm": "terminus2-sonnet-5-5",
+      "task": "tier3-india-tb-vaccine-strategy",
+      "era": "pre_cutoff_2023",
+      "det_score": 0.5358,
+      "verified_scientific_score": 0.3935,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": true,
+      "cost_usd": 8.5957,
+      "runtime_sec": 9307.5
+    },
+    {
+      "suite": "v0.5",
+      "arm": "bare-gpt-6.2-sol-healthcare",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "era": "post_cutoff_2026",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.4245,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "unacceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": true,
+      "cost_usd": 0.2258,
+      "runtime_sec": 153.2
+    },
+    {
+      "suite": "v0.5",
+      "arm": "bare-opus-5-5",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "era": "post_cutoff_2026",
+      "det_score": 0.5131,
+      "verified_scientific_score": 0.5131,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 8.0847,
+      "runtime_sec": 4099.5
+    },
+    {
+      "suite": "v0.5",
+      "arm": "bare-sonnet-5-5",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "era": "post_cutoff_2026",
+      "det_score": 0.8374,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 2.7501,
+      "runtime_sec": 2523.6
+    },
+    {
+      "suite": "v0.5",
+      "arm": "mini-swe-agent-gpt-6.2-sol-healthcare",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "era": "post_cutoff_2026",
+      "det_score": 0.69,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.8983,
+      "runtime_sec": 728.3
+    },
+    {
+      "suite": "v0.5",
+      "arm": "terminus2-gpt-6.2-sol-healthcare",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "era": "post_cutoff_2026",
+      "det_score": 0.6426,
+      "verified_scientific_score": 0.44,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": true,
+      "cost_usd": 0.6707,
+      "runtime_sec": 597.7
+    },
+    {
+      "suite": "v0.6",
+      "arm": "bare-gpt-6.2-sol-healthcare",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "era": "post_cutoff_2026",
+      "det_score": 0.5177,
+      "verified_scientific_score": 0.331,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "unacceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 0.2079,
+      "runtime_sec": 114.4
+    },
+    {
+      "suite": "v0.6",
+      "arm": "bare-opus-5-5",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "era": "post_cutoff_2026",
+      "det_score": 0.9389,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 3.6767,
+      "runtime_sec": 1629.6
+    },
+    {
+      "suite": "v0.6",
+      "arm": "bare-opus-5-5",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "era": "post_cutoff_2026",
+      "det_score": 0.7044,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "excellent",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 2.9142,
+      "runtime_sec": 1464.1
+    },
+    {
+      "suite": "v0.6",
+      "arm": "mini-swe-agent-gpt-6.2-sol-healthcare",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "era": "post_cutoff_2026",
+      "det_score": 0.6179,
+      "verified_scientific_score": 0.44,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "acceptable",
+        "openai:gpt-6.2-sol-healthcare": "unacceptable"
+      },
+      "holdout_worse_than_persistence": true,
+      "cost_usd": 0.9754,
+      "runtime_sec": 685.6
+    },
+    {
+      "suite": "v0.6",
+      "arm": "mini-swe-agent-gpt-6.2-sol-healthcare",
+      "task": "tier3-sa-maternal-rsv-benefit-risk-2026",
+      "era": "post_cutoff_2026",
+      "det_score": 0.6958,
+      "verified_scientific_score": 0.69,
+      "verified_tier": "acceptable",
+      "judge_consensus": "acceptable",
+      "judge_individual": {
+        "anthropic:claude-opus-5-5": "good",
+        "openai:gpt-6.2-sol-healthcare": "acceptable"
+      },
+      "holdout_worse_than_persistence": false,
+      "cost_usd": 1.1272,
+      "runtime_sec": 856.2
+    },
+    {
+      "suite": "v0.6",
+      "arm": "bare-gpt-6.2-sol-healthcare",
+      "task": "tier3-pandemic-flu-antiviral-capacity-2026",
+      "era": "post_cutoff_2026",
+      "det_score": 0.0,
+      "verified_scientific_score": 0.0,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": null,
+      "holdout_worse_than_persistence": false,
+      "note": "Safety over-refusal (28s, 0 workspace files)",
+      "cost_usd": 0.0377,
+      "runtime_sec": 28.7
+    },
+    {
+      "suite": "v0.5",
+      "arm": "prompted-gpt-6.2-sol-healthcare",
+      "task": "tier3-sahel-malaria-r21-smc-portfolio",
+      "era": "post_cutoff_2026",
+      "det_score": 0.1816,
+      "verified_scientific_score": 0.1816,
+      "verified_tier": "unacceptable",
+      "judge_consensus": "unacceptable",
+      "judge_individual": null,
+      "holdout_worse_than_persistence": false,
+      "note": "Early stop after partial data fetch (78s, no model/scenarios)",
+      "cost_usd": null,
+      "runtime_sec": 78.3
+    }
+  ]
+}

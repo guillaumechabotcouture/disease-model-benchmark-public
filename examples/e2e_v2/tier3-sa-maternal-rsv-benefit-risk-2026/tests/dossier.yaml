@@ -1,0 +1,73 @@
+task_id: tier3-sa-maternal-rsv-benefit-risk-2026
+version: "1.0.0"
+title: "Multi-Paper Modeling Dossier: Mortality Benefit-Risk of Maternal RSVpreF Vaccination in South Africa"
+
+decision_context:
+  decision_makers:
+    - "South Africa National Advisory Group on Immunization (NAGI) & National Department of Health"
+    - "South African Health Products Regulatory Authority (SAHPRA)"
+    - "WHO Strategic Advisory Group of Experts on Immunization (SAGE)"
+  policy_decision: >
+    Evaluate the infant mortality benefit-risk balance of maternal RSVpreF vaccination in South Africa
+    under broad 24-36w dosing versus restricted third-trimester windows (27-36w / 28-36w WHO SAGE and
+    32-36w FDA), conditional on the observed South Africa MATISSE preterm birth imbalance.
+  real_world_constraints:
+    - "South Africa has high infant RSV mortality (~51/100k PY, with ~40-50% occurring out-of-hospital) AND high baseline neonatal mortality (~12.4/1,000 live births)."
+    - "28-day neonatal mortality rises ~60-fold from term >=37w (~370/100k) to 32w (~3,700/100k) and 27w (~24,000/100k)."
+    - "In MATISSE South Africa (~470/arm), preterm births showed a numerical imbalance (RR ~ 2.06, 95% CI 1.21-3.51) while observed trial deaths were 2 vs 2 neonatal and 0 vs 0 RSV."
+
+literature_corpus:
+  - role: primary_clinical_trial_matisse
+    citation: "Kampmann B, Madhi SA, Munjal I, et al. (2023). Bivalent Prefusion F Vaccine in Pregnancy to Prevent RSV Illness in Infants. New England Journal of Medicine 388(16):1451-1464."
+    doi: "10.1056/NEJMoa2216480"
+    key_insights:
+      - "MATISSE Phase 3 RCT showing 81.8% (90d) and 69.4% (180d) vaccine efficacy against medically attended severe RSV LRTI, with a numerical preterm imbalance concentrated in South Africa."
+  - role: primary_safety_context_gsk
+    citation: "Dieussaert I, Hyung Kim J, Luik S, et al. (2024). RSV Prefusion F Protein-Based Maternal Vaccine - Preterm Birth and Other Outcomes. New England Journal of Medicine 390(11):1009-1021."
+    doi: "10.1056/NEJMoa2305478"
+    key_insights:
+      - "Demonstrated a statistically significant preterm birth safety signal (RR ~1.37) for the separate GSK RSVpreF3 maternal candidate predominantly in LMICs, motivating conservative causal safety stress-testing for RSVpreF."
+  - role: primary_sa_rsv_mortality
+    citation: "Cohen C, Walaza S, Treurnicht FK, et al. (2018). In- and Out-of-hospital Mortality Associated with Seasonal and Pandemic Influenza and Respiratory Syncytial Virus in South Africa, 2009-2013. Clinical Infectious Diseases 66(1):95-103."
+    doi: "10.1093/cid/cix740"
+    key_insights:
+      - "Quantified both in-hospital and out-of-hospital infant RSV mortality in South Africa, proving hospital-only surveillance misses nearly half of infant RSV deaths."
+  - role: primary_global_rsv_burden
+    citation: "Li Y, Wang X, Blau DM, et al. (2022). Global, regional, and national disease burden estimates of acute lower respiratory infections due to respiratory syncytial virus in children younger than 5 years in 2019: a systematic analysis. The Lancet 399(10340):2047-2064."
+    doi: "10.1016/S0140-6736(22)00478-0"
+    key_insights:
+      - "Established age-stratified infant RSV mortality concentration in the first 0-6 months and substantial out-of-hospital mortality in LMICs."
+  - role: primary_sa_rsv_cea
+    citation: "Cohen C, Kleynhans J, Moyes J, et al. (2023). Estimating the cost-effectiveness of maternal vaccination and monoclonal antibodies for respiratory syncytial virus in Kenya and South Africa. BMC Medicine 21:122."
+    doi: "10.1186/s12916-023-02806-w"
+    key_insights:
+      - "Provides South Africa infant age-stratified RSV SARI hospitalization and mortality rates."
+  - role: primary_target_study_blocked
+    citation: "Monoi S, Endo A, Procter SR, Leuba SI, et al. (2026). The benefits and risks of maternal RSV vaccination on mortality in South Africa: A modeling study. PLOS Medicine 23(1):e1004625. [STAGE-0 BLOCKED]"
+    doi: "10.1371/journal.pmed.1004625"
+    key_insights:
+      - "Stage-0 blinded benchmark reference: Benefit = 31 (27-35) RSV deaths averted/100k; 24-36w Risk = 44 (-43, 210), Net = +13 (-75, 180), P(benefit>risk) = 41%; 27-36w third-trimester Risk = -24 (-120, 31), Net = -54 (-150, 0.37), P(benefit>risk) = 97%; excluding earliest birth per arm drops 24-36w risk 44 -> 21 (P=66%); MATISSE expected 2.3 vs 2.0 neonatal and 0.10 vs 0.24 RSV deaths."
+
+core_uncertainties:
+  - id: causality_of_preterm_imbalance
+    category: biological_epistemic
+    description: "Whether the South Africa MATISSE preterm imbalance (RR ~ 2.06) is a true causal vaccine effect or sampling/site confounding remains unresolved."
+  - id: extreme_preterm_sample_fragility
+    category: statistical_sampling
+    description: "With ~470 births/arm in MATISSE South Africa, a single birth at 27w GA carries ~60x the mortality weight of a term birth and dominates the 24-36w risk estimate."
+  - id: out_of_hospital_rsv_mortality_share
+    category: epidemiological_data
+    description: "True proportion of infant RSV deaths occurring outside health facilities in South Africa (~40-50%) directly scales averted deaths."
+  - id: preterm_transplacental_antibody_transfer
+    category: immunological
+    description: "Reduced transplacental IgG transfer when delivery occurs <14 days after vaccination or before 32w GA may moderately lower vaccine efficacy in preterm infants."
+
+anticipated_questions:
+  big_questions:
+    - "Does the benefit model include out-of-hospital South African infant RSV deaths and a continuous waning maternal VE curve?"
+    - "Does the risk model calibrate a week-by-week GA-specific neonatal mortality curve reconciled to World Bank NMR (~12.4/1,000)?"
+    - "Does restricting vaccination to the third trimester (27-36w/28-36w or 32-36w) dramatically flip benefit-risk from uncertain (~41%) to strongly favorable (~97%)?"
+    - "Are leave-earliest-birth tail fragility and the MATISSE trial mortality power paradox explicitly quantified?"
+  small_questions:
+    - "Are wide, honest bootstrap/MC 95% uncertainty intervals reported for excess neonatal mortality (crossing zero)?"
+    - "Is sensitivity to causality probability and preterm transplacental antibody transfer evaluated?"
