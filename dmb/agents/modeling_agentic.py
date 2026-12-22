@@ -1,31 +1,35 @@
-"""Harbor custom agent adapter for `modeling-agentic` (v4 `python3 -m v3.cli` and legacy v2 `main.py`).
+"""Harbor custom agent adapter for `modeling-agentic` (v5 Option II+, v4 `python3 -m v3.cli`, and legacy v2 `main.py`).
 
 Allows running `modeling-agentic` head-to-head against standalone CLI agents (Claude Code,
 Codex, Gemini CLI, OpenHands) inside identical Harbor Docker containers:
 
-    harbor run -p examples/stress \\
+    harbor run -p examples/e2e_v2/tier3-sa-maternal-rsv-benefit-risk-2026 \\
       -a dmb.agents.modeling_agentic:ModelingAgenticAgent \\
       --ak repo_path=/path/to/modeling-agentic \\
-      --ak pipeline_mode=v4 \\
-      --ak builder_model=claude-opus-5-5 \\
-      --ak critic_model=gpt-6.2-sol \\
-      --ak max_budget_usd=20 \\
-      --job-name stress-modeling-agentic
+      --ak pipeline_mode=v5 \\
+      --ak builder=claude --ak builder_model=claude-opus-5-5 \\
+      --ak critic=openai_api --ak critic_model=gpt-6.2-sol-healthcare \\
+      --ak v5_builder_harness=sprint \\
+      --ak max_budget_usd=25 \\
+      --job-name e2e-modeling-agentic-v5
 
 Architecture:
   1. `setup(environment)`:
      - Uploads a sanitized copy of `modeling-agentic` (excluding `.git`, `evals/`,
        `runs/`, and `prototype_runs/`) to `/opt/modeling-agentic` inside the container,
-       or shallow-clones `repo_url` (branch `main` for `pipeline_mode="v4"`, or `v2` for
-       legacy `pipeline_mode="v2"`) if `repo_path` is not provided.
-     - In `pipeline_mode="v4"`: registers `/opt/modeling-agentic` on Python's
-       `site-packages` path (`modeling_agentic_v3.pth`) and ensures the configured
-       `claude` / `codex` CLIs and core runtime dependencies are installed.
+       or shallow-clones `repo_url` (branch `main` for `v4`/`v5`, or `v2` for legacy `v2`)
+       if `repo_path` is not provided.
+     - In `pipeline_mode="v4"` / `"v5"`: registers `/opt/modeling-agentic` on Python's
+       `site-packages` path (`modeling_agentic_v3.pth`), installs only the configured CLI(s)
+       (`claude`, `codex`; skipped when using direct-API `openai_api`), and installs runtime deps.
      - In `pipeline_mode="v2"`: uploads `dmb/agents/bridge.py` to
        `/opt/modeling-agentic/_dmb_bridge.py` and installs `claude-agent-sdk` + toolkit deps.
   2. `run(instruction, environment, context)`:
-     - In `pipeline_mode="v4"` (default, `main` branch): invokes `python3 -m v3.cli`
-       directly against `/app`, then reads `<log_dir>/v3_logs/v3_run_meta.json` for spend/tokens.
+     - In `pipeline_mode="v5"`: invokes `python3 -m v3.cli --pipeline v5 --v5-dmb-export ...`
+       against `/app`, then parses spend/tokens/verdict from `v3_run_meta.json`,
+       `v5_workflow_receipt.json` / `/app/output/answer.json`, and `v3_logs/v5_*.jsonl`.
+     - In `pipeline_mode="v4"` (default): invokes `python3 -m v3.cli` directly against `/app`,
+       then reads `<log_dir>/v3_logs/v3_run_meta.json` for spend/tokens.
      - In `pipeline_mode="v2"` (legacy): invokes `python3 main.py` and runs the
        non-clobbering artifact bridge to translate native run artifacts into `/app/output/`.
 """
@@ -74,12 +78,12 @@ _EXCLUDE_TOP_DIRS = {
 class ModelingAgenticOptions(AgentOptions):
     repo_path: str | None = None
     repo_url: str = "https://github.com/guillaumechabotcouture/modeling-agentic.git"
-    pipeline_mode: str = "v4"  # v4 (main branch, python3 -m v3.cli) | v2 (legacy main.py)
-    repo_ref: str | None = None  # Defaults to 'main' when pipeline_mode='v4', 'v2' when pipeline_mode='v2'
-    # v4 multi-model exoskeleton options (publicly released model defaults)
-    builder: str = "claude"  # claude | codex
+    pipeline_mode: str = "v4"  # v5 (Option II+) | v4 (main branch, python3 -m v3.cli) | v2 (legacy main.py)
+    repo_ref: str | None = None  # Defaults to 'main' for v4/v5, 'v2' for legacy v2
+    # v4 / v5 multi-model exoskeleton options (publicly released model defaults)
+    builder: str = "claude"  # claude | codex | openai_api
     builder_model: str = "claude-opus-5-5"
-    critic: str = "codex"  # codex | claude
+    critic: str = "codex"  # codex | openai_api | claude
     critic_model: str = "gpt-6.2-sol"
     critic_fallback_model: str = ""  # Empty disables fallback so runs stay pinned to declared public models
     mode: str = "standard"  # standard | deep
@@ -87,6 +91,20 @@ class ModelingAgenticOptions(AgentOptions):
     max_verify_repairs: int = 2
     idle_timeout_s: int = 480
     enable_upfront_lab: bool = True
+    # v5 Option II+ workflow & DMB exporter options (used when pipeline_mode='v5')
+    v5_spec: str | None = None
+    v5_vault_dir: str | None = None
+    v5_state_dir: str | None = None
+    v5_parallel_branches: int = 2
+    v5_builder_harness: str = "plain"  # plain | research | sprint
+    v5_max_sprints: int = 4
+    v5_sprint_budget_usd: float | None = None
+    v5_sprint_evaluator: str = "none"  # none | llm
+    v5_branch_deadline: float | None = None
+    v5_post_unlock_grace: float | None = None
+    v5_max_critic_repairs: int | None = None
+    v5_critic_repair_deadline: float | None = None
+    v5_dmb_export: bool = True
     # Shared / legacy v2 options
     max_rounds: int = 3
     max_sessions: int = 4
@@ -108,10 +126,25 @@ class ModelingAgenticOptions(AgentOptions):
     extra_args: str | None = None  # Optional space-delimited extra flags forwarded to the runner
 
 
+_V5_OPT_FLAGS: tuple[tuple[str, str, str], ...] = (
+    ("v5_spec", "--v5-spec", "str"),
+    ("v5_vault_dir", "--v5-vault-dir", "str"),
+    ("v5_state_dir", "--state-dir", "str"),
+    ("v5_builder_harness", "--v5-builder-harness", "str"),
+    ("v5_max_sprints", "--v5-max-sprints", "int"),
+    ("v5_sprint_budget_usd", "--v5-sprint-budget-usd", "float"),
+    ("v5_sprint_evaluator", "--v5-sprint-evaluator", "str"),
+    ("v5_branch_deadline", "--v5-branch-deadline", "float"),
+    ("v5_post_unlock_grace", "--v5-post-unlock-grace", "float"),
+    ("v5_max_critic_repairs", "--v5-max-critic-repairs", "int"),
+    ("v5_critic_repair_deadline", "--v5-critic-repair-deadline", "float"),
+)
+
+
 def resolve_pipeline_mode(opts: ModelingAgenticOptions) -> str:
     mode = str(opts.pipeline_mode or "v4").strip().lower()
-    if mode not in {"v4", "v2"}:
-        raise ValueError(f"Unsupported pipeline_mode={opts.pipeline_mode!r}; expected 'v4' or 'v2'")
+    if mode not in {"v5", "v4", "v2"}:
+        raise ValueError(f"Unsupported pipeline_mode={opts.pipeline_mode!r}; expected 'v5', 'v4', or 'v2'")
     return mode
 
 
@@ -121,6 +154,98 @@ def resolve_repo_ref(opts: ModelingAgenticOptions) -> str:
     return "v2" if resolve_pipeline_mode(opts) == "v2" else "main"
 
 
+def _extract_v5_telemetry(
+    logs_dir: Path,
+    *,
+    answer_payload: dict[str, Any] | None = None,
+    workflow_receipt: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Parse spend, token counts, and final state/verdict from v5 logs and receipts."""
+    out: dict[str, Any] = {}
+    v3_logs = logs_dir / "v3_logs"
+    meta_p = v3_logs / "v3_run_meta.json"
+    if meta_p.is_file():
+        try:
+            raw = json.loads(meta_p.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                out.update(raw)
+        except ValueError:
+            pass
+
+    if isinstance(workflow_receipt, dict):
+        for k in ("final_state", "winning_branch", "committed_digest"):
+            if k in workflow_receipt and k not in out:
+                out[k] = workflow_receipt[k]
+        dec = workflow_receipt.get("decision")
+        if isinstance(dec, dict) and "verdict" not in out:
+            out["verdict"] = dec.get("verdict")
+
+    if isinstance(answer_payload, dict):
+        for k in ("final_state", "verdict", "study_verdict", "committed_digest", "open_pivotal_count"):
+            if k in answer_payload and k not in out:
+                out[k] = answer_payload[k]
+
+    # Sum per-session cost & tokens from v3_logs/v5_*.jsonl if total_cost_usd wasn't pre-aggregated
+    if "total_cost_usd" not in out and v3_logs.is_dir():
+        cost_sum = 0.0
+        has_cost = False
+        in_tok = cache_tok = out_tok = 0
+        has_tok = False
+        n_calls = 0
+        for jf in sorted(v3_logs.glob("v5_*.jsonl")):
+            if not jf.is_file():
+                continue
+            call_cost: float | None = None
+            call_in = call_cache = call_out = 0
+            call_has_tok = False
+            for line in jf.read_text(encoding="utf-8", errors="ignore").splitlines():
+                line = line.strip()
+                if not line.startswith("{"):
+                    continue
+                try:
+                    obj = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(obj, dict):
+                    continue
+                for ck in ("total_cost_usd", "cost_usd", "est_cost_usd"):
+                    cv = obj.get(ck)
+                    if isinstance(cv, (int, float)) and not isinstance(cv, bool):
+                        call_cost = float(cv)
+                        break
+                usage = obj.get("usage")
+                if isinstance(usage, dict):
+                    u_in = usage.get("input_tokens")
+                    u_cache = usage.get("cached_input_tokens", usage.get("cache_read_input_tokens"))
+                    u_out = usage.get("output_tokens")
+                    if isinstance(u_in, int):
+                        call_in += u_in
+                        call_has_tok = True
+                    if isinstance(u_cache, int):
+                        call_cache += u_cache
+                        call_has_tok = True
+                    if isinstance(u_out, int):
+                        call_out += u_out
+                        call_has_tok = True
+            if call_cost is not None:
+                cost_sum += call_cost
+                has_cost = True
+                n_calls += 1
+            if call_has_tok:
+                in_tok += call_in
+                cache_tok += call_cache
+                out_tok += call_out
+                has_tok = True
+        if has_cost:
+            out["total_cost_usd"] = round(cost_sum, 6)
+            out["n_v5_agent_logs"] = n_calls
+        if has_tok:
+            out.setdefault("total_input_tokens", in_tok)
+            out.setdefault("total_cached_tokens", cache_tok)
+            out.setdefault("total_output_tokens", out_tok)
+    return out
+
+
 def build_modeling_agentic_command(
     opts: ModelingAgenticOptions,
     *,
@@ -128,8 +253,53 @@ def build_modeling_agentic_command(
     logs_dir: str,
     container_ma_dir: str = CONTAINER_MA_DIR,
 ) -> str:
-    """Build the container shell invocation for either `v4` (`python3 -m v3.cli`) or legacy `v2` (`main.py`)."""
+    """Build the container shell invocation for `v5`, `v4` (`python3 -m v3.cli`), or legacy `v2` (`main.py`)."""
     mode = resolve_pipeline_mode(opts)
+
+    if mode == "v5":
+        v3_log_dir = f"{logs_dir}/v3_logs"
+        log_path = f"{logs_dir}/v5_run.log"
+        run_deadline_s = max(300, int(opts.wall_budget_sec))
+        flags = [
+            "--pipeline v5",
+            "--instruction-file /tmp/dmb_question.txt",
+            "--app-dir /app",
+            f"--builder {shlex.quote(str(opts.builder))}",
+            f"--builder-model {shlex.quote(str(opts.builder_model))}",
+            f"--critic {shlex.quote(str(opts.critic))}",
+            f"--critic-model {shlex.quote(str(opts.critic_model))}",
+            f"--critic-fallback-model {shlex.quote(str(opts.critic_fallback_model or ''))}",
+            f"--mode {shlex.quote(str(opts.mode))}",
+            f"--max-cal-repairs {int(opts.max_cal_repairs)}",
+            f"--max-verify-repairs {int(opts.max_verify_repairs)}",
+            f"--idle-timeout {int(opts.idle_timeout_s)}",
+            f"--run-deadline {run_deadline_s}",
+            f"--log-dir {shlex.quote(v3_log_dir)}",
+            f"--v5-parallel-branches {int(opts.v5_parallel_branches)}",
+        ]
+        if opts.max_budget_usd is not None and float(opts.max_budget_usd) > 0:
+            flags.append(f"--max-budget-usd {float(opts.max_budget_usd)}")
+        for attr, flag, kind in _V5_OPT_FLAGS:
+            val = getattr(opts, attr, None)
+            if val is None or (kind == "str" and not str(val).strip()):
+                continue
+            if kind == "int":
+                fmt = str(int(val))
+            elif kind == "float":
+                fmt = str(float(val))
+            else:
+                fmt = shlex.quote(str(val).strip())
+            flags.append(f"{flag} {fmt}")
+        if opts.v5_dmb_export:
+            flags.append("--v5-dmb-export")
+        if opts.extra_args:
+            flags.append(str(opts.extra_args).strip())
+        return (
+            f'export PATH="$HOME/.local/bin:/usr/local/bin:$PATH" && '
+            f"mkdir -p {shlex.quote(v3_log_dir)} /app/output /app/data_collected /app/model && "
+            f"PYTHONPATH={shlex.quote(container_ma_dir)} python3 -m v3.cli {' '.join(flags)} "
+            f"> {shlex.quote(log_path)} 2>&1"
+        )
 
     if mode == "v4":
         v3_log_dir = f"{logs_dir}/v3_logs"
@@ -213,7 +383,7 @@ def _stage_sanitized_repo(src_repo: Path, dst_dir: Path) -> None:
 
 
 class ModelingAgenticAgent(BaseAgent):
-    """Harbor agent running `modeling-agentic`'s multi-agent pipeline (`v4` or legacy `v2`) inside a task container."""
+    """Harbor agent running `modeling-agentic`'s multi-agent pipeline (`v5`, `v4`, or legacy `v2`) inside a task container."""
 
     capabilities: ClassVar[AgentCapabilities] = AgentCapabilities(
         base_url=True,
@@ -238,7 +408,7 @@ class ModelingAgenticAgent(BaseAgent):
         return "modeling-agentic"
 
     def version(self) -> str:
-        return "0.2.0"
+        return "0.3.0"
 
     def _opts(self) -> ModelingAgenticOptions:
         assert isinstance(self.options, ModelingAgenticOptions)
@@ -276,7 +446,7 @@ class ModelingAgenticAgent(BaseAgent):
         await environment.upload_file(source_path=str(bridge_src), target_path=CONTAINER_BRIDGE_PATH)
 
         mode = resolve_pipeline_mode(opts)
-        if mode == "v4":
+        if mode in {"v4", "v5"}:
             needed = {str(opts.builder).strip().lower(), str(opts.critic).strip().lower()}
             # Optional host-side cached Linux claude binary fast path (~2s upload vs 300MB download)
             if "claude" in needed:
@@ -325,13 +495,17 @@ class ModelingAgenticAgent(BaseAgent):
             cli_steps.append(
                 f"python3 -c \"import site, pathlib; [pathlib.Path(d, 'modeling_agentic_v3.pth').write_text('{CONTAINER_MA_DIR}\\n') for d in site.getsitepackages() if pathlib.Path(d).is_dir()]\""
             )
+            extra_v5_pkgs = " xarray h5netcdf" if mode == "v5" else ""
             cli_steps.append(
-                "python3 -m pip install --quiet --no-cache-dir requests python-dotenv Pillow psutil seaborn defusedxml"
+                f"python3 -m pip install --quiet --no-cache-dir requests python-dotenv Pillow psutil seaborn defusedxml{extra_v5_pkgs}"
             )
-            cli_steps.append("python3 -c \"import v3.cli, v3.orchestrator, v3.verifier; print('v4 OK')\"")
+            if mode == "v5":
+                cli_steps.append("python3 -c \"import v3.cli, v3.v5_cli, v3.v5_workflow, v3.v5_dmb_export; print('v5 OK')\"")
+            else:
+                cli_steps.append("python3 -c \"import v3.cli, v3.orchestrator, v3.verifier; print('v4 OK')\"")
             res = await environment.exec(command="; ".join(cli_steps), timeout_sec=1800)
             if res.return_code != 0:
-                raise RuntimeError(f"Failed setting up modeling-agentic v4 ({res.return_code}): {(res.stderr or res.stdout)[-800:]}")
+                raise RuntimeError(f"Failed setting up modeling-agentic {mode} ({res.return_code}): {(res.stderr or res.stdout)[-800:]}")
             return
 
         # 3. Legacy v2 setup: install bubblewrap (best-effort) + claude-agent-sdk & v2 toolkit deps.
@@ -400,7 +574,7 @@ class ModelingAgenticAgent(BaseAgent):
         has_pre_staged_data = "HAS_DATA" in (data_check.stdout or "")
 
         mode = resolve_pipeline_mode(opts)
-        if mode == "v4":
+        if mode in {"v4", "v5"}:
             if has_pre_staged_data:
                 wrapped_question = (
                     f"{instruction.strip()}\n\n"
@@ -456,7 +630,7 @@ class ModelingAgenticAgent(BaseAgent):
             "MA_WALL_DEADLINE_EPOCH": str(int(time.time()) + max(600, int(opts.wall_budget_sec))),
             "MA_PSA_WALL_BUDGET_S": str(max(300, int(opts.psa_wall_budget_sec))),
         }
-        if mode == "v4":
+        if mode in {"v4", "v5"}:
             run_env["PYTHONPATH"] = CONTAINER_MA_DIR
         for key in (
             "ANTHROPIC_API_KEY",
@@ -502,6 +676,51 @@ class ModelingAgenticAgent(BaseAgent):
             container_ma_dir=CONTAINER_MA_DIR,
         )
         exec_res = await environment.exec(command=cmd, env=run_env)
+
+        if mode == "v5":
+            ans_res = await environment.exec(
+                command="cat /app/output/answer.json 2>/dev/null | head -c 200000 || echo '{}'",
+                timeout_sec=30,
+            )
+            state_dir_c = str(opts.v5_state_dir or "/app_v5_state")
+            rcpt_res = await environment.exec(
+                command=f"cat {shlex.quote(state_dir_c)}/v5_workflow_receipt.json 2>/dev/null | head -c 200000 || echo '{{}}'",
+                timeout_sec=30,
+            )
+            try:
+                ans_obj = json.loads((ans_res.stdout or "{}").strip())
+                if not isinstance(ans_obj, dict):
+                    ans_obj = {}
+            except ValueError:
+                ans_obj = {}
+            try:
+                rcpt_obj = json.loads((rcpt_res.stdout or "{}").strip())
+                if not isinstance(rcpt_obj, dict):
+                    rcpt_obj = {}
+            except ValueError:
+                rcpt_obj = {}
+            meta_v5 = _extract_v5_telemetry(self.logs_dir, answer_payload=ans_obj, workflow_receipt=rcpt_obj)
+            if isinstance(meta_v5.get("total_cost_usd"), (int, float)):
+                context.cost_usd = float(meta_v5["total_cost_usd"])
+            if isinstance(meta_v5.get("total_input_tokens"), int):
+                context.n_input_tokens = meta_v5["total_input_tokens"]
+            if isinstance(meta_v5.get("total_cached_tokens"), int):
+                context.n_cache_tokens = meta_v5["total_cached_tokens"]
+            if isinstance(meta_v5.get("total_output_tokens"), int):
+                context.n_output_tokens = meta_v5["total_output_tokens"]
+            context.metadata = {
+                "pipeline_mode": "v5",
+                "modeling_agentic_exit_code": exec_res.return_code,
+                "builder": opts.builder,
+                "builder_model": opts.builder_model,
+                "critic": opts.critic,
+                "critic_model": opts.critic_model,
+                "v5_builder_harness": opts.v5_builder_harness,
+                "v5_parallel_branches": int(opts.v5_parallel_branches),
+                "v5_sprint_evaluator": opts.v5_sprint_evaluator,
+                **{k: v for k, v in meta_v5.items() if k != "stages"},
+            }
+            return
 
         if mode == "v4":
             meta_v4: dict[str, Any] = {}

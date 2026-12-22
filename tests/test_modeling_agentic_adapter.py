@@ -16,6 +16,7 @@ from dmb.agents.bridge import select_final_run_dir
 from dmb.agents.modeling_agentic import (
     ModelingAgenticAgent,
     ModelingAgenticOptions,
+    _extract_v5_telemetry,
     _stage_sanitized_repo,
     build_modeling_agentic_command,
     resolve_pipeline_mode,
@@ -288,3 +289,94 @@ def test_bridge_embeds_executed_sources_and_translates_bundle_spend():
         assert "unique_derive_marker" in repro_txt
         sc_rows = list(csv.DictReader((out_dir / "scenarios.csv").open(encoding="utf-8")))
         assert any(r["scenario"] == "arm_a" for r in sc_rows)
+
+
+def test_modeling_agentic_pipeline_mode_v5_command_registration_and_telemetry():
+    """Verify v5 Option II+ command flags, Harbor registration, and JSONL/receipt spend telemetry."""
+    opts_v5 = ModelingAgenticOptions(
+        pipeline_mode="v5",
+        repo_ref="feat/v501-phase2-host-eval-runner",
+        builder="claude",
+        builder_model="claude-opus-5-5",
+        critic="openai_api",
+        critic_model="gpt-6.2-sol-healthcare",
+        v5_parallel_branches=2,
+        v5_builder_harness="sprint",
+        v5_max_sprints=4,
+        v5_sprint_budget_usd=18.0,
+        v5_sprint_evaluator="llm",
+        v5_branch_deadline=3600.0,
+        v5_post_unlock_grace=300.0,
+        v5_max_critic_repairs=1,
+        v5_critic_repair_deadline=900.0,
+        v5_dmb_export=True,
+    )
+    assert resolve_pipeline_mode(opts_v5) == "v5"
+    assert resolve_repo_ref(opts_v5) == "feat/v501-phase2-host-eval-runner"
+    cmd_v5 = build_modeling_agentic_command(opts_v5, has_pre_staged_data=False, logs_dir="/logs/agent")
+    assert "python3 -m v3.cli --pipeline v5" in cmd_v5
+    assert "--builder claude" in cmd_v5
+    assert "--builder-model claude-opus-5-5" in cmd_v5
+    assert "--critic openai_api" in cmd_v5
+    assert "--critic-model gpt-6.2-sol-healthcare" in cmd_v5
+    assert "--v5-parallel-branches 2" in cmd_v5
+    assert "--v5-builder-harness sprint" in cmd_v5
+    assert "--v5-max-sprints 4" in cmd_v5
+    assert "--v5-sprint-budget-usd 18.0" in cmd_v5
+    assert "--v5-sprint-evaluator llm" in cmd_v5
+    assert "--v5-branch-deadline 3600.0" in cmd_v5
+    assert "--v5-post-unlock-grace 300.0" in cmd_v5
+    assert "--v5-max-critic-repairs 1" in cmd_v5
+    assert "--v5-critic-repair-deadline 900.0" in cmd_v5
+    assert "--v5-dmb-export" in cmd_v5
+    # Legacy v4-only flags must NOT leak into v5 invocation
+    assert "--no-acquire-cache" not in cmd_v5
+    assert "--no-upfront-lab" not in cmd_v5
+    assert "--compute " not in cmd_v5
+
+    # Harbor AgentFactory accepts pipeline_mode=v5 cleanly
+    from harbor.agents.factory import AgentFactory
+    from harbor.models.trial.config import AgentConfig
+
+    with tempfile.TemporaryDirectory() as td:
+        inst = AgentFactory.create_agent_from_config(
+            AgentConfig(
+                import_path="dmb.agents.modeling_agentic:ModelingAgenticAgent",
+                kwargs={
+                    "pipeline_mode": "v5",
+                    "critic": "openai_api",
+                    "critic_model": "gpt-6.2-sol-healthcare",
+                    "v5_builder_harness": "sprint",
+                },
+            ),
+            logs_dir=Path(td),
+        )
+        assert isinstance(inst, ModelingAgenticAgent)
+        assert inst.options.pipeline_mode == "v5"
+        assert inst.options.critic == "openai_api"
+        assert inst.options.v5_builder_harness == "sprint"
+
+        # Verify _extract_v5_telemetry sums per-call JSONL costs & tokens + verdict
+        v3_logs = Path(td) / "v3_logs"
+        v3_logs.mkdir()
+        (v3_logs / "v5_builder_b0.jsonl").write_text(
+            json.dumps({"usage": {"input_tokens": 1000, "cache_read_input_tokens": 600, "output_tokens": 200}, "total_cost_usd": 1.25}) + "\n",
+            encoding="utf-8",
+        )
+        (v3_logs / "v5_critic_c0.jsonl").write_text(
+            json.dumps({"usage": {"input_tokens": 500, "cached_input_tokens": 250, "output_tokens": 100}, "cost_usd": 0.15}) + "\n",
+            encoding="utf-8",
+        )
+        tel = _extract_v5_telemetry(
+            Path(td),
+            answer_payload={"final_state": "PUBLISHED", "verdict": "CERTIFIED", "committed_digest": "sha256:xyz"},
+            workflow_receipt={"final_state": "PUBLISHED", "winning_branch": "b0"},
+        )
+        assert abs(tel["total_cost_usd"] - 1.40) < 1e-6
+        assert tel["total_input_tokens"] == 1500
+        assert tel["total_cached_tokens"] == 850
+        assert tel["total_output_tokens"] == 300
+        assert tel["final_state"] == "PUBLISHED"
+        assert tel["verdict"] == "CERTIFIED"
+        assert tel["winning_branch"] == "b0"
+
